@@ -6,9 +6,6 @@
 
 :root {
   color-scheme: dark;
-  --paper: #101319;
-  --panel: #1a2029;
-  --line: #343c46;
   --text: #ede8d7;
   --muted: #aaaead;
   --olive: #c3c478;
@@ -16,17 +13,24 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: radial-gradient(ellipse at top, #1a2029 0%, var(--paper) 64%);
+  background: #000;
   color: var(--text);
   font: 15px/1.5 system-ui, sans-serif;
 }
-main { width: min(1024px, calc(100% - 32px)); margin: 0 auto; padding: 22px 0; }
+main { display: flow-root; }
+header, #game-help, .credits { width: min(1024px, calc(100% - 32px)); margin-inline: auto; }
 header { display: flex; justify-content: space-between; align-items: end; gap: 8px; margin-bottom: 13px; }
 .album, .credits { color: var(--muted); font-size: 12px; }
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(26px, 5vw, 43px); font-weight: 750; line-height: 1.1; letter-spacing: -.05em; }
-.options { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
-.options button { display: grid; place-items: center; width: 44px; height: 44px; }
+.options { position: absolute; top: 12%; right: 2.8%; display: flex; gap: 6px; }
+.options button {
+  display: grid;
+  place-items: center;
+  width: clamp(28px, 4.5cqw, 44px);
+  aspect-ratio: 1;
+  padding: 0;
+}
 .options svg { width: 20px; height: 20px; }
 .sound-wave, .sound-off { fill: none; stroke: currentColor; stroke-width: 2; }
 .sound-off, #mute[aria-pressed=false] .sound-wave { display: none; }
@@ -49,10 +53,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  width: min(100%, calc(100dvh * 16 / 9));
+  margin: max(0px, calc((100dvh - 100vw * 9 / 16) / 2)) auto;
   aspect-ratio: 16 / 9;
   container-type: inline-size;
   background: #0d0e11;
-  border: 1px solid var(--line);
 }
 canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: manipulation; }
 .screen[data-state="running"] canvas { cursor: pointer; }
@@ -61,8 +66,8 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 .cover {
   transform: translateX(calc(-100% * var(--menu-arrival, 0)));
   background: #090a09;
-  filter: grayscale(1);
 }
+.screen[data-state="loading"] .cover { filter: grayscale(1); }
 .cover::before, .cover::after {
   content: "";
   position: absolute;
@@ -201,6 +206,15 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   padding: .8em .9em;
 }
 .opening-button:hover:not(:disabled), .opening-button:focus-visible { color: #f1ffd0; }
+.launch-button {
+  position: absolute;
+  top: 47%;
+  left: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid #547a46;
+  background: #0a160e;
+}
 .new-game {
   position: absolute;
   bottom: 8%;
@@ -443,9 +457,7 @@ details p { margin: 5px 0; max-width: 80ch; }
 summary { color: var(--text); cursor: pointer; }
 a { color: var(--olive); }
 @media (max-width: 520px) {
-  main { width: calc(100% - 20px); padding-top: 13px; }
   header { gap: 3px; }
-  .options button { padding: 7px 6px; font-size: 11px; }
   .panel button { padding: 5px 8px; font-size: 12px; }
   .villain-speech { inset: 61% 4.5% auto; line-height: 1.3; }
 }

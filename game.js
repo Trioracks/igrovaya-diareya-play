@@ -2,7 +2,7 @@
   "use strict";
 
   const ids = [
-    "screen", "world", "song", "start", "loading", "error", "intro",
+    "screen", "world", "song", "launch", "start", "loading", "error", "intro",
     "boot-menu", "cutscene", "level-title", "game-options", "game-help", "hud",
     "score", "lives", "tap-hint", "life-award", "life-award-label", "flight-heart",
     "pause", "paused", "resume", "restart",
@@ -45,7 +45,7 @@
   let view;
   let chart = makeLevel();
   let run = createRun(chart);
-  let phase = "loading";
+  let phase = "ready";
   let busy = false;
   let effectsOn = true;
   let frameId = 0;
@@ -515,7 +515,13 @@
     showError("Файл песни не открылся.");
   });
 
-  opening.startBoot();
+  ui.launch.addEventListener("click", () => {
+    ui.launch.hidden = true;
+    ui.loading.hidden = false;
+    displayPhase("loading");
+    opening.startBoot();
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }, { once: true });
   Promise.all([
     window.RunnerView.loadArt(percent => opening.setProgress(Math.min(percent, 99))),
     document.querySelector(".opening-cast").decode(),
@@ -527,6 +533,7 @@
     opening.setProgress(100);
   }).catch(() => {
     opening.cancelBoot();
+    ui.launch.hidden = true;
     ui.loading.hidden = true;
     showError("Файлы игрового экрана не открылись.");
   });

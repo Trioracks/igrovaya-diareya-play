@@ -30,14 +30,7 @@
 </head>
 <body>
   <main>
-    <header>
-      <div>
-        <div class="album">Игровая Диарея · Плата Гоблина</div>
-        <h1>Годы на бис</h1>
-      </div>
-    </header>
-
-    <div class="screen" id="screen" data-state="loading">
+    <div class="screen" id="screen" data-state="ready">
       <canvas id="world" width="384" height="216" aria-label="Игровое поле. Клик, тап или пробел — прыжок. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет автоматически."></canvas>
       <div class="hud" id="hud" hidden>
         <div class="life-counter" id="lives" role="group" aria-label="Жизни: 3"></div>
@@ -53,7 +46,8 @@
 
       <div class="opening" id="intro">
         <section class="overlay cover" aria-label="Загрузка игры">
-          <div class="loading-meter" id="loading" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+          <button class="opening-button launch-button" id="launch" type="button">Запустить</button>
+          <div class="loading-meter" id="loading" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></div>
         </section>
 
         <section class="overlay boot-menu" id="boot-menu" aria-label="Главное меню" inert>
@@ -133,12 +127,13 @@
           <button class="primary" id="replay" type="button">Ещё раз</button>
         </div>
       </section>
+
+      <div class="options" id="game-options" hidden>
+        <button id="mute" class="secondary" aria-label="Звуковые эффекты" title="Звуковые эффекты" aria-pressed="true" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3z"/><path class="sound-wave" d="M15 8q5 4 0 8m3-11q8 7 0 14"/><path class="sound-off" d="m15 9 6 6m0-6-6 6"/></svg></button>
+        <button id="pause" class="secondary" aria-label="Пауза" title="Пауза" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+      </div>
     </div>
 
-    <div class="options" id="game-options" hidden>
-      <button id="mute" class="secondary" aria-label="Звуковые эффекты" title="Звуковые эффекты" aria-pressed="true" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3z"/><path class="sound-wave" d="M15 8q5 4 0 8m3-11q8 7 0 14"/><path class="sound-off" d="m15 9 6 6m0-6-6 6"/></svg></button>
-      <button id="pause" class="secondary" aria-label="Пауза" title="Пауза" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
-    </div>
     <div id="game-help" hidden>
     <p class="controls"><strong>Клик, тап или пробел — прыжок.</strong> Перепрыгивай врагов и препятствия. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет сам.</p>
 
@@ -149,6 +144,12 @@
       <p>На навес можно запрыгнуть у края. На конце навеса Гоблин сам спрыгивает на тротуар. Пробел дублирует клик, Esc ставит на паузу.</p>
     </details>
     </div>
+    <header>
+      <div>
+        <div class="album">Игровая Диарея · Плата Гоблина</div>
+        <h1>Годы на бис</h1>
+      </div>
+    </header>
     <p class="credits">Персонажи <a href="https://printer-not-found.itch.io/sci-fi-hero">Printer Not Found</a> · Город <a href="https://spritepilot.com/free-game-assets/backgrounds#night-city-background">SpritePilot</a> · Тайлы <a href="https://gimicko.itch.io/industrial-punk">GiMiCkO</a> · Солдаты <a href="https://momongaa.itch.io/1970s-soldiers">MOMONGA</a> · Эффекты <a href="https://opengameart.org/content/animated-explosions">ansimuz</a> · Звуки <a href="https://opengameart.org/content/8-bit-sound-effect-pack-vol-001">@Shades</a></p>
   </main>
   <svg class="opening-filters" width="0" height="0" aria-hidden="true" focusable="false">
