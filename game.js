@@ -338,11 +338,9 @@
   function songTime() {
     const sample = song.currentTime;
     const wall = performance.now() / 1000;
-    // Enter sample-locked mode before the interpolator can cross the first cut.
-    if (sample >= chart.foundry.start - .15) return clock.reset(sample, wall);
     const motionTime = clock.read(sample, wall, song.playbackRate,
       !song.paused && !song.seeking && !waitingForAudio);
-    return window.FirstLevel.syncAccentTime(sample, motionTime);
+    return window.FirstLevel.syncAccentTime(sample, motionTime, chart.duration);
   }
 
   function sync() {

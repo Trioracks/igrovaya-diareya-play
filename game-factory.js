@@ -27,7 +27,7 @@
   };
   const depthOrder = ["legR", "armR", "legL", "torso", "armL", "coupler", "head"];
 
-  function create(ctx, art) {
+  function painter(ctx) {
     function box(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
@@ -41,6 +41,11 @@
       for (let i = 0; i <= length; i++)
         ctx.fillRect(Math.round(x + (u - x) * i / length), Math.round(y + (v - y) * i / length), width, width);
     }
+    return { box, pixels };
+  }
+
+  function create(ctx, art) {
+    const { box, pixels } = painter(ctx);
     function stamp(image, sx, sy, w, h, x, y) {
       ctx.drawImage(image, sx, sy, w, h, Math.round(x), Math.round(y), w, h);
     }
@@ -79,36 +84,59 @@
         box(x + 1, 164, 28, 1, "#705556");
       }
     }
+    let beltLayers;
+    function buildBeltLayers() {
+      const base = document.createElement("canvas");
+      base.width = W;
+      base.height = 43;
+      const baseContext = base.getContext("2d");
+      baseContext.translate(0, -173);
+      {
+        const { box, pixels } = painter(baseContext);
+        box(0, 173, W, 43, "#252632"); box(0, 173, W, 2, "#b39781");
+        box(0, 175, W, 10, "#6a5355"); box(0, 176, W, 1, "#876960");
+        box(0, 185, W, 2, "#ab8875"); box(0, 187, W, 1, "#443945");
+        for (let x = -5; x < W + 8; x += 31) {
+          box(x - 5, 189, 9, 9, "#61535a"); box(x - 6, 191, 11, 5, "#61535a");
+          box(x - 4, 189, 6, 1, "#988074"); box(x - 5, 190, 2, 2, "#988074");
+          box(x - 3, 191, 6, 5, "#34323d"); box(x - 1, 192, 2, 2, "#a58a77");
+        }
+        box(0, 200, W, 6, "#68494d"); box(0, 200, W, 1, "#94695e");
+        for (let x = -36; x < W; x += 100) {
+          box(x, 200, 31, 6, "#3b3640");
+          for (let j = 0; j < 3; j++) pixels(x + 5 + j * 9, 204, x + 9 + j * 9, 200, "#b78052", 2);
+          box(x + 20, 206, 6, 10, "#4c404a"); box(x + 61, 206, 6, 10, "#4c404a");
+          pixels(x + 26, 207, x + 39, 215, "#4c404a", 2);
+          pixels(x + 61, 207, x + 48, 215, "#4c404a", 2);
+        }
+      }
+
+      // One extra period lets the tread scroll across the full width in one blit.
+      const tread = document.createElement("canvas");
+      tread.width = W + 66;
+      tread.height = 10;
+      const treadContext = tread.getContext("2d");
+      const { box, pixels } = painter(treadContext);
+      for (let x = 0; x < tread.width; x += 22) {
+        pixels(x + 4, 0, x, 9, "#4d4249");
+        pixels(x + 5, 0, x + 1, 9, "#82685f");
+      }
+      for (let x = 0; x < tread.width; x += 66) {
+        box(x, 4, 9, 2, "#d09969");
+        box(x + 7, 2, 2, 6, "#d09969");
+        box(x + 9, 3, 2, 4, "#d09969");
+        box(x + 11, 4, 2, 2, "#d09969");
+      }
+      return { base, tread };
+    }
     function belt(age) {
-      box(0, 173, W, 43, "#252632"); box(0, 173, W, 2, "#b39781");
-      box(0, 175, W, 10, "#6a5355"); box(0, 176, W, 1, "#876960");
-      const travel = Math.round(age * 175);
-      for (let x = travel % 22 - 22; x < W; x += 22) {
-        pixels(x + 4, 175, x, 184, "#4d4249");
-        pixels(x + 5, 175, x + 1, 184, "#82685f");
-      }
-      for (let x = travel % 66 - 66; x < W; x += 66) {
-        box(x, 179, 9, 2, "#d09969");
-        box(x + 7, 177, 2, 6, "#d09969");
-        box(x + 9, 178, 2, 4, "#d09969");
-        box(x + 11, 179, 2, 2, "#d09969");
-      }
-      box(0, 185, W, 2, "#ab8875"); box(0, 187, W, 1, "#443945");
+      beltLayers ??= buildBeltLayers();
+      ctx.drawImage(beltLayers.base, 0, 173);
+      const travel = Math.round(age * 175) % 66;
+      ctx.drawImage(beltLayers.tread, 66 - travel, 0, W, 10, 0, 175, W, 10);
       const angle = Math.floor(age * 14) % 8 * Math.PI / 4;
-      for (let x = -5; x < W + 8; x += 31) {
-        box(x - 5, 189, 9, 9, "#61535a"); box(x - 6, 191, 11, 5, "#61535a");
-        box(x - 4, 189, 6, 1, "#988074"); box(x - 5, 190, 2, 2, "#988074");
-        box(x - 3, 191, 6, 5, "#34323d"); box(x - 1, 192, 2, 2, "#a58a77");
+      for (let x = -5; x < W + 8; x += 31)
         box(x - 1 + Math.cos(angle) * 3, 193 + Math.sin(angle) * 3, 2, 1, "#a58a77");
-      }
-      box(0, 200, W, 6, "#68494d"); box(0, 200, W, 1, "#94695e");
-      for (let x = -36; x < W; x += 100) {
-        box(x, 200, 31, 6, "#3b3640");
-        for (let j = 0; j < 3; j++) pixels(x + 5 + j * 9, 204, x + 9 + j * 9, 200, "#b78052", 2);
-        box(x + 20, 206, 6, 10, "#4c404a"); box(x + 61, 206, 6, 10, "#4c404a");
-        pixels(x + 26, 207, x + 39, 215, "#4c404a", 2);
-        pixels(x + 61, 207, x + 48, 215, "#4c404a", 2);
-      }
     }
     function claw(x, y) {
       x = Math.round(x); y = Math.round(Math.max(31, y));

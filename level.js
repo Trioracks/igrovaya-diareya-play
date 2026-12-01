@@ -267,12 +267,24 @@
     return lightning.findLast(([mark]) => mark <= time && time < mark + .36);
   }
 
-  const accentMarks = [...lightning.map(([mark]) => mark), bridge.ignite, ...bridge.crackleBeats,
-    blastAt, southStart, southExit.impact, southExit.cut, collapse.start, football.start, football.referee, football.whistle];
-  function syncAccentTime(sample, interpolated) {
+  const accentMarks = [
+    ...lightning.map(([mark]) => mark), bridge.ignite, ...bridge.crackleBeats,
+    blastAt, southStart, southExit.impact, southExit.cut, collapse.start, football.start, football.referee, football.whistle,
+    ...cuts.map(([mark]) => mark).filter(mark => mark >= foundry.start),
+    foundry.eyes, foundry.robotLand,
+    ...foundry.encounters.map(object => object.land).filter(Number.isFinite),
+    ...foundry.parts.map(part => part.land),
+    ...foundry.bombs.map(bomb => bomb.time),
+    ending.gogol, ending.portal, ending.papers, ending.rewind, ending.collapse, ending.close, ending.escape, ending.police.cut,
+    ...ending.sounds.map(cue => cue.time),
+    ...actionSounds.map(cue => cue.time).filter(mark => mark >= foundry.start),
+    ...ending.rockets.map(shot => shot.launch),
+  ];
+  function syncAccentTime(sample, interpolated, songEnd = duration) {
     const earlier = Math.min(sample, interpolated), later = Math.max(sample, interpolated);
-    // Keep motion smooth between media samples. Only the player clock can cross a musical cue.
-    return accentMarks.some(mark => earlier < mark && mark <= later) ? sample : interpolated;
+    // The media clock controls cuts and musical cues. Interpolate the motion between them.
+    const crosses = mark => earlier < mark && mark <= later;
+    return crosses(songEnd) || accentMarks.some(crosses) ? sample : interpolated;
   }
 
   const street = [

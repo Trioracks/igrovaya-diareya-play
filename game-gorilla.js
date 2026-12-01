@@ -113,7 +113,9 @@
     }
     function line(x0, y0, x1, y1, width, color) {
       const n = Math.max(1, Math.ceil(Math.hypot(x1-x0, y1-y0)/width));
-      for (let i=0; i<=n; i++) rect(mix(x0,x1,i/n),mix(y0,y1,i/n),width,width,color);
+      ctx.fillStyle = color;
+      for (let i = 0; i <= n; i++)
+        ctx.fillRect(round(mix(x0, x1, i / n)), round(mix(y0, y1, i / n)), width, width);
     }
     function flames(x, bottom, w, h, t, seed = 0) {
       const frame = mod(floor(t * 10) + seed, 6);

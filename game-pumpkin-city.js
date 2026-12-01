@@ -22,18 +22,33 @@
     }
 
     function pixelLine(x1, y1, x2, y2, color, weight = 1) {
-      const steps = Math.max(1, round(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))));
+      const dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+      const steps = Math.max(1, round(Math.max(dx, dy)));
+      const left = round(Math.min(x1, x2)), top = round(Math.min(y1, y2));
+      const width = round(Math.max(x1, x2)) - left;
+      const height = round(Math.max(y1, y2)) - top;
+      ctx.fillStyle = color;
+      // An opaque, contiguous row or column can be drawn as a single rectangle.
+      if (ctx.globalAlpha === 1 && (height === 0 && dx <= steps || width === 0 && dy <= steps)) {
+        ctx.fillRect(left, top, width + weight, height + weight);
+        return;
+      }
       for (let i = 0; i <= steps; i++) {
-        block(mix(x1, x2, i / steps), mix(y1, y2, i / steps), weight, weight, color);
+        ctx.fillRect(round(mix(x1, x2, i / steps)), round(mix(y1, y2, i / steps)), weight, weight);
       }
     }
 
     function smoke(x, bottom, width, palette, flip) {
       const h = round(width * 28 / 36);
+      const left = -round(width / 2), w = round(width);
+      if (!flip) {
+        ctx.drawImage(art.pumpkinSmoke, palette * 36, 0, 36, 28, round(x) + left, round(bottom) - h, w, h);
+        return;
+      }
       ctx.save();
       ctx.translate(round(x), round(bottom));
-      if (flip) ctx.scale(-1, 1);
-      ctx.drawImage(art.pumpkinSmoke, palette * 36, 0, 36, 28, -round(width / 2), -h, round(width), h);
+      ctx.scale(-1, 1);
+      ctx.drawImage(art.pumpkinSmoke, palette * 36, 0, 36, 28, left, -h, w, h);
       ctx.restore();
     }
 
@@ -45,14 +60,15 @@
 
     // Closed cycle of rising billows, small at the vent, broad and dark at the top.
     function chimneySmoke(x, bottom, time, seed, size) {
+      const alpha = ctx.globalAlpha;
+      const cycle = mod(time * .82 + seed * .19, 1);
       for (let i = 3; i >= 0; i--) {
-        const p = (i + mod(time * .82 + seed * .19, 1)) / 4;
-        ctx.save();
+        const p = (i + cycle) / 4;
         ctx.globalAlpha = unit((1 - p) * 7);
         smoke(x + (p * p * 30 + sin(p * 7 + seed) * 2) * size, bottom - p * 43 * size,
           (12 + p * 36) * size, i === 0 ? 1 : 0, (seed + i) % 2);
-        ctx.restore();
       }
+      ctx.globalAlpha = alpha;
     }
 
     // These are roof coordinates on the repeating city-middle.png strip used by citySky.
