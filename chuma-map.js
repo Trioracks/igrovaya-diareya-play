@@ -1,0 +1,801 @@
+(function (root, factory) {
+  const map = factory();
+  if (typeof module === 'object' && module.exports) module.exports = map;
+  else root.ChumaMap = map;
+})(globalThis, function () {
+  'use strict';
+
+  const faces = [];
+  const boxes = [];
+  const signs = [];
+  const waypoints = [];
+  const targets = [];
+  const pi = Math.PI;
+
+  function face(points, material, shade = 1) {
+    faces.push({ points, material, shade });
+  }
+
+  function box(x, y, z, w, h, d, material, shade = 1) {
+    boxes.push({ x, y, z, w, h, d, material, shade });
+  }
+
+  function floor(x1, x2, z1, z2, y, material, shade = 1) {
+    face([[x1, y, z1], [x1, y, z2], [x2, y, z2], [x2, y, z1]], material, shade);
+  }
+
+  function ceiling(x1, x2, z1, z2, y, material, shade = 1) {
+    face([[x1, y, z1], [x2, y, z1], [x2, y, z2], [x1, y, z2]], material, shade);
+  }
+
+  function wall(axis, at, start, end, y, top, material = 'plaster', openings = [], shade = 1) {
+    function panel(first, last, bottom, high, finish = material, tint = shade) {
+      if (first >= last || bottom >= high) return;
+      const point = axis === 'z' ? (u, v) => [u, v, at] : (u, v) => [at, v, u];
+      face([point(first, bottom), point(last, bottom), point(last, high), point(first, high)], finish, tint);
+    }
+
+    function intact(first, last) {
+      if (material === 'plaster') {
+        panel(first, last, y, y + 0.1, 'wood', 0.63 * shade);
+        panel(first, last, y + 0.1, y + 1.03, 'paint', 0.92 * shade);
+        panel(first, last, y + 1.03, y + 1.09, 'paint', 0.65 * shade);
+        panel(first, last, y + 1.09, top);
+      } else {
+        panel(first, last, y, top);
+      }
+    }
+
+    let cursor = start;
+    for (const [left, right, head = 2.25, sill = 0] of openings) {
+      intact(cursor, left);
+      panel(left, right, y, y + sill);
+      panel(left, right, y + head, top);
+      cursor = right;
+    }
+    intact(cursor, end);
+  }
+
+  function sign(text, x, y, z, width, height, yaw, style) {
+    signs.push({ text, x, y, z, width, height, yaw, style });
+  }
+
+  function frame(axis, at, start, end, y, height, material = 'wood') {
+    const trim = 0.07;
+    const depth = 0.12;
+    if (axis === 'z') {
+      box(start - trim, y, at - depth / 2, trim, height, depth, material);
+      box(end, y, at - depth / 2, trim, height, depth, material);
+      box(start - trim, y + height, at - depth / 2, end - start + trim * 2, trim, depth, material);
+    } else {
+      box(at - depth / 2, y, start - trim, depth, height, trim, material);
+      box(at - depth / 2, y, end, depth, height, trim, material);
+      box(at - depth / 2, y + height, start - trim, depth, trim, end - start + trim * 2, material);
+    }
+  }
+
+  function stairs(axis, start, end, across, breadth, yStart, yEnd, count, material) {
+    const step = (end - start) / count;
+    const riser = (yEnd - yStart) / count;
+    for (let index = 0; index < count; index += 1) {
+      const along = start + step * index;
+      const height = yStart + riser * (index + (riser < 0 ? 0 : 1));
+      const shade = 0.88 + 0.045 * (index % 3);
+      if (axis === 'z') {
+        box(across, height - Math.abs(riser), along, breadth, Math.abs(riser), step, material, shade);
+      } else {
+        box(along, height - Math.abs(riser), across, step, Math.abs(riser), breadth, material, shade);
+      }
+    }
+  }
+
+  function fixture(x, y, z, width, depth = 0.24) {
+    box(x - 0.035, y, z - 0.035, width + 0.07, 0.095, depth + 0.07, 'metal', 0.57);
+    box(x, y - 0.045, z, width, 0.06, depth, 'lamp');
+  }
+
+  function crate(x, y, z, w, h, d, shade = 1) {
+    box(x, y, z, w, h, d, 'box', shade);
+    box(x + w * 0.42, y + h, z + 0.015, w * 0.13, 0.013, d - 0.03, 'wood', 1.15);
+  }
+
+  function table(x, y, z, w, h, d, finish) {
+    for (const legX of [x + 0.1, x + w - 0.23]) {
+      for (const legZ of [z + 0.1, z + d - 0.23]) {
+        box(legX, y, legZ, 0.13, h - 0.11, 0.13, 'wood', 0.62);
+      }
+    }
+    box(x, y + h - 0.12, z, w, 0.12, d, finish);
+  }
+
+  function door(x, y, z, w, h, d, material = 'metal') {
+    return { x, y, z, w, h, d, material, slide: 'up' };
+  }
+
+  function subject(x, y, z, width, height, leaf) {
+    const target = { x, y, z, width, height };
+    if (leaf) target.door = leaf;
+    return target;
+  }
+
+  function cue(x, y, z, zone, target, via = [], aim) {
+    const [lookX, lookY, lookZ] = aim || [target.x, target.y + target.height / 2, target.z];
+    const range = Math.hypot(lookX - x, lookZ - z);
+    const yaw = Math.atan2(lookX - x, lookZ - z);
+    const pitch = Math.atan2(lookY - y - 1.55, range);
+    const point = { x, y, z, yaw, pitch, zone };
+    if (via.length) point.via = via.map(([a, b, c]) => ({ x: a, y: b, z: c, zone }));
+    waypoints.push(point);
+    targets.push(target);
+  }
+
+  // The courtyard and vestibule share the ground level with the far side of the block.
+  floor(-25, 74, -17, 91, -0.035, 'road', 0.72);
+  floor(-8.3, 9.2, -10.2, 0, 0, 'paving', 0.89);
+  floor(-1.6, 1.6, -1.65, -1, 0.32, 'paving', .89);
+  floor(-1.6, 1.6, -1, 3.2, 0.32, 'tile', 0.82);
+  box(-1.6, 0, -2.35, 3.2, 0.16, 0.7, 'paving');
+  box(-1.6, 0, -1.65, 3.2, 0.32, 0.65, 'paving');
+  const groundWindows = [[-4.77, -3.09], [3.23, 4.93], [6.43, 7.94]];
+  wall('z', -1, -8.3, 9.2, 0.32, 3.05, 'facade',
+    [groundWindows[0].concat([2.35, 1.02]), [-.87, .87, 2.27], ...groundWindows.slice(1).map(window => window.concat([2.35, 1.02]))], .91);
+  wall('z', -1.013, -8.3, 9.2, .06, 1.34, 'paint', [[-.87, .87, 2.27]], .93);
+  box(-8.3, 0, -1.018, 6.7, .08, .14, 'paving', .73);
+  box(1.6, 0, -1.018, 7.6, .08, .14, 'paving', .73);
+  for (const [left, right] of groundWindows) {
+    box(left, 1.34, -.989, right - left, 1.33, .055, 'windowGlow', .87);
+    box(left - .12, 1.26, -1.15, right - left + .24, .12, .29, 'paving', .78);
+    box(left - .105, 1.34, -1.04, .135, 1.39, .12, 'wood', .73);
+    box(right - .015, 1.34, -1.04, .12, 1.39, .12, 'wood', .73);
+    box((left + right) / 2 - .043, 1.34, -1.045, .086, 1.36, .12, 'wood', .66);
+    box(left, 2.65, -1.04, right - left, .085, .12, 'wood', .73);
+  }
+  frame('z', -1, -.87, .87, 0.32, 2.27, 'dark');
+  const entranceDoor = { x: -.855, y: .32, z: -1.08, w: 1.71, h: 2.26, d: .075, material: 'entryDoor' };
+  wall('z', -1, -8.3, 9.2, 3.05, 7.1, 'facade', [[-5.8, -4.25, 2.56, 1.1], [3.95, 5.85, 2.56, 1.1]], .93);
+  for (const [left, right] of [[-5.8, -4.25], [3.95, 5.85]]) {
+    box(left - 0.09, 4.07, -1.05, right - left + 0.18, 0.09, 0.17, 'concrete');
+    box(left, 4.15, -1, right - left, 1.46, 0.06, 'windowGlow', 0.71);
+    box((left + right) / 2 - 0.025, 4.15, -1.025, 0.05, 1.46, 0.09, 'wood');
+  }
+  box(-1.32, 2.80, -1.66, 2.65, 0.17, .81, 'paving', .79);
+  fixture(-.23, 2.763, -1.42, .47, .18);
+  wall('x', -1.58, -1, 3.2, 0.32, 2.93, 'plaster');
+  wall('x', 1.58, -1, 3.2, 0.32, 2.93, 'plaster', [], 0.85);
+  ceiling(-1.58, 1.58, -1, 3.2, 2.93, 'plaster', 0.82);
+  wall('z', 3.2, -1.58, 1.58, 0.32, 2.93, 'plaster', [[-0.8, 0.8]]);
+  frame('z', 3.2, -0.8, 0.8, 0.32, 2.25, 'vestibuleDoor');
+  fixture(-0.27, 2.86, 0.65, 0.54);
+  for (let column = 0; column < 3; column += 1) {
+    for (let row = 0; row < 2; row += 1) {
+      const pos = -0.45 + column * 0.32;
+      box(1.42, 1.46 + row * 0.24, pos, 0.16, 0.225, 0.29, 'metal', 0.59 + column * 0.12);
+      box(1.406, 1.59 + row * 0.24, pos + 0.06, 0.016, 0.025, 0.16, 'dark');
+    }
+  }
+  for (const x of [-6.4, 3.6]) {
+    box(x, 0, -4, 1.95, 0.38, 0.53, 'concrete', 0.64);
+    box(x + 0.09, 0.38, -3.96, 1.77, 0.09, 0.46, 'wood');
+  }
+  box(-6.37, 0, -1.73, 1.45, 0.42, 0.56, 'box', 0.66);
+  box(5.72, 0, -1.66, 0.62, 0.74, 0.58, 'metal', 0.72);
+
+  stairs('z', 3.2, 6.35, -1.48, 2.96, 0.32, 3, 14, 'concrete');
+  floor(-8.16, 1.57, 6.35, 7.7, 3, 'concrete');
+  wall('x', -1.58, 3.2, 6.35, 0.32, 5.7, 'plaster', [], 0.86);
+  wall('x', 1.58, 3.2, 7, 0.32, 5.72, 'plaster');
+  wall('z', 6.35, -8.16, -1.58, 3, 5.72, 'plaster', [], 0.83);
+  wall('x', -8.16, 6.35, 21, 3, 9.9, 'plaster', [[10.5, 11.9, 4.55, 3.3], [16.4, 17.9, 6.97, 5.7]], 0.77);
+  box(-8.16, 6.29, 10.5, 0.055, 1.29, 1.4, 'glass', 0.8);
+  box(-8.16, 8.67, 16.4, 0.055, 1.29, 1.5, 'glass', 0.85);
+  ceiling(-8.16, 1.58, 6.35, 7.75, 5.75, 'plaster', 0.78);
+  fixture(-0.28, 5.69, 6.48, 0.56);
+  fixture(-5.96, 5.68, 6.6, 0.57);
+
+  // Apartment 18. The central corridor links both rooms at two ends of the pool table.
+  floor(-5, 9.15, 7.7, 19.3, 3, 'wood', 0.93);
+  floor(-4.95, 1.988, 9.51, 15.99, 3.005, 'tile');
+  floor(4.62, 9.13, 9.51, 17.18, 3.009, 'carpet', 0.78);
+  floor(-4.99, -1.2, 16.01, 19.28, 3.01, 'carpet', 0.86);
+  floor(-1.19, 1.99, 16.01, 19.28, 3.01, 'concrete', 0.78);
+  floor(-4.99, 9.14, 7.01, 7.7, 3, 'wood', 0.92);
+  ceiling(-5, 9.15, 7, 19.3, 5.75, 'plaster', 0.94);
+  wall('z', 7, -5, 9.15, 3, 5.75, 'plaster', [[-3.85, -2.35], [-1.46, 1.46, 2.7]]);
+  wall('z', 7.64, -1.46, 1.46, 3, 5.75, 'plaster', [[-0.71, 0.71]]);
+  for (const x of [-1.46, 1.46]) wall('x', x, 7, 7.64, 3, 5.75, 'plaster');
+  wall('x', -5, 7, 19.3, 3, 5.75, 'plaster');
+  wall('x', 9.15, 7, 19.3, 3, 5.75, 'plaster', [], 0.77);
+  wall('z', 19.3, -5, 9.15, 3, 5.75, 'plaster', [[-3.9, -2.4, 2.54, 1.1], [6.28, 8.32, 2.56, 1.1]]);
+  wall('z', 9.5, -5, 2, 3, 5.75, 'plaster', [[-0.76, 1.37]]);
+  wall('x', 2, 9.5, 19.3, 3, 5.75, 'plaster', [[12.65, 14.2], [15.07, 15.97], [16.5, 17.73]]);
+  wall('z', 16, -5, 2, 3, 5.75, 'plaster', [[-2.7, -1.45], [0.05, 1.4]]);
+  wall('x', -1.2, 16, 19.3, 3, 5.75, 'plaster', [], 0.85);
+  wall('x', 4.6, 7, 19.3, 3, 5.75, 'plaster', [[10.05, 11.48], [14.93, 16.45]], 0.91);
+  wall('z', 9.5, 4.6, 9.15, 3, 5.75, 'plaster', [[7.71, 8.83]]);
+  wall('z', 17.19, 4.6, 9.15, 3, 5.75, 'plaster', [], 0.85);
+  for (const [axis, at, left, right, material] of [
+    ['z', 7, -3.85, -2.35, 'metal'], ['z', 7.64, -0.71, 0.71, 'apartmentDoor'], ['z', 9.5, -0.76, 1.37],
+    ['x', 2, 12.65, 14.2], ['x', 2, 15.07, 15.97], ['z', 16, -2.7, -1.45], ['z', 16, 0.05, 1.4],
+    ['x', 4.6, 10.05, 11.48], ['x', 4.6, 14.93, 16.45], ['z', 9.5, 7.71, 8.83]
+  ]) frame(axis, at, left, right, 3, 2.25, material);
+  sign('ЛЕСТНИЦА', -3.08, 5.44, 7.015, 1.11, 0.21, 0, 'exit');
+  sign('ПЕРЕЕЗД', -2.03, 4.94, 9.485, 1.15, 0.3, pi, 'notice');
+  sign('ИЮНЬ\n30', 2.015, 4.65, 14.77, 0.38, 0.48, pi / 2, 'notice');
+  sign('ИПОТЕКА\nЗАКРЫТА', -4.986, 4.95, 18.35, 0.86, 0.52, pi / 2, 'notice');
+  sign('ТИХО. ИДЁТ ЗАПИСЬ', 7.03, 5.11, 17.177, 2.02, 0.27, pi, 'plaque');
+
+  for (const [x, z, w, h, d] of [[-4.58, 7.31, 0.58, 0.58, 0.62], [-4.56, 7.37, 0.46, 0.34, 0.49],
+    [-1.76, 7.37, 0.73, 0.56, 0.6], [1.01, 7.92, 0.69, 0.73, 0.65], [-1.02, 17.97, 0.66, 0.62, 0.7],
+    [0.86, 18.5, 0.91, 0.43, 0.65], [8.36, 16.28, 0.51, 0.45, 0.59]]) {
+    const y = x === -4.56 ? 3.58 : 3;
+    crate(x, y, z, w, h, d, 0.86 + (w - 0.45) * 0.42);
+  }
+  floor(-3.87, -2.35, 7.31, 8.06, 3.016, 'carpet', 0.87);
+  fixture(-0.31, 5.69, 8.04, 0.52);
+  fixture(3.02, 5.69, 11.12, 0.68);
+  fixture(3.02, 5.69, 15.99, 0.68);
+
+  // Kitchen fittings, a shared dining table, and the bedroom dressing.
+  box(-4.95, 3, 12.62, 0.56, 0.89, 2.83, 'wood', 0.78);
+  box(-4.98, 3.88, 12.62, 0.66, 0.075, 2.83, 'tile', 1.06);
+  wall('x', -4.988, 12.62, 15.46, 3.95, 4.58, 'tile', [], 0.9);
+  for (let row = 0; row < 2; row += 1) {
+    box(-4.385, 3.34, 12.7 + row * 0.81, 0.025, 0.035, 0.31, 'metal', 0.92);
+  }
+  box(-4.94, 3.945, 12.75, 0.41, 0.035, 0.66, 'metal');
+  box(-4.83, 3.97, 13.07, 0.05, 0.19, 0.07, 'metal');
+  box(-4.94, 3, 14.15, 1.04, 0.94, 0.93, 'metal', 0.77);
+  box(-3.9, 3.14, 14.23, 0.027, 0.55, 0.76, 'dark');
+  box(-3.855, 3.64, 14.27, 0.045, 0.04, 0.69, 'metal');
+  table(-4.7, 3, 9.95, 0.88, 0.83, 2.2, 'wood');
+  box(-4.97, 4.29, 10.16, 0.46, 0.09, 1.88, 'wood');
+  for (const [z, shade] of [[10.28, 0.73], [10.68, 0.87], [11.08, 1.02]]) {
+    box(-4.63, 4.38, z, 0.15, 0.28, 0.15, 'green', shade);
+    box(-4.587, 4.66, z + 0.045, 0.064, 0.095, 0.064, 'green', shade);
+  }
+  box(0.99, 3, 10.05, 0.94, 1.88, 1.34, 'metal', 1.13);
+  box(0.965, 4.49, 10.05, 0.032, 0.035, 1.34, 'dark');
+  box(0.94, 4.05, 10.24, 0.08, 0.34, 0.045, 'metal', 0.69);
+  sign('07', 0.98, 4.74, 10.93, 0.23, 0.18, -pi / 2, 'notice');
+  table(-3.31, 3, 11.77, 2.1, 0.88, 2.86, 'wood');
+  box(-3.1, 3.882, 11.8, 1.68, 0.014, 2.8, 'tile', 1.07);
+  for (const [x, z] of [[-2.97, 11.96], [-1.77, 12.2], [-2.91, 13.45], [-1.82, 13.91]]) {
+    box(x, 3.899, z, 0.31, 0.024, 0.31, 'tile', 1.22);
+    box(x + 0.35, 3.88, z + 0.06, 0.084, 0.16, 0.084, 'glass', 1.01);
+  }
+  for (const [x, z] of [[-3.92, 12.31], [-3.92, 13.55], [-1.15, 12.3], [-1.15, 13.85]]) {
+    box(x, 3.32, z, 0.43, 0.14, 0.45, 'wood', 0.8);
+    box(x, 3.45, z, 0.06, 0.53, 0.45, 'wood', 0.87);
+    box(x + 0.19, 3, z + 0.14, 0.08, 0.32, 0.1, 'wood', 0.72);
+  }
+  fixture(-2.9, 5.67, 12.17, 1.2, 0.38);
+  fixture(-2.9, 5.67, 14.85, 1.2, 0.38);
+  table(-3.1, 3, 18.16, 0.54, 0.65, 0.69, 'wood');
+  box(-4.65, 3, 16.78, 1.55, 0.39, 2.14, 'wood', 0.61);
+  box(-4.63, 3.39, 16.79, 1.51, 0.31, 2.11, 'seat', 1.2);
+  box(-4.65, 3.65, 16.8, 1.56, 0.12, 1.54, 'burgundy', 0.89);
+  box(-4.51, 3.69, 18.39, 0.61, 0.16, 0.43, 'tile', 1.06);
+  box(-3.75, 3.69, 18.39, 0.48, 0.16, 0.43, 'tile');
+  box(-4.67, 3, 18.92, 1.62, 1.13, 0.105, 'wood');
+  box(-3.9, 4.1, 19.27, 1.5, 1.43, 0.055, 'glass');
+  box(-4.13, 4.09, 19.11, 0.27, 1.49, 0.13, 'burgundy');
+  box(-2.41, 4.09, 19.11, 0.27, 1.49, 0.13, 'burgundy', 0.9);
+  table(0.05, 3, 18.6, 0.75, 0.92, 0.5, 'wood');
+  box(0.06, 3.92, 18.74, 0.24, 0.115, 0.15, 'brick');
+  box(0.4, 3.92, 18.77, 0.16, 0.105, 0.29, 'brick', 0.79);
+  box(1.74, 3, 17.91, 0.11, 1.91, 0.97, 'wood', 0.88);
+  sign('РЕМОНТ', 0.73, 5.48, 15.985, 0.86, 0.24, pi, 'notice');
+
+  // Billiards and the record shelf are permanent landmarks of the apartment loop.
+  table(6.03, 3, 11.43, 1.86, 0.91, 3.08, 'wood');
+  box(6.1, 3.91, 11.5, 1.72, 0.036, 2.94, 'green', 0.92);
+  for (const x of [6.03, 7.81]) box(x, 3.91, 11.43, 0.082, 0.078, 3.08, 'wood', 1.13);
+  for (const z of [11.43, 14.43]) box(6.11, 3.91, z, 1.7, 0.078, 0.085, 'wood', 1.13);
+  for (const x of [6.115, 7.75]) {
+    for (const z of [11.51, 12.915, 14.35]) box(x - 0.035, 3.948, z, 0.12, 0.012, 0.12, 'dark');
+  }
+  for (const [x, z, material] of [[6.57, 11.85, 'tile'], [6.34, 11.96, 'brick'], [6.84, 13.32, 'lamp'], [7.12, 13.6, 'metal']]) {
+    box(x, 3.947, z, 0.09, 0.09, 0.09, material);
+  }
+  fixture(6.74, 5.58, 12.23, 0.56, 0.27);
+  box(7.84, 3, 17.16, 1.2, 2.34, 0.74, 'wood', 0.77);
+  box(8.42, 3, 17.138, 0.034, 2.26, 0.043, 'dark', 0.83);
+  for (const x of [8.36, 8.49]) box(x, 4.12, 17.095, 0.037, 0.15, 0.082, 'metal', 0.87);
+  box(6.11, 3, 16.65, 1.96, 0.76, 0.48, 'wood', 0.72);
+  box(6.08, 3.76, 16.61, 2.01, 0.09, 0.57, 'wood');
+  box(6.06, 4.33, 16.73, 2.2, 0.076, 0.4, 'wood');
+  for (const [x, shade] of [[6.28, 0.72], [6.82, 0.83], [7.9, 0.91]]) {
+    box(x, 4.406, 16.86, 0.14, 0.27, 0.15, 'green', shade);
+    box(x + 0.05, 4.676, 16.905, 0.044, 0.082, 0.061, 'green', shade);
+  }
+  box(7.23, 3.85, 16.77, 0.58, 0.14, 0.34, 'metal', 0.57);
+  box(7.31, 3.997, 16.82, 0.36, 0.024, 0.29, 'dark');
+  for (let n = 0; n < 7; n += 1) box(6.19 + n * 0.095, 3.07, 16.626, 0.064, 0.58, 0.14, n % 2 ? 'burgundy' : 'plaster', 0.7 + n * 0.045);
+  box(8.86, 3, 10.01, 0.22, 0.78, 2.24, 'wood', 0.68);
+  box(8.73, 3.38, 10.01, 0.38, 0.18, 2.24, 'seat', 0.84);
+
+  // The western stairwell climbs past the apartment without cutting through its rooms.
+  floor(-8.16, -5, 7.7, 9.24, 3, 'concrete');
+  stairs('z', 9.24, 13, -8.13, 3.1, 3, 6, 16, 'concrete');
+  floor(-8.16, -5, 13, 15, 6, 'concrete', 0.91);
+  stairs('z', 15, 21, -8.13, 3.1, 6, 9, 17, 'concrete');
+  ceiling(-8.16, -5, 7.7, 9.24, 5.75, 'plaster', 0.71);
+  face([[-8.16, 5.75, 9.24], [-5, 5.75, 9.24], [-5, 8.86, 13], [-8.16, 8.86, 13]], 'plaster', 0.66);
+  ceiling(-8.16, -5, 13, 15, 8.86, 'plaster', 0.62);
+  face([[-8.16, 8.86, 15], [-5, 8.86, 15], [-5, 11.77, 21], [-8.16, 11.77, 21]], 'plaster', 0.65);
+  wall('x', -5, 7.7, 21, 5.75, 9.79, 'plaster', [], 0.75);
+  wall('x', -5, 19.3, 21, 3, 5.75, 'plaster', [], 0.79);
+  wall('z', 10.62, -8.16, -5, 4.11, 7.5, 'plaster', [[-7.48, -5.72, 2.3]]);
+  frame('z', 10.62, -7.48, -5.72, 4.11, 2.3, 'metal');
+  sign('2 ЭТАЖ', -8.14, 4.55, 7.07, 0.68, 0.24, pi / 2, 'plaque');
+  floor(-7.42, -5.79, 8.76, 9.225, 3.011, 'puddle');
+  floor(-7.04, -6.16, 8.57, 8.76, 3.011, 'puddle');
+  floor(-6.45, -5.66, 9.225, 9.238, 3.011, 'puddle', 0.91);
+  floor(-7.59, -7.32, 8.65, 8.75, 3.011, 'puddle', 0.91);
+  box(-7.92, 3, 8.5, 0.11, 2.8, 0.11, 'metal', 0.75);
+  box(-7.96, 3.45, 8.53, 0.31, 0.1, 0.1, 'metal', 0.82);
+  for (const [z, y] of [[9.45, 3.16], [10.2, 3.77], [11.1, 4.48], [12.06, 5.25],
+    [15.27, 6.14], [16.51, 6.76], [17.75, 7.39], [18.99, 8.01], [20.23, 8.62]]) {
+    box(-7.96, y, z, 0.045, 0.89, 0.045, 'metal', 0.7);
+    box(-7.99, y + 0.84, z, 0.11, 0.075, 0.61, 'wood', 0.69);
+  }
+  fixture(-6.9, 7.18, 11.15, 0.6);
+  box(-7.95, 6, 13.86, 0.4, 0.27, 0.44, 'brick', 0.94);
+  box(-5.4, 6, 14.06, 0.27, 0.13, 0.34, 'brick', 0.76);
+  box(-7.96, 7.12, 17.12, 0.39, 0.15, 0.35, 'brick', 0.86);
+  box(-5.43, 8.06, 19.02, 0.39, 0.14, 0.27, 'brick', 0.82);
+
+  // Roof deck, its ventilator entry and an original industrial skyline.
+  floor(-8.16, 9.21, 21, 32.2, 9, 'roof', 0.85);
+  box(-8.19, 8.72, 21, 17.43, 0.24, 11.24, 'concrete', 0.68);
+  wall('z', 21, -8.16, 9.21, 9, 11.76, 'brick', [[-7.73, -5.37, 2.33]], 0.78);
+  frame('z', 21, -7.73, -5.37, 9, 2.33, 'metal');
+  box(-8.15, 9, 21.01, 0.29, 0.68, 11.19, 'concrete');
+  box(8.92, 9, 21.01, 0.29, 0.66, 11.19, 'concrete');
+  box(-8.15, 9, 31.91, 9.81, 0.54, 0.29, 'concrete');
+  box(5.89, 9, 31.91, 3.32, 0.54, 0.29, 'concrete');
+  for (const x of [-7.97, -6.1, -4.25, -2.4, -0.55, 1.3, 6.09, 7.45, 9.04]) {
+    box(x, 9.53, 32.02, 0.065, 1.53, 0.071, 'metal', 0.82);
+  }
+  wall('z', 32.063, -7.97, 1.36, 9.56, 11, 'grate', [], 0.77);
+  wall('z', 32.063, 1.36, 1.83, 9.56, 11, 'grate', [], 0.77);
+  wall('z', 32.063, 6.09, 9.08, 9.56, 11, 'grate', [], 0.77);
+  for (const [x, w, shade] of [[-7.45, 2.21, 0.91], [-5.24, 2.21, 0.97], [-3.03, 2.21, 0.88],
+    [-0.82, 2.21, 0.95], [1.39, 2.21, 0.87], [3.6, 1.56, 0.91]]) {
+    floor(x, x + w - 0.009, 23.33, 29.07, 9.026, 'wood', shade);
+  }
+  box(-4.52, 9, 22.02, 1.93, 1.18, 1.11, 'metal', 0.65);
+  box(-4.46, 9.28, 23.13, 1.81, 0.69, 0.04, 'grate');
+  box(-1.04, 9, 30.38, 1.34, 0.73, 0.84, 'metal', 0.77);
+  box(-0.88, 9.69, 30.49, 1.03, 0.072, 0.59, 'grate');
+  box(3.21, 9, 27.3, 2.35, 1.3, 1.7, 'metal', 0.88);
+  face([[3.21, 10.3, 27.3], [5.56, 10.3, 27.3], [5.56, 11.38, 29], [3.21, 11.38, 29]], 'metal', 1.15);
+  face([[3.21, 10.3, 27.3], [3.21, 11.38, 29], [3.21, 10.3, 29], [3.21, 10.3, 27.75]], 'metal', 0.67);
+  box(3.45, 9.28, 27.273, 1, 0.57, 0.033, 'dark', 0.74);
+  for (const y of [9.33, 9.45, 9.57, 9.69, 9.79]) box(3.5, y, 27.24, 0.9, 0.047, 0.078, 'metal', 0.73);
+  box(4.39, 10.95, 28.22, 0.79, 0.18, 0.52, 'box', 0.91);
+  crate(-6.3, 9, 30.68, 0.65, 0.47, 0.67, 0.8);
+  sign('ВЫТЯЖКА 04', 2.64, 11.21, 28.981, 1.38, 0.22, pi, 'plaque');
+  wall('z', 29, 1.64, 5.7, 9, 11.78, 'metal', [[1.87, 3.37, 2.26]], 0.87);
+  wall('x', 1.64, 29, 35.2, 9, 11.78, 'metal', [], 0.72);
+  wall('x', 5.7, 29, 35.2, 9, 11.78, 'metal', [[32.2, 35.2, 2.73]], 0.78);
+  wall('z', 35.2, 1.64, 5.7, 9, 11.78, 'metal', [], 0.72);
+  frame('z', 29, 1.87, 3.37, 9, 2.26, 'metal');
+  floor(1.64, 5.7, 29, 35.2, 9.012, 'metal', 0.79);
+  ceiling(1.64, 5.7, 29, 35.2, 11.78, 'metal', 0.69);
+  fixture(2.27, 11.7, 31.02, 0.64);
+  fixture(4.03, 11.7, 33.24, 0.6);
+  for (const x of [3.38, 3.88, 4.38, 4.88]) box(x, 9.014, 34.89, 0.027, 2.45, 0.11, 'metal', 0.95);
+
+  function chute(start, end, across, yStart, yEnd) {
+    const breadth = 3;
+    const height = 2.68;
+    stairs('x', start, end, across, breadth, yStart, yEnd, 24, 'metal');
+    for (const z of [across, across + breadth]) {
+      face([[start, yStart - 0.24, z], [end, yEnd - 0.24, z],
+        [end, yEnd + height, z], [start, yStart + height, z]], 'metal', z === across ? 0.71 : 0.83);
+    }
+    face([[start, yStart + height, across], [end, yEnd + height, across],
+      [end, yEnd + height, across + breadth], [start, yStart + height, across + breadth]], 'metal', 0.71);
+    for (let index = 1; index < 6; index += 1) {
+      const gap = index / 6;
+      const x = start + (end - start) * gap;
+      const y = yStart + (yEnd - yStart) * gap;
+      box(x, y, across, 0.07, 2.62, 0.13, 'metal', 1.06);
+      box(x, y, across + breadth - 0.13, 0.07, 2.62, 0.13, 'metal', 1.06);
+      if (index % 2 !== 0) fixture(x, y + 2.53, across + 1.23, 0.34, 0.52);
+    }
+  }
+
+  chute(5.7, 16.3, 32.2, 9, 4.5);
+  floor(16.3, 18.2, 32.2, 38.3, 4.5, 'metal', 0.83);
+  ceiling(16.3, 18.2, 32.2, 38.3, 7.18, 'metal', 0.73);
+  wall('z', 32.2, 16.3, 18.2, 4.5, 7.18, 'metal', [], 0.73);
+  wall('z', 38.3, 16.3, 18.2, 4.5, 7.18, 'metal', [], 0.75);
+  wall('x', 16.3, 35.2, 38.3, 4.5, 7.18, 'metal', [], 0.74);
+  wall('x', 18.2, 32.2, 35.3, 4.5, 7.18, 'metal', [], 0.75);
+  fixture(16.94, 7.09, 35.04, 0.44, 0.36);
+  chute(18.2, 28.4, 35.3, 4.5, 0);
+  wall('x', 28.4, 35.3, 38.3, 0, 2.68, 'metal', [[35.64, 37.97, 2.34]], 0.81);
+  frame('x', 28.4, 35.64, 37.97, 0, 2.34, 'metal');
+  sign('ВЫХОД', 28.383, 2.48, 36.81, 0.74, 0.21, -pi / 2, 'exit');
+
+  for (const [x, z, w, h, d, shade] of [[-19, 39, 4.6, 8, 4, 0.58], [-13, 43, 4.4, 11.2, 4.5, 0.71],
+    [-7.5, 43.1, 4, 13.6, 3.2, 0.66], [-2.4, 43.6, 3.8, 8.9, 4, 0.63],
+    [2.4, 43.3, 4, 12.5, 5.3, 0.68], [7, 45, 4.6, 11.4, 5.8, 0.59],
+    [13.3, 46, 4.6, 14.1, 5.8, 0.54], [18.7, 47, 7.9, 8.7, 6.4, 0.63]]) {
+    box(x, 0, z, w, h, d, 'skyline', shade);
+    for (let col = 0; col < Math.floor(w); col += 1) {
+      for (let row = 2; row < Math.floor(h - 1); row += 2) {
+        if ((col * 5 + row * 3 + Math.floor(x)) % 4 !== 0) {
+          box(x + 0.45 + col, row, z - 0.018, 0.19, 0.29, 0.024, row % 3 ? 'lamp' : 'glass', 0.49 + col * 0.1);
+        }
+      }
+    }
+  }
+  face([[-6.06, 12.46, 38.8], [-3.38, 12.04, 38.8], [-4.45, 12.93, 39.19], [-5.43, 13.02, 39.19]], 'metal', 0.64);
+  box(-5.02, 12.25, 39.08, 0.91, 0.31, 0.38, 'lamp', 1.24);
+
+  // Street furniture, the cinema marquee and its side concourse.
+  floor(27.5, 48.4, 35.02, 50.06, 0.016, 'concrete', 0.88);
+  floor(26.9, 31.2, 36, 47.7, 0.027, 'road', 0.86);
+  floor(31.2, 31.38, 36, 47.7, 0.038, 'tile', 0.8);
+  for (let z = 36.1; z < 47.4; z += 1.5) floor(30.87, 31.05, z, z + 0.59, 0.041, 'paint', 0.84);
+  floor(32.75, 33.55, 39.2, 40.1, 0.029, 'grate', 0.65);
+  floor(35.56, 36.24, 41.06, 41.75, 0.03, 'grate', 0.7);
+  floor(36.8, 37.52, 46.14, 48.61, 0.031, 'tile', 1.02);
+  floor(43.2, 44.05, 45.78, 48.61, 0.031, 'tile', 0.95);
+  for (const [x, z] of [[32.3, 43.2], [45.7, 40.9], [46.1, 47.4]]) {
+    box(x, 0, z, 0.14, 3.76, 0.14, 'metal', 0.8);
+    box(x - 0.045, 0, z - 0.045, 0.23, 0.23, 0.23, 'concrete', 0.76);
+    box(x, 3.67, z, 0.72, 0.07, 0.12, 'metal');
+    fixture(x + 0.48, 3.64, z - 0.07, 0.37, 0.26);
+  }
+  for (const x of [37.17, 38.94]) box(x, 0, 47.42, 0.13, 0.48, 0.34, 'metal', 0.74);
+  box(37.05, 0.46, 47.3, 2.15, 0.083, 0.47, 'wood', 1.16);
+  box(37.05, 0.72, 47.68, 2.15, 0.27, 0.085, 'wood', 1.08);
+  box(37.16, 0.48, 47.7, 0.1, 0.54, 0.082, 'metal', 0.75);
+  box(38.91, 0.48, 47.7, 0.1, 0.54, 0.082, 'metal', 0.75);
+  box(36.58, 0, 47.53, 0.36, 0.56, 0.36, 'metal', 0.69);
+  box(44.91, 0, 47.58, 1.66, 0.47, 1.58, 'concrete', 0.72);
+  box(44.99, 0.46, 47.66, 1.5, 0.11, 1.42, 'green', 0.58);
+  box(45.75, 0, 45.88, 0.17, 4.05, 0.18, 'metal', 0.84);
+  box(47.19, 0, 45.88, 0.17, 4.05, 0.18, 'metal', 0.84);
+  box(44.32, 2.71, 45.9, 4.19, 0.1, 0.16, 'metal', 0.8);
+  box(44.32, 4.64, 45.9, 4.19, 0.1, 0.16, 'metal', 0.83);
+  box(44.32, 2.8, 45.9, 0.1, 1.84, 0.16, 'metal', 0.8);
+  box(48.41, 2.8, 45.9, 0.1, 1.84, 0.16, 'metal', 0.8);
+
+  wall('z', 50, 31, 48, 0, 5.56, 'plaster', [[32.5, 35.8, 2.85, 0.88], [38.25, 41.48, 2.73], [43.84, 46.79, 2.85, 0.88]]);
+  for (const [left, right] of [[31, 32.5], [35.8, 38.25], [41.48, 43.84], [46.79, 48]]) {
+    wall('z', 49.982, left, right, 0, 1.2, 'foyer', [], 0.91);
+  }
+  wall('x', 31, 50, 75.8, 0, 5.6, 'brick', [], 0.8);
+  wall('x', 48, 50, 75.8, 0, 5.6, 'brick', [[69.83, 71.48, 2.35]], 0.82);
+  wall('z', 75.8, 31, 48, 0, 5.6, 'brick', [], 0.71);
+  frame('z', 50, 38.25, 41.48, 0, 2.73, 'metal');
+  frame('x', 48, 69.83, 71.48, 0, 2.35, 'metal');
+  box(32.5, 0.88, 49.98, 3.3, 1.97, 0.068, 'glass', 1.02);
+  box(43.84, 0.88, 49.98, 2.95, 1.97, 0.068, 'glass', 0.86);
+  for (const x of [33.57, 34.67, 44.81, 45.81]) box(x, 0.88, 49.91, 0.07, 1.97, 0.17, 'metal', 0.83);
+  box(34.85, 3.38, 48.71, 10.33, 0.35, 1.29, 'burgundy', 1.18);
+  for (let index = 0; index < 14; index += 1) fixture(35.11 + index * 0.72, 3.36, 48.9, 0.34, 0.13);
+  sign('КИНО', 39.98, 4.49, 49.932, 7.03, 1.16, pi, 'marquee');
+  sign('ВЕЧЕРНИЙ СЕАНС', 34.2, 1.86, 49.903, 1.58, 0.98, pi, 'poster');
+  sign('КАССА', 45.32, 2.06, 49.902, 1.36, 0.44, pi, 'plaque');
+
+  floor(31, 48, 50, 59, 0.012, 'tile', 0.84);
+  ceiling(31, 48, 50, 59, 3.98, 'plaster', 0.79);
+  wall('z', 59, 31, 48, 0, 5.6, 'plaster', [[38.7, 41.9, 2.68]], 0.78);
+  frame('z', 59, 38.7, 41.9, 0, 2.68, 'metal');
+  sign('ЗАЛ 1', 40.32, 3.01, 58.984, 1.02, 0.35, pi, 'marquee');
+  wall('z', 58.97, 41.9, 48, 0, 3.98, 'foyer', [], 0.82);
+  wall('x', 47.99, 50.03, 58.97, 0, 3.98, 'foyer', [], 0.77);
+  wall('x', 42.07, 55.44, 58.97, 0, 3.98, 'foyer', [], 0.85);
+  for (const [x, z] of [[34.96, 51.8], [39.34, 52.15], [44.09, 52.15], [34.96, 56.06], [39.34, 56.71], [44.09, 56.71]]) {
+    fixture(x, 3.91, z, 1.15, 0.32);
+  }
+  box(41.55, 0, 54.45, 5.11, 1.04, 0.76, 'wood', 0.75);
+  box(41.52, 1.03, 54.38, 5.18, 0.095, 0.9, 'tile', 1.05);
+  box(43.27, 0.77, 54.442, 1.84, 0.1, 0.026, 'paint', 1.12);
+  box(42.15, 1.14, 57.76, 1.66, 0.08, 1.19, 'wood', 0.91);
+  for (const x of [42.25, 42.72, 43.14]) {
+    box(x, 1.22, 57.85, 0.25, 0.38, 0.23, 'tile', 1.1);
+    box(x + 0.036, 1.6, 57.888, 0.18, 0.07, 0.16, 'metal', 0.75);
+    box(x + 0.05, 1.31, 57.838, 0.15, 0.12, 0.025, 'burgundy', 1.07);
+  }
+  crate(32.19, 0, 57.79, 0.68, 0.43, 0.54, 0.9);
+  sign('БИЛЕТЫ', 31.025, 2.19, 55.8, 1.34, 0.6, pi / 2, 'poster');
+
+  // Rows flank the open center aisle. The front aisle turns towards the site exit.
+  floor(31, 48, 59, 75.8, 0.012, 'auditorium', 0.81);
+  floor(39.16, 41.55, 59, 73.47, 0.024, 'auditorium', 1.13);
+  floor(40.35, 48, 69.85, 71.48, 0.025, 'auditorium', 1.03);
+  ceiling(31, 48, 59, 75.8, 5.6, 'auditorium', 0.72);
+  wall('x', 31.011, 59, 75.8, 0, 5.6, 'auditorium');
+  wall('x', 47.99, 59, 75.8, 0, 5.6, 'auditorium', [[69.83, 71.48, 2.35]]);
+  for (const [left, right] of [[31.12, 38.68], [42.02, 47.86]]) {
+    wall('z', 74.4, left, right, 0, 4.7, 'burgundy', [], 0.75);
+    for (let x = left; x < right; x += 0.49) box(x, 0.19, 74.365, 0.09, 4.49, 0.06, 'burgundy', 1.03);
+  }
+  for (let row = 0; row < 5; row += 1) {
+    const z = 61.17 + row * 1.45;
+    for (const start of [34.55, 41.48]) {
+      for (let column = 0; column < 5; column += 1) {
+        const x = start + column * 0.94;
+        box(x, 0.01, z, 0.69, 0.37, 0.51, 'seat', 0.66 + (row % 3) * 0.072);
+        box(x + 0.018, 0.37, z, 0.654, 0.46, 0.135, 'seat', 0.92);
+        box(x + 0.014, 0.35, z + 0.13, 0.659, 0.13, 0.41, 'burgundy', 0.89);
+        box(x - 0.046, 0.43, z + 0.08, 0.073, 0.08, 0.49, 'wood', 0.65);
+      }
+    }
+    floor(39.1, 39.26, z + 0.38, z + 0.66, 0.04, 'lamp', 0.55);
+    floor(41.47, 41.59, z + 0.38, z + 0.66, 0.04, 'lamp', 0.55);
+  }
+  for (const z of [60.75, 64.15, 67.59, 71.95]) {
+    box(31.025, 1.98, z, 0.14, 0.27, 0.23, 'lamp', 0.73);
+    box(47.837, 1.98, z, 0.15, 0.27, 0.23, 'lamp', 0.76);
+  }
+  box(38.91, 3.63, 59.17, 1.98, 0.32, 0.19, 'metal', 0.56);
+  box(39.21, 3.72, 59.356, 0.28, 0.17, 0.046, 'glass', 1.2);
+  box(34.56, 0, 73.72, 10.22, 0.27, 0.98, 'wood', 0.59);
+  box(34.48, 0.76, 74.13, 10.27, 3.55, 0.13, 'dark');
+  box(34.65, 0.89, 74.08, 9.93, 3.27, 0.075, 'screen');
+  // Object-shaped silhouettes on the screen depict the room as a scuffed projection.
+  wall('z', 74.067, 35.05, 36.87, 1.23, 3.44, 'plaster', [], 0.84);
+  wall('z', 74.063, 35.26, 36.63, 1.37, 3.24, 'dark', [], 0.8);
+  wall('z', 74.068, 41.1, 43.72, 2.04, 3.64, 'lamp', [], 0.72);
+  wall('z', 74.06, 42.3, 42.4, 2.04, 3.64, 'dark', [], 0.6);
+  wall('z', 74.059, 41.1, 43.72, 2.83, 2.92, 'dark', [], 0.6);
+  face([[35.88, 1.48, 74.047], [38.56, 1.78, 74.047], [38.03, 3.04, 74.047], [35.55, 2.61, 74.047]], 'wood', 0.78);
+  face([[36.02, 1.61, 74.042], [38.34, 1.88, 74.042], [37.88, 2.9, 74.042], [35.72, 2.51, 74.042]], 'green', 0.79);
+  face([[35.72, 1.5, 74.042], [35.96, 1.57, 74.042], [35.69, 1.08, 74.042], [35.47, 1.05, 74.042]], 'wood', 0.6);
+  face([[37.9, 2.36, 74.04], [38.08, 2.47, 74.04], [37.47, 3.43, 74.04], [37.28, 3.32, 74.04]], 'wood', 0.59);
+  wall('z', 74.033, 41.7, 43.94, 1.16, 1.64, 'burgundy', [], 0.71);
+  wall('z', 74.026, 42.94, 43.79, 1.61, 1.91, 'tile', [], 0.9);
+  for (let arc = 0; arc < 8; arc += 1) {
+    const start = arc * pi / 4;
+    const end = start + pi / 4;
+    const edge = (angle, distance, z) => [39.86 + Math.cos(angle) * distance, 1.71 + Math.sin(angle) * distance * 0.57, z];
+    face([edge(start, 0.81, 74.03), edge(end, 0.81, 74.03), edge(end, 0.22, 74.03), edge(start, 0.22, 74.03)], 'dark', 0.88);
+  }
+  wall('z', 74.024, 39.635, 40.085, 1.59, 1.83, 'burgundy', [], 0.88);
+  const projectionCover = { x: 34.65, y: 0.89, z: 74.019, w: 9.93, h: 3.27, d: 0.004, material: 'auditorium', shade: 0.72 };
+  sign('ВЫХОД', 47.98, 2.63, 70.62, 1.18, 0.28, -pi / 2, 'exit');
+
+  // The unfinished building surrounds one shared arena and a warm, completed window.
+  floor(48, 72.7, 62, 86.34, 0.006, 'arena', 0.82);
+  floor(49.71, 69.16, 68.47, 83.3, 0.012, 'arena', 0.95);
+  wall('x', 72.7, 62, 86.34, 0, 3.28, 'concrete', [], 0.8);
+  wall('z', 86.34, 48, 72.7, 0, 3.43, 'concrete', [], 0.82);
+  wall('z', 62, 48, 72.7, 0, 2.57, 'metal', [], 0.69);
+  wall('x', 48.01, 75.8, 86.34, 0, 2.38, 'brick', [], 0.81);
+  for (const x of [51.52, 55.37, 59.27, 63.18, 67.07]) {
+    box(x, 0, 82.4, 0.55, 7.01, 0.57, 'concrete', 0.83);
+    box(x, 0, 85.07, 0.55, 7.01, 0.57, 'concrete', 0.76);
+    for (const a of [0.08, 0.42]) box(x + a, 6.95, 82.52, 0.024, 0.98, 0.027, 'metal', 0.72);
+  }
+  box(51.5, 3.18, 82.32, 16.19, 0.33, 3.38, 'concrete', 0.78);
+  box(51.5, 6.64, 82.32, 16.19, 0.39, 3.38, 'concrete', 0.8);
+  for (const x of [51.64, 63.18]) {
+    box(x, 0, 73.1, 0.57, 4.77, 0.6, 'arena', 0.88);
+    box(x, 0, 79.12, 0.57, 4.77, 0.6, 'arena', 0.83);
+    box(x, 4.72, 73.05, 0.65, 0.4, 10.02, 'arena', 0.9);
+  }
+  box(51.64, 4.72, 73.1, 12.17, 0.48, 0.58, 'arena', 0.95);
+  box(51.64, 4.72, 79.12, 12.17, 0.44, 0.57, 'arena', 0.83);
+  wall('z', 84.92, 56.03, 63.52, 0, 3.18, 'brick', [[56.92, 60.38, 2.97, 1.05]], 0.83);
+  box(56.92, 1.048, 84.9, 3.46, 1.919, 0.08, 'lamp', 0.98);
+  box(58.41, 1.048, 84.84, 0.14, 1.919, 0.09, 'wood', 0.65);
+  box(59.77, 1.048, 84.84, 0.11, 1.919, 0.09, 'wood', 0.65);
+  box(56.92, 1.97, 84.84, 3.46, 0.1, 0.09, 'wood', 0.65);
+  box(56.78, 0.99, 84.82, 3.73, 0.09, 0.25, 'concrete');
+  for (const [x, z] of [[49.65, 72.98], [50.56, 78.1], [61.6, 71.96], [64.46, 76.47], [58.88, 81.51]]) {
+    box(x, 0, z, 1.29, 0.18, 0.7, 'brick', 0.76);
+    box(x + 0.033, 0.18, z + 0.04, 0.77, 0.15, 0.44, 'brick', 0.85);
+    box(x + 0.47, 0.33, z + 0.26, 0.29, 0.13, 0.21, 'brick', 0.96);
+  }
+  for (const x of [64.7, 66.26]) {
+    for (const z of [68.32, 71.52]) box(x, 0, z, 0.065, 4.39, 0.065, 'metal', 0.87);
+    for (const y of [0.86, 2.44, 4.21]) box(x, y, 68.32, 0.071, 0.061, 3.27, 'metal', 0.83);
+  }
+  box(64.56, 2.31, 68.27, 1.86, 0.1, 3.43, 'wood', 0.72);
+  box(64.56, 4.1, 68.27, 1.86, 0.11, 3.43, 'wood', 0.74);
+  fixture(64.42, 3.94, 68.36, 0.35, 0.54);
+  sign('СТРОЙПЛОЩАДКА', 48.029, 2.42, 73.26, 2.18, 0.34, pi / 2, 'notice');
+  sign('СЕКЦИЯ Б', 55.98, 4.75, 82.313, 1.62, 0.45, pi, 'plaque');
+
+  // Four prologue cues, thirty-six song cues and one final camera destination.
+  const courtyard = 'Двор';
+  const lobby = 'Тамбур';
+  const stairwell = 'Лестница';
+  const apartment = 'Квартира';
+  const kitchen = 'Кухня';
+  const studio = 'Бильярдная';
+  const roof = 'Крыша';
+  const vents = 'Вентиляция';
+  const street = 'Улица';
+  const cinema = 'Кинотеатр';
+  const site = 'Стройка';
+
+  const taxiZone = 'Такси';
+  const taxi = { body: [], door: [] };
+  const carPart = (group, x, y, z, w, h, d, material, shade = 1) => group.push({ x, y, z, w, h, d, material, shade });
+  const body = (...part) => carPart(taxi.body, ...part);
+  const leaf = (...part) => carPart(taxi.door, ...part);
+  body(-2.77, .23, -7.88, 5.33, .24, 2.23, 'taxi', .91);
+  body(-2.25, .469, -7.68, 3.70, .028, 1.91, 'taxiVinyl', .68);
+  body(-2.81, .39, -7.82, .39, .58, 2.14, 'taxi', .91);
+  body(-2.75, .91, -7.78, .65, .14, 2.02, 'taxi');
+  body(1.51, .42, -7.84, 1.07, .55, 2.14, 'taxi', 1.08);
+  body(2.53, .42, -7.82, .08, .27, 2.13, 'metal', .54);
+  body(-2.85, .44, -7.82, .08, .18, 2.13, 'metal', .68);
+  body(-2.35, 1.79, -7.78, 4.17, .14, 2.04, 'taxi', 1.07);
+  body(-2.34, 1.767, -7.72, 4.13, .033, 1.93, 'dark', 1.18);
+  body(-2.24, 1.71, -7.75, 4.02, .08, .09, 'metal', .72);
+  body(-2.24, 1.71, -5.79, 4.02, .08, .09, 'metal', .81);
+  body(-2.36, .51, -7.88, 4.25, .53, .18, 'taxi', .91);
+  body(.11, .45, -5.79, 1.75, .55, .14, 'taxi');
+  body(-2.59, .46, -5.79, 1.12, .57, .14, 'taxi');
+  for (const x of [-2.47, -.16, 1.6]) {
+    body(x, 1, -7.83, .14, .8, .14, 'metal', .78);
+    body(x, 1, -5.77, .14, .8, .12, 'metal', .86);
+  }
+  body(-2.18, .49, -7.66, 1.45, .19, 1.75, 'taxiVinyl');
+  body(-2.24, .60, -7.65, .23, .62, 1.72, 'taxiVinyl', .87);
+  for (const z of [-7.58, -6.6]) {
+    body(.54, .52, z, .77, .13, .67, 'taxiVinyl', .96);
+    body(.46, .57, z, .16, .69, .67, 'taxiVinyl', 1.05);
+    body(.425, .61, z + .055, .061, .58, .56, 'taxiVinyl', .84);
+    body(.48, 1.26, z + .18, .14, .08, .04, 'metal', .75);
+    body(.43, 1.33, z + .12, .21, .24, .40, 'taxiVinyl', 1.04);
+  }
+  body(1.45, .86, -7.68, .18, .18, 1.82, 'dark', 1.42);
+  body(.71, .61, -7.46, .35, .63, .49, 'dark', 1.23);
+  body(.77, 1.38, -7.30, .22, .24, .24, 'wood', 1.12);
+  body(.73, 1.575, -7.35, .31, .105, .34, 'dark', 1.19);
+  body(.96, 1.55, -7.36, .14, .037, .37, 'dark', 1.22);
+  body(1.42, 1.61, -7.03, .065, .125, .36, 'dark', 1.02);
+  body(1.404, 1.635, -7.001, .021, .07, .296, 'metal', .79);
+  body(-1.23, 1.73, -6.91, .21, .024, .20, 'lamp', .65);
+  body(.19, 1.92, -7.2, .70, .20, .58, 'taxi', 1.14);
+  for (let column = 0; column < 6; column++) {
+    const x = .22 + column * .10;
+    body(x, 2.005, -6.621, .057, .055, .012, 'dark', .79);
+    if (column % 2 === 0) body(x + .051, 1.95, -6.621, .057, .055, .012, 'dark', .79);
+  }
+  for (const x of [-1.94, 1.59]) for (const z of [-7.96, -5.76]) {
+    body(x - .29, .08, z, .58, .48, .24, 'dark', .67);
+    body(x - .19, .035, z, .38, .56, .24, 'dark', .74);
+    body(x - .125, .18, z + (z > -6 ? .24 : -.012), .25, .24, .015, 'metal', .77);
+  }
+  body(-2.832, .66, -6.12, .026, .18, .31, 'burgundy', 1.29);
+  body(2.577, .68, -6.12, .028, .16, .30, 'lamp', .85);
+  leaf(-1.46, .45, 0, 1.46, .64, .1, 'taxi');
+  leaf(-1.41, .55, -.045, 1.38, .46, .048, 'taxiVinyl', 1.15);
+  leaf(-1.46, 1.03, -.025, 1.46, .09, .12, 'metal', .77);
+  leaf(-1.46, 1.1, 0, .073, .60, .085, 'metal', .78);
+  leaf(-.073, 1.1, 0, .073, .60, .085, 'metal', .78);
+  leaf(-1.46, 1.68, 0, 1.46, .068, .085, 'metal', .81);
+  leaf(-1.475, 1.08, .045, .031, .646, .068, 'taxi', 1.12);
+  leaf(-1.475, 1.731, .045, 1.47, .031, .068, 'taxi', 1.12);
+  leaf(-1.24, .91, -.071, .22, .051, .025, 'metal', 1.15);
+  for (let stripe = 0; stripe < 7; stripe++) {
+    const x = -1.39 + stripe * .19;
+    leaf(x, .92 - (stripe % 2) * .069, .103, .14, .069, .015, 'dark', .92);
+  }
+  for (const part of [...taxi.body, ...taxi.door]) part.x = -part.x - part.w;
+  taxi.hinge = { x: .09, z: -5.77 };
+
+  const intercom = subject(1.34, 1.47, -1.108, .27, .29);
+  const granny = subject(.04, .32, 1.69, 1.12, 1.83);
+  const introPath = [
+    [0, .99, -.30, -6.77, -1.27, -.07, taxiZone],
+    [1.02, .99, -.30, -6.77, -1.12, -.077, taxiZone],
+    [1.36, .99, -.30, -6.71, -.63, -.14, taxiZone],
+    [1.78, .94, -.16, -6.27, -.18, -.12, taxiZone],
+    [2.22, .84, 0, -5.19, -.19, .02, courtyard],
+    [2.48, .81, 0, -4.73, -.13, 0, courtyard],
+    [3.51, .33, 0, -3.47, -.065, -.011, courtyard],
+    [4.70, .38, 0, -3.09, -.049, -.005, courtyard],
+    [5.06, .20, .16, -2.13, -.09, -.12, courtyard],
+    [5.37, .13, .16, -2.03, -.074, -.12, courtyard],
+    [5.59, .10, .32, -1.63, -.02, -.05, courtyard],
+    [6.18, .05, .32, -.18, .04, -.055, lobby],
+    [6.59, .02, .32, .40, .045, -.06, lobby],
+    [6.92, .05, .32, .55, .035, -.068, lobby],
+    [7.28, .48, .32, 1.14, -.04, -.025, lobby],
+    [7.79, .37, .32, 2.52, -.11, .06, lobby],
+    [8.12, .01, .32, 3.20, .01, .11, stairwell],
+    [8.65, .03, .83, 3.79, .014, .21, stairwell],
+    [9.25, .05, 1.59, 4.69, .02, .17, stairwell],
+    [9.89, .06, 2.33, 5.56, .02, .031, stairwell],
+    [10.47, .08, 3, 6.35, .02, -.14, stairwell],
+    [10.84, .08, 3, 6.53, -.072, -.145, stairwell],
+  ];
+  waypoints.push({ x: .99, y: -.3, z: -6.77, zone: taxiZone, yaw: -1.27, pitch: -.07 });
+  targets.push(null);
+  cue(.81, 0, -4.73, courtyard, intercom);
+  cue(.1, .32, -1.63, lobby, granny);
+  waypoints.push({ x: .01, y: .32, z: 3.2, zone: stairwell, yaw: .01, pitch: .11 });
+  targets.push(null);
+
+  cue(0.08, 3, 6.53, stairwell, subject(-1.01, 4.52, 7.587, 0.21, 0.21,
+    door(-0.7, 3, 7.59, 1.4, 2.25, 0.1, 'apartmentDoor')), [[0.08, 3, 7.3], [0.28, 3, 8.86], [0.25, 3, 10.02]], [0, 4.38, 7.64]); // 01
+  cue(-0.25, 3, 10.55, kitchen, subject(-4.52, 4.38, 11.62, 0.2, 0.42), [[0.57, 3, 15.3], [0.72, 3, 16.18]], [-4.3, 4.52, 11.04]); // 02
+  targets.at(-1).companion = { x: -2.85, y: 3.012, z: 9.82, width: 0.68, height: 1.62 };
+  cue(0.72, 3, 16.94, apartment, subject(0.62, 4.02, 18.21, 0.65, 1.26), [[0.72, 3, 15.55], [-2.08, 3, 15.55]]); // 03
+  cue(-2.08, 3, 17.02, apartment, subject(-2.92, 3.65, 18.42, 0.28, 0.28), [[-2.08, 3, 15.53], [0.43, 3, 15.53]]); // 04
+  cue(0.27, 3, 12.14, kitchen, subject(0.58, 3, 10.95, 0.58, 1.73), [[0.33, 3, 11.43], [0.34, 3, 9.57]]); // 05
+  cue(0.15, 3, 8.83, apartment, subject(-1.69, 3.84, 8.81, 0.49, 0.5), [[2.98, 3, 8.78]]); // 06
+  cue(3.24, 3, 10.05, apartment, subject(3.22, 3, 12.37, 0.73, 1.78), [[3.31, 3, 10.76], [4.78, 3, 10.76]]); // 07
+  cue(6.77, 3, 10.87, studio, subject(6.9, 3.99, 12.01, 0.86, 0.34), [[3.24, 3, 10.76], [3.23, 3, 13.43], [1.71, 3, 13.43]], [6.9, 4.35, 12.53]); // 08
+  cue(0.07, 3, 11.94, kitchen, subject(-1.35, 3.23, 14.83, 1.62, 1.62), [[2.53, 3, 13.45], [3.3, 3, 13.53]]); // 09
+  cue(3.29, 3, 14.34, apartment, subject(2.17, 4.49, 14.78, 0.64, 0.49), [[3.29, 3, 15.53], [4.86, 3, 15.53], [8.36, 3, 15.44]]); // 10
+  cue(8.35, 3, 13.75, studio, subject(7.46, 4.41, 16.79, 0.21, 0.43), [[8.34, 3, 15.44], [3.29, 3, 15.53], [0.52, 3, 15.53]]); // 11
+  cue(-0.59, 3, 15.29, kitchen, subject(-3.76, 3.71, 14.72, 0.8, 1.18), [[-0.34, 3, 14.66]]); // 12
+  cue(-0.24, 3, 13.77, kitchen, subject(-1.42, 4.03, 12.94, 0.42, 0.35), [[0.48, 3, 13.44], [3.16, 3, 13.44], [3.19, 3, 10.77], [5.36, 3, 10.77]]); // 13
+  cue(5.36, 3, 12.16, studio, subject(6.28, 4.002, 12.76, 0.19, 0.19), [[5.33, 3, 10.76], [3.24, 3, 10.76], [3.24, 3, 8.71], [-2.76, 3, 8.71]]); // 14
+  cue(-2.81, 3, 8.12, apartment, subject(-2.05, 4.43, 7.057, 0.23, 0.23,
+    door(-3.84, 3, 6.953, 1.48, 2.25, 0.095)), [[-3.11, 3, 7.35], [-3.11, 3, 6.75], [-5.71, 3, 6.9]]); // 15
+  cue(-6.41, 3, 7.03, stairwell, subject(-6.63, 3, 9.04, 0.86, 1.79)); // 16
+  cue(-6.58, 3, 6.56, stairwell, subject(-5.49, 5.35, 10.563, 0.23, 0.23,
+    door(-7.47, 4.11, 10.565, 1.74, 2.3, 0.09, 'rail')), [[-6.57, 3, 9.24], [-6.56, 6, 13], [-6.56, 6, 15.01]], [-6.6, 4.15, 10.62]); // 17
+  cue(-6.55, 6.72, 16.44, stairwell, subject(-6.52, 7.87, 18.76, 1.13, 1.92), [[-6.55, 9, 21], [-6.55, 9, 24.03]]); // 18
+  cue(0.97, 9, 24.62, roof, subject(4.82, 9.97, 27.22, 0.27, 0.27,
+    door(1.88, 9, 28.95, 1.48, 2.26, 0.1, 'grate')), [], [3.05, 10.34, 29]); // 19
+  cue(2.63, 9, 27.43, roof, subject(4.75, 11.15, 28.41, 0.63, 0.43), [[2.59, 9, 30.15], [2.59, 9, 33.67]]); // 20
+  cue(5.13, 9, 33.67, vents, subject(7.43, 8.26, 33.61, 0.86, 1.8), [[5.7, 9, 33.67], [16.96, 4.5, 33.67], [16.96, 4.5, 36.82], [18.2, 4.5, 36.82]]); // 21
+  cue(25.24, 1.39, 36.82, vents, subject(26.65, 0.955, 36.82, 0.31, 0.24), [[28.4, 0, 36.82], [29.16, 0, 37.47]]); // 22
+  cue(30.19, 0, 38.28, street, subject(31.12, 0, 41.41, 1.05, 1.7)); // 23
+  cue(32.33, 0, 40.5, street, subject(33.94, 0.016, 43.05, 0.69, 0.55)); // 24
+  cue(33.58, 0, 42.28, street, subject(34.56, 0.027, 43.12, 0.28, 0.19)); // 25
+  cue(37.25, 0, 45.63, street, subject(38.15, 0.545, 47.49, 0.46, 0.44)); // 26
+  cue(43.4, 0, 40.1, street, subject(46.4, 2.8, 45.83, 3.85, 1.83), [[40.44, 0, 46.42], [40.3, 0, 50.48]], [44.86, 3.32, 46.42]); // 27
+  cue(44.55, 0, 52.35, cinema, subject(44.65, 0.64, 56.04, 0.92, 1.88), [[40.3, 0, 54.34], [40.3, 0, 58.16]]); // 28
+  cue(40.27, 0, 60.26, cinema, subject(40.37, 0.02, 64.03, 1.21, 1.75), [], [40.38, 0.94, 64.03]); // 29
+  cue(40.31, 0, 66.15, cinema, subject(40.44, 1.21, 71.48, 0.29, 0.33), [[40.34, 0, 69.43], [46.4, 0, 69.43]], [40.44, 1.95, 72]); // 30
+  cue(46.51, 0, 70.52, cinema, subject(47.946, 1.46, 71.88, 0.26, 0.26,
+    door(47.945, 0, 69.846, 0.11, 2.35, 1.62)), [[47.62, 0, 70.63], [48.47, 0, 70.63]]); // 31
+
+  const boss = subject(57.75, 0.015, 77.14, 3.83, 3.52);
+  cue(56.64, 0, 72.72, site, boss); // 32
+  cue(56.06, 0, 73.26, site, boss); // 33
+  cue(55.72, 0, 73.40, site, boss); // 34
+  cue(55.92, 0, 73.68, site, boss); // 35
+  cue(56.12, 0, 73.83, site, boss); // 36
+  waypoints.push({ x: 54.07, y: 0, z: 72.61, zone: site, yaw: Math.atan2(3.68, 4.53), pitch: 0.11 });
+
+  for (let index = 0; index < waypoints.length - 1; index += 1) {
+    const start = waypoints[index];
+    if (!start.via) continue;
+    const route = [start, ...start.via, waypoints[index + 1]];
+    for (let turn = 1; turn < route.length - 1; turn += 1) {
+      const previous = route[turn - 1];
+      const next = route[turn + 1];
+      const dx = next.x - previous.x;
+      const dz = next.z - previous.z;
+      const rise = next.y - previous.y;
+      route[turn].yaw = Math.atan2(dx, dz);
+      route[turn].pitch = Math.max(-0.3, Math.min(0.3, Math.atan2(rise, Math.hypot(dx, dz)) * 0.65));
+    }
+  }
+
+  const regions = [
+    { x: -8.3, z: -9.8, w: 17.45, d: 8.8, label: courtyard },
+    { x: -1.58, z: -1, w: 3.16, d: 4.2, label: lobby },
+    { x: -1.58, z: 3.2, w: 3.16, d: 4.5, label: stairwell },
+    { x: -5, z: 6.35, w: 3.42, d: 0.66, label: stairwell },
+    { x: -8.16, z: 6.35, w: 3.18, d: 14.65, label: stairwell },
+    { x: -5, z: 7, w: 14.15, d: 12.3, label: apartment },
+    { x: -5, z: 9.5, w: 7, d: 6.5, label: kitchen },
+    { x: 4.6, z: 9.5, w: 4.55, d: 7.69, label: studio },
+    { x: -8.16, z: 21, w: 17.37, d: 11.2, label: roof },
+    { x: 1.64, z: 32.2, w: 26.76, d: 6.1, label: vents },
+    { x: 27.5, z: 35.02, w: 20.89, d: 14.98, label: street },
+    { x: 31, z: 50, w: 17, d: 25.8, label: cinema },
+    { x: 48, z: 62, w: 24.7, d: 24.34, label: site }
+  ];
+
+  return { faces, boxes, signs, waypoints, targets, regions, projectionCover, introPath, taxi, entranceDoor };
+});

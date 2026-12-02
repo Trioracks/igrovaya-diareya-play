@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c09">
+  <title>Чума во время пира · Игровая Диарея</title>
+  <link rel="stylesheet" href="chuma.css">
+  <link rel="preload" as="image" href="assets/chuma-actors.png">
+  <link rel="preload" as="image" href="assets/chuma-opening-tiles.png">
+  <link rel="preload" as="image" href="assets/chuma-opening-poses.png">
+  <link rel="preload" as="image" href="assets/chuma-opening-weapons.png">
+  <link rel="preload" as="image" href="assets/chuma-granny-back.png">
+  <script defer src="game-core.js"></script>
+  <script defer src="chuma-map.js"></script>
+  <script defer src="chuma-level.js"></script>
+  <script defer src="chuma-view.js"></script>
+  <script defer src="chuma-art.js"></script>
+  <script defer src="chuma-opening.js"></script>
+  <script defer src="chuma-game.js"></script>
+</head>
+<body>
+  <main class="stage" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
+    <canvas id="world" width="384" height="216" aria-hidden="true"></canvas>
+    <canvas id="overlay" width="384" height="216" aria-label="Клик, тап или пробел — действие. Escape — пауза."></canvas>
+    <div class="tap-hint" id="tap-hint" hidden>
+      <span class="tap-hand" aria-hidden="true"></span><span>Тап</span>
+    </div>
+    <button class="pause" id="pause" type="button" aria-label="Пауза" title="Пауза" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
+    </button>
+    <section class="veil" id="launch-panel">
+      <div class="panel">
+        <p class="level">Уровень 2</p>
+        <h1>Чума во время пира</h1>
+        <p class="instructions">Клик, тап или пробел — удар и выстрел. R — перезарядка. Золотой прицел отмечает момент для очков.</p>
+        <button id="launch" type="button" disabled>Запустить</button>
+        <a href="index.html">В главное меню</a>
+        <p class="error" id="error" role="alert" hidden></p>
+      </div>
+    </section>
+    <section class="veil" id="pause-panel" hidden>
+      <div class="panel">
+        <h2>Пауза</h2>
+        <button id="resume" type="button">Продолжить</button>
+        <a href="index.html">В главное меню</a>
+      </div>
+    </section>
+    <section class="veil" id="result-panel" hidden>
+      <div class="panel">
+        <h2 id="result"></h2>
+        <p id="score"></p>
+        <button id="replay" type="button">Ещё раз</button>
+        <a href="index.html">В главное меню</a>
+      </div>
+    </section>
+  </main>
+  <audio id="track" src="assets/chuma-track.mp3" preload="auto"></audio>
+</body>
+</html>
