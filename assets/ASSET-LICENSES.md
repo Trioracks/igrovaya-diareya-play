@@ -143,3 +143,14 @@
 `chuma-opening-weapons.png` — покадровый лист оригинального пистолета и удара для вступления. Звуки `chuma-opening-shot.wav` и `chuma-opening-reload.wav` синтезированы для этой игры.
 
 Поза со спины (`chuma-granny-back.png`) создана в ImageGen по ранее разработанному персонажу. Звуки такси, дверной защёлки и попадания синтезированы для вступления.
+
+Звук закрытого лифта `chuma-lift-locked.wav` синтезирован для этой игры.
+
+`chuma-taxi-fire.wav` — исходный монофонический [Campfire Loop](https://mildlyuseless.com/res/ambience-campfire-loop) от Mildly Useless, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Для пожарной машины повторно используется проектный `siren-firetruck.wav`. При воспроизведении его каналы сводятся в моно, активная часть зацикливается, а панорама обоих эффектов вычисляется по их положению относительно камеры.
+
+
+В уличной сцене использованы звуки из 8-Bit Sound Effect Pack (Vol. 001) Deva / @Shades, CC0. Для попадания в щит звучит Explosion 5 (`road-break.wav`), для взрыва такси — Explosion 2 (`police-blast.wav`). Жужжание дрона — зацикленная активная часть Fly 3 (`village-hoop-drop.wav`). Высота, громкость и панорама меняются по ходу полёта.
+
+### Звуки боя
+
+`chuma-demon-death.wav`, `chuma-pistol-retro.wav`, `chuma-pistol-empty.wav`, `chuma-pistol-reload-retro.wav`, `chuma-impact-retro.wav` и `chuma-blast-retro.wav` синтезированы специально для игры. Голос демона собран формантным синтезом. Для механики оружия и ударов использованы синтезированные импульсы, шум и резонансы.

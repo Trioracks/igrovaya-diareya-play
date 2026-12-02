@@ -10,21 +10,30 @@
   <link rel="preload" as="image" href="assets/chuma-opening-tiles.png">
   <link rel="preload" as="image" href="assets/chuma-opening-poses.png">
   <link rel="preload" as="image" href="assets/chuma-opening-weapons.png">
-  <link rel="preload" as="image" href="assets/chuma-granny-back.png">
   <script defer src="game-core.js"></script>
   <script defer src="chuma-map.js"></script>
   <script defer src="chuma-level.js"></script>
   <script defer src="chuma-view.js"></script>
   <script defer src="chuma-art.js"></script>
+  <script defer src="chuma-foyer.js"></script>
+  <script defer src="chuma-street.js"></script>
+  <script defer src="chuma-street-audio.js"></script>
+  <script defer src="chuma-shot-effects.js"></script>
+  <script defer src="chuma-perfect.js"></script>
+  <script defer src="chuma-perfect-actors.js"></script>
+  <script defer src="chuma-corpse.js"></script>
+  <script defer src="chuma-perfect-foyer.js"></script>
+  <script defer src="chuma-perfect-lift.js"></script>
+  <script defer src="chuma-perfect-upper.js"></script>
   <script defer src="chuma-opening.js"></script>
   <script defer src="chuma-game.js"></script>
 </head>
 <body>
   <main class="stage" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
     <canvas id="world" width="384" height="216" aria-hidden="true"></canvas>
-    <canvas id="overlay" width="384" height="216" aria-label="Клик, тап или пробел — действие. Escape — пауза."></canvas>
-    <div class="tap-hint" id="tap-hint" hidden>
-      <span class="tap-hand" aria-hidden="true"></span><span>Тап</span>
+    <canvas id="overlay" width="384" height="216" aria-label="Tab, клик или тап — действие по подсказке. Пробел — удар и выстрел. Escape — пауза."></canvas>
+    <div class="tap-hint" id="tap-hint" role="status" hidden>
+      <span class="tap-hand" aria-hidden="true"></span><span id="tap-label">Tab</span>
     </div>
     <button class="pause" id="pause" type="button" aria-label="Пауза" title="Пауза" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
@@ -33,7 +42,7 @@
       <div class="panel">
         <p class="level">Уровень 2</p>
         <h1>Чума во время пира</h1>
-        <p class="instructions">Клик, тап или пробел — удар и выстрел. R — перезарядка. Золотой прицел отмечает момент для очков.</p>
+        <p class="instructions">Tab, клик или тап — действие по подсказке. Пробел — удар и выстрел. R — перезарядка.</p>
         <button id="launch" type="button" disabled>Запустить</button>
         <a href="index.html">В главное меню</a>
         <p class="error" id="error" role="alert" hidden></p>

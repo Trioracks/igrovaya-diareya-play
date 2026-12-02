@@ -5,6 +5,15 @@
   const hudTop = 188;
   const weaponWidth = 288, weaponHeight = 168;
   const shotFrames = [1, 2, 3, 4, 4, 5, 6];
+  const wavePoses = [
+    { at: 0,   x:  0, y:   0, turn:  0 },
+    { at: .17, x: -8, y: -11, turn: -.15 },
+    { at: .35, x:-19, y: -16, turn: -.33 },
+    { at: .58, x: 10, y: -12, turn:  .36 },
+    { at: .69, x: 13, y:  -8, turn:  .42 },
+    { at: .83, x:  6, y:  -4, turn:  .17 },
+    { at: 1,   x:  0, y:   0, turn:  0 },
+  ];
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
   const snap = Math.round;
   const sweep = value => {
@@ -49,6 +58,97 @@
       pose.getContext("2d").drawImage(source, baseX + left, baseY + top, pose.width, pose.height, 0, 0, pose.width, pose.height);
       return pose;
     }));
+  }
+
+  function greenHands(image) {
+    const ctx = image.getContext("2d");
+    const pixels = ctx.getImageData(0, 0, image.width, image.height);
+    const { data } = pixels;
+    for (let i = 0; i < data.length; i += 4) {
+      const [red, green, blue, alpha] = data.subarray(i, i + 4);
+      if (alpha === 0 || green < red * .77 || green < blue * 1.18) continue;
+      data[i] = red * .68;
+      data[i + 1] = green * 1.22;
+      data[i + 2] = blue * .68;
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+
+  function buildWavePalms(fists) {
+    const sleeve = canvas(116, 108);
+    const sleeveCtx = sleeve.getContext("2d", { willReadFrequently: true });
+    sleeveCtx.drawImage(fists, 172, 60, 116, 108, 0, 0, 116, 108);
+    const pixels = sleeveCtx.getImageData(0, 0, 116, 108);
+    // Keep the textured cuff from the right fist and replace the skin above it.
+    for (let i=0; i<pixels.data.length; i+=4) {
+      const [red, green, blue] = pixels.data.subarray(i,i+3);
+      if (green > red * 1.07 && green > blue * 1.12) pixels.data[i+3] = 0;
+    }
+    sleeveCtx.putImageData(pixels,0,0);
+
+    return [.43, .73, 1].map(openness => {
+      const palm = canvas(116,108);
+      const ctx = palm.getContext("2d", { willReadFrequently:true });
+      const poly = (color, points) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        points.forEach(([x,y],i) => {
+          const tip = y < 47 ? 47 - (47-y)*openness : y;
+          if (i === 0) ctx.moveTo(x,Math.round(tip));
+          else ctx.lineTo(x,Math.round(tip));
+        });
+        ctx.closePath();
+        ctx.fill();
+      };
+      poly("#273a16", [[42,84],[34,75],[24,70],[19,62],[10,51],[10,45],[14,41],[19,41],
+        [25,46],[30,51],[29,43],[24,33],[20,23],[17,14],[18,10],[22,8],[26,10],
+        [33,25],[36,36],[35,27],[29,12],[28,6],[31,2],[36,3],[40,9],[45,24],[48,34],
+        [46,23],[42,12],[43,8],[47,6],[51,8],[55,17],[58,29],[59,37],[59,29],[61,23],
+        [65,23],[68,27],[70,38],[71,51],[68,62],[67,71],[70,77],[59,86],[49,89]]);
+      const skin = ctx.createLinearGradient(19,22,67,77);
+      skin.addColorStop(0,"#93b951");
+      skin.addColorStop(.38,"#73973b");
+      skin.addColorStop(.72,"#567f2f");
+      skin.addColorStop(1,"#3d5a20");
+      poly(skin, [[42,81],[34,73],[25,68],[20,60],[12,50],[12,46],[15,43],[19,43],
+        [24,48],[31,54],[34,50],[31,41],[25,30],[21,21],[19,14],[20,11],[23,10],
+        [26,13],[33,29],[37,39],[39,37],[37,26],[31,12],[30,6],[32,4],[36,5],
+        [42,20],[47,39],[50,41],[50,34],[47,22],[44,12],[45,9],[49,8],[52,13],
+        [56,28],[58,42],[61,45],[62,38],[61,29],[62,26],[66,25],[68,32],[69,48],
+        [67,60],[64,72],[67,76],[58,83],[49,86]]);
+      poly("#50752a", [[31,42],[39,42],[49,48],[55,53],[51,55],[47,52],[41,49],[35,49],
+        [32,54],[29,52]]);
+      poly("#91b753", [[32,54],[36,51],[42,52],[44,56],[42,60],[37,62],[31,60],[27,55]]);
+      poly("#395923", [[35,62],[43,60],[47,56],[48,59],[45,64],[41,67],[37,68],[32,65]]);
+      poly("#456923", [[54,47],[58,53],[57,57],[56,64],[51,71],[44,76],[40,73],
+        [48,69],[52,63],[53,57],[51,51]]);
+      poly("#679139", [[40,71],[46,69],[50,64],[50,61],[51,63],[49,68],[44,73],[41,74]]);
+      poly("#34531d", [[66,56],[65,62],[63,68],[63,75],[58,79],[53,81],[58,72],[59,67],[60,59]]);
+      for (const [x,y,a] of [[22,15,2],[26,25,2],[32,11,3],[36,21,3],[46,14,2],[50,24,2],[63,32,2]]) {
+        poly("#56772b",[[x,y],[x+a,y-1],[x+a+1,y+1],[x,y+2]]);
+      }
+      const grain = ctx.getImageData(0,0,116,108);
+      for (let i=0; i<grain.data.length; i+=4) {
+        if (grain.data[i+3] < 220) continue;
+        const noise = ((Math.imul(i+37,83492791) >>> 28) % 9) - 4;
+        for (let c=0; c<3; c++) grain.data[i+c] += noise;
+      }
+      ctx.putImageData(grain,0,0);
+      ctx.drawImage(sleeve,0,0);
+      return palm;
+    });
+  }
+
+  function exposureFlash(ctx, x, y, radius, strength, spill) {
+    if (strength <= 0) return;
+    ctx.fillStyle = "rgba(255,215,158," + strength*spill + ")";
+    ctx.fillRect(0,0,384,hudTop);
+    const bloom = ctx.createRadialGradient(x,y,0,x,y,radius);
+    bloom.addColorStop(0,"rgba(255,244,215," + strength + ")");
+    bloom.addColorStop(.31,"rgba(255,213,147," + strength*.70 + ")");
+    bloom.addColorStop(1,"rgba(255,188,119,0)");
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0,0,384,hudTop);
   }
 
   function buildPanel(tiles) {
@@ -99,143 +199,467 @@
     return panel;
   }
 
-  function makeBloodSprite(size, color, shadow) {
-    const image = canvas(size, size);
+  function makeBillboard(portrait) {
+    const screen = canvas(110, 53);
+    const ctx = screen.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#392630";
+    ctx.fillRect(0, 0, 110, 53);
+    ctx.fillStyle = "#af555a";
+    ctx.fillRect(2, 1, 106, 2);
+    ctx.fillStyle = "#713642";
+    ctx.fillRect(2, 49, 106, 2);
+    ctx.fillStyle = "#1b1922";
+    ctx.fillRect(5, 4, 99, 44);
+    if (portrait) {
+      ctx.drawImage(portrait, 7, 4, 94, 44);
+      ctx.fillStyle = "#d4243129";
+      ctx.fillRect(7, 4, 94, 44);
+      ctx.fillStyle = "#240f1c47";
+      for (let y = 6; y < 48; y += 4) ctx.fillRect(7, y, 94, 1);
+      ctx.fillStyle = "#ff716b";
+      ctx.fillRect(103, 44, 2, 2);
+    } else {
+      ctx.fillStyle = "#49363e";
+      const cracks = [[21, 8, 24, 1], [41, 12, 12, 1], [47, 15, 23, 1], [66, 19, 16, 1],
+        [51, 22, 18, 1], [64, 25, 16, 1], [75, 29, 13, 1], [83, 33, 18, 1], [76, 35, 10, 1], [70, 38, 9, 1]];
+      for (const crack of cracks) ctx.fillRect(...crack);
+      ctx.fillStyle = "#9c5145";
+      ctx.fillRect(57, 21, 8, 3);
+    }
+    return screen;
+  }
+
+  function makeDrone(frame) {
+    const image = canvas(37, 13);
     const ctx = image.getContext("2d");
-    ctx.fillStyle = shadow;
-    ctx.fillRect(1, 4, size - 2, size - 6);
-    ctx.fillRect(3, 2, size - 5, size - 4);
-    ctx.fillRect(5, 1, size - 7, 2);
-    ctx.fillRect(size - 4, size - 4, 3, 2);
-    ctx.fillStyle = color;
-    ctx.fillRect(2, 3, size - 5, size - 6);
-    ctx.fillRect(3, 2, size - 6, 2);
+    for (const [color, x, y, w, h] of [[
+      "#363944", 6, 5, 25, 2], ["#78838d", 5, 4, 11, 1], ["#78838d", 22, 4, 11, 1],
+      ["#c7cecb", 1, 1 + frame, 13, 1], ["#c7cecb", 23, 1 + frame, 13, 1],
+      ["#262a33", 9, 5, 21, 6], ["#697780", 10, 6, 19, 4], ["#aeb4ac", 12, 5, 15, 2],
+      ["#272c36", 16, 10, 9, 2], ["#ffd16a", 26, 7, 3, 2], ["#e97354", 10, 7, 2, 2]]) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
+    return image;
+  }
+
+  function cutBlast(sheet) {
+    return Array.from({ length: 10 }, (_, index) => {
+      const frame = canvas(128, 80);
+      frame.getContext("2d").drawImage(sheet, index * 128, 0, 128, 80, 0, 0, 128, 80);
+      return frame;
+    });
+  }
+
+  function makeSmoke() {
+    const image = canvas(21, 17);
+    const ctx = image.getContext("2d");
+    for (const [color, x, y, w, h] of [[
+      "#312a32bb", 4, 4, 15, 11], ["#383239b9", 1, 7, 20, 7], ["#514649ac", 6, 2, 10, 8],
+      ["#68555798", 10, 1, 6, 4], ["#46404a90", 0, 10, 21, 3], ["#312f3a70", 5, 14, 12, 3]]) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
     return image;
   }
 
   function create(view, level) {
     const timer = level.prologue;
-    const blood = [makeBloodSprite(9, "#c4292c", "#67101d"), makeBloodSprite(12, "#862333", "#42101e"),
-      makeBloodSprite(8, "#ee5341", "#9b1d2b")];
+    const foyer = globalThis.ChumaFoyer.create(timer);
     const arrivalPanel = buildArrivalPanel();
-    let poses, panel, weapons, turned;
+    const drones = [makeDrone(0), makeDrone(1)];
+    const smoke = makeSmoke();
+    let poses, panel, weapons, fists, wavePalms, screens, blast, perfectFoyer, wreckBoxes;
     const ready = Promise.all([
       asset("chuma-opening-tiles.png", 256, 256),
       asset("chuma-opening-poses.png", 576, 192),
       asset("chuma-opening-weapons.png", weaponWidth * 4, weaponHeight * 4),
-      asset("chuma-granny-back.png", 57, 94),
-    ]).then(([tiles, sheet, atlas, back]) => {
+      asset("opening-villain.png", 192, 96),
+      asset("opening-villain-blink.png", 192, 96),
+      asset("jungle-explosion.png", 1280, 80),
+    ]).then(([tiles, sheet, atlas, villain, blink, explosion]) => {
       poses = cutPoses(sheet);
       panel = buildPanel(tiles);
       weapons = atlas;
-      turned = back;
+      fists = canvas(weaponWidth, weaponHeight);
+      fists.getContext("2d").drawImage(atlas, weaponWidth * 3, weaponHeight * 3,
+        weaponWidth, weaponHeight, 0, 0, weaponWidth, weaponHeight);
+      greenHands(fists);
+      wavePalms = buildWavePalms(fists);
+      greenHands(poses[1][0]);
+      greenHands(poses[1][1]);
+      foyer.prepare(poses[0]);
+      perfectFoyer = globalThis.ChumaPerfectFoyer.create(poses[0]);
+      screens = [makeBillboard(villain), makeBillboard(blink), makeBillboard()];
+      blast = cutBlast(explosion);
       view.setOpeningTiles(tiles);
     });
 
-    function entranceGeometry(intro, map) {
-      const { time, pressed, pressTime } = intro;
-      const boxes = [];
-      if (time < 5.4) {
-        const slide = level.taxiOffset(time);
-        for (const part of map.taxi.body) boxes.push({ ...part, x: part.x + slide });
-        const hinge = map.taxi.hinge;
-        const yaw = 1.62 * sweep((time - timer.taxiDoorAt) / .41);
-        for (const part of map.taxi.door) boxes.push({ ...part, x: part.x + hinge.x + slide, z: part.z + hinge.z,
-          hingeX: hinge.x + slide, hingeZ: hinge.z, yaw });
+    function billboardTilt(age) {
+      const drop = clamp((age - .035) / (timer.billboardDownAt - timer.billboardHitAt - .035), 0, 1);
+      return 1.48 * drop ** 2;
+    }
+
+    function streetGeometry(time, billboard, boxes) {
+      const age = time - timer.billboardHitAt;
+      const tiltX = billboardTilt(age);
+      const { x, y, z, width, height, base } = billboard;
+      const pivot = { tiltX, pivotY: base, pivotZ: z };
+      for (const offset of [-1.73, 1.61]) {
+        boxes.push({ x: x + offset, y: base, z: z - .106, w: .136, h: y - base, d: .14,
+          material: "metal", shade: .76, ...pivot });
       }
-      const openAt = pressed ? pressTime + .06 : timer.forcedDoorAt;
-      const elapsed = time - openAt;
-      if (pressed || elapsed < .48) {
-        const open = sweep(elapsed / (pressed ? .42 : .22));
-        boxes.push({ ...map.entranceDoor, yaw: open * 1.52, x: map.entranceDoor.x - (pressed ? 0 : open * .16) });
-      }
-      if (!pressed && elapsed >= 0 && elapsed < 1.16) {
-        for (let i = 0; i < 10; i++) {
-          const x = -.7 + i * .112 + (i % 3 - 1) * elapsed * .38;
-          const y = Math.max(.32, .55 + i * .087 + elapsed * (1.3 + i % 3) - elapsed ** 2 * 6);
-          boxes.push({ x, y, z: -.96 + elapsed * (1.2 + i % 4 * .42), w: .055 + i % 3 * .027, h: .055, d: .063,
-            yaw: elapsed * (3 + i % 4), material: i % 2 ? "wood" : "metal", shade: .78 });
+      boxes.push({ x: x - width / 2 - .045, y: y - .045, z: z - .105,
+        w: width + .09, h: height + .09, d: .192, material: "metal", shade: .71, ...pivot });
+      if (age >= 0 && age < .70) {
+        for (let i = 0; i < 13; i++) {
+          const direction = i * 2.393;
+          const speed = 1.08 + i % 4 * .37;
+          const size = .05 + i % 4 * .027;
+          boxes.push({ x: x + .24 + Math.cos(direction) * age * speed,
+            y: y + height * .53 + Math.sin(direction) * .17 + age * (1.72 + i % 3 * .58) - 5.3 * age ** 2,
+            z: z + .13 + age * (1.1 + i % 4 * .45), w: size * 1.44, h: size * .72, d: size,
+            yaw: direction + age * 10, material: i < 4 ? "lamp" : i % 2 ? "wood" : "metal", shade: .88 });
         }
       }
+      if (age >= timer.billboardDownAt - timer.billboardHitAt) {
+        for (let i = 0; i < 7; i++) {
+          boxes.push({ x: x - 2.15 + i * .63, y: .018, z: z + 4.15 + (i % 3) * .34,
+            w: .19 + i % 2 * .18, h: .055 + i % 3 * .018, d: .16 + i % 3 * .21,
+            yaw: i * .73, material: i % 2 ? "wood" : "metal", shade: .68 });
+        }
+      }
+    }
+
+    function streetBlast(age, duration, drawn, x, y, z, width) {
+      if (age < 0 || age >= duration) return;
+      const index = Math.min(9, 1 + Math.floor(age / duration * 10));
+      drawn.push({ image: blast[index], x, y, z, width, height: width * .625, shade: 1.20 });
+    }
+
+    function streetSmoke(age, drawn, x, y, z) {
+      if (age < .14 || age >= 1.42) return;
+      for (let i = 0; i < 6; i++) {
+        const drift = age - i * .055;
+        if (drift < .08) continue;
+        const size = .54 + drift * .82 + i % 3 * .19;
+        drawn.push({ image: smoke, x: x + Math.sin(i * 3.1 + 1) * (.35 + drift * .59),
+          y: y + drift * 1.32 + i % 3 * .22, z: z + drift * .63 + i * .05,
+          width: size, height: size * .78, shade: .77 + i % 3 * .065 });
+      }
+    }
+
+    function streetSubjects(time, billboard, drawn, reducedMotion) {
+      const age = time - timer.billboardHitAt;
+      const tiltX = billboardTilt(age);
+      const { x, y, z, width, height, base } = billboard;
+      const sine = Math.sin(tiltX), cosine = Math.cos(tiltX);
+      const blinking = !reducedMotion && time >= 2.89 && time < 3.03;
+      const image = screens[age >= .06 ? 2 : Number(blinking)];
+      drawn.push({ image, x, y: base + (y - base) * cosine - .101 * sine, z: z + (y - base) * sine + .101 * cosine,
+        width, height, sideX: -1, sideZ: 0, tiltX, shade: age >= .06 ? .78 : 1.12 });
+      const drone = level.droneFlight(time, billboard);
+      if (drone) {
+        drawn.push({ ...drone, image: drones[reducedMotion ? 0 : Math.floor(time * 48) % 2],
+          width: 1.57, height: .55, shade: 1.12 });
+      }
+      streetBlast(age, .50, drawn, x + .24, y + height * .51 - 1.15, z + .53, 4.64);
+      streetSmoke(age, drawn, x + .25, y + .81, z + .35);
+      const taxiAge = time - timer.taxiCrashAt;
+      const wreckX = level.taxiOffset(timer.taxiCrashAt);
+      streetBlast(taxiAge, timer.taxiBlastUntil - timer.taxiCrashAt, drawn, wreckX + .16, .15, -6.44, 5.9);
+      streetSmoke(taxiAge, drawn, wreckX + .26, 1.01, -6.62);
+    }
+
+    function taxiDoorPose(time, taxi, slide) {
+      const open = sweep((time - timer.taxiDoorAt) / .41);
+      const close = sweep((time - timer.taxiDoorCloseAt) / (timer.taxiDepartAt - timer.taxiDoorCloseAt));
+      return { hingeX: taxi.hinge.x + slide, hingeZ: taxi.hinge.z, yaw: 1.62 * open * (1 - close) };
+    }
+
+    function doorPoint([x, y, z], { hingeX, hingeZ, yaw }) {
+      const cosine = Math.cos(yaw), sine = Math.sin(yaw);
+      return [hingeX + x * cosine - z * sine, y, hingeZ + x * sine + z * cosine];
+    }
+
+    function taxiGeometry(time, taxi, boxes) {
+      const slide = level.taxiOffset(time);
+      const damage = sweep((time - timer.taxiCrashAt) / .16);
+      const flatten = y => y <= .30 ? y : .30 + (y - .30) * (1 - damage * .82);
+      const shell = (part, offsetX, offsetZ) => {
+        const y = flatten(part.y);
+        const burnt = damage > .45 && (part.material === "taxi" || part.material === "lamp" || part.material === "screen");
+        return { ...part, x: part.x + offsetX, z: part.z + offsetZ, y, h: flatten(part.y + part.h) - y,
+          material: burnt ? "dark" : part.material, shade: part.shade * (1 - damage * .27) };
+      };
+      for (const part of taxi.body) boxes.push(shell(part, slide, 0));
+      const door = taxiDoorPose(time, taxi, slide);
+      for (const part of taxi.door) boxes.push({ ...shell(part, door.hingeX, door.hingeZ), ...door });
+      if (time < timer.taxiCrashAt) {
+        for (const pane of taxi.glass) {
+          boxes.push({ glazing: true, material: "glass", points: pane.map(([x, y, z]) => [x + slide, y, z]) });
+        }
+        for (const pane of taxi.doorGlass) {
+          boxes.push({ glazing: true, material: "glass", points: pane.map(point => doorPoint(point, door)) });
+        }
+      }
+      const age = time - timer.taxiCrashAt;
+      if (age >= 0 && age < .60) {
+        for (let i = 0; i < 11; i++) {
+          const phase = i * 2.36;
+          const size = .075 + i % 4 * .04;
+          boxes.push({ x: slide + Math.cos(phase) * (.56 + age * (2.1 + i % 3 * .39)),
+            y: Math.max(.034, .88 + age * (1.45 + i % 3 * 1.1) - 5.4 * age ** 2),
+            z: -6.72 + Math.sin(phase) * (.37 + age * 2.4), w: size * 1.21, h: size * .63, d: size,
+            yaw: phase + age * 7, material: i < 3 ? "lamp" : "metal", shade: .90 });
+        }
+      }
+    }
+    function persistentWreck(map) {
+      if (!wreckBoxes) {
+        const settledAt = timer.approachAt + .4;
+        wreckBoxes = [];
+        taxiGeometry(settledAt,map.taxi,wreckBoxes);
+        streetGeometry(settledAt,map.billboard,wreckBoxes);
+      }
+      return wreckBoxes;
+    }
+
+    function entranceGeometry(intro, map) {
+      const { time } = intro;
+      const boxes = [];
+      if (time < timer.approachAt + .4) {
+        taxiGeometry(time, map.taxi, boxes);
+        streetGeometry(time, map.billboard, boxes);
+      } else {
+        boxes.push(...persistentWreck(map));
+      }
+      foyer.geometry(intro, map, boxes);
       return boxes;
     }
 
     function entranceSubjects(state, map, art, reducedMotion) {
       if (!poses) return [];
-      const { time, pressed } = state.intro;
       const drawn = [];
-      if (time < 5.58) drawn.push({ ...map.targets[1], image: art.sprite(pressed ? "doorSwitchActive" : "doorSwitch"),
-        primary: time >= timer.tapOpen - .31 && time <= timer.tapClose + .16 });
-      if (time < 5.23 || time > 8.44) return drawn;
-      const target = map.targets[2];
-      if (pressed && time >= timer.burstAt) {
-        const flight = time - timer.burstAt;
-        for (let i = 0; i < 68; i++) {
-          const lift = .36 + (i % 7) * .119;
-          const velocity = 1.55 + (i % 5) * .54;
-          const x = target.x + Math.sin(i * 6.21 + 1.4) * (.17 + flight * (1 + i % 4 * .39));
-          const y = Math.max(.335, target.y + lift + velocity * flight - 3.8 * flight * flight);
-          const z = target.z + flight * (1.30 + i % 6 * .16) + Math.cos(i * 3.1) * .23;
-          const size = i < 15 ? .073 + (i % 5) * .028 : .019 + (i % 5) * .015;
-          drawn.push({ image: blood[i % blood.length], x, y, z, width: size, height: size * (y < .34 ? .39 : i < 15 ? 1 : 1.42) });
-        }
-        if (flight > .19) return drawn;
-      }
-      let image, x = target.x, y = target.y, z = target.z, height = target.height;
-      if (pressed) {
-        const kicked = Math.max(0, time - timer.burstAt);
-        image = kicked ? poses[0][4] : turned;
-        y += kicked * 1.8;
-        z += kicked * 4.1;
-      } else {
-        const approach = sweep((time - 5.75) / .75);
-        z -= approach * .31;
-        if (time >= timer.strikeAt + .18) x -= sweep((time - timer.strikeAt - .18) / .62) * .98;
-        const swing = time >= timer.strikeAt - .10 && time < timer.strikeAt + .22;
-        const frame = swing ? 3 : time >= timer.strikeAt + .22 ? 4 : time > 6.34 ? 2 : time > 5.8 ? 1 : 0;
-        image = poses[0][frame];
-        if (swing) height *= 1.23;
-        if (!reducedMotion && frame === 1) y += Math.abs(Math.sin(time * 29)) * .055;
-      }
-      drawn.push({ image, x, y, z, width: target.height * image.width / image.height * 1.02, height,
-        shade: .97, primary: time >= 5.52 && time < 7.07 });
+      streetSubjects(state.intro.time, map.billboard, drawn, reducedMotion);
+      foyer.subjects(drawn, state, map, art, reducedMotion);
       return drawn;
     }
+    function drawDismissiveWave(ctx, time, x, y, reducedMotion) {
+      const progress = (time - timer.waveAt) / (timer.waveUntil - timer.waveAt);
+      const next = wavePoses.findIndex(pose => pose.at > progress);
+      const before = wavePoses[next - 1], after = wavePoses[next];
+      const blend = sweep((progress - before.at) / (after.at - before.at));
+      const interpolate = field => before[field] + (after[field] - before[field]) * blend;
+      const leftDrop = 58 * sweep(progress/.25) * sweep((1-progress)/.23);
+      ctx.drawImage(fists,0,89,124,79,x,y+89+snap(leftDrop),124,79);
 
-    function drawWeapon(ctx, state, aim, motion, reducedMotion) {
+      const open = Math.min(sweep((progress-.13)/.20),sweep((.93-progress)/.23));
+      const frame = Math.round(open * wavePalms.length);
+      ctx.save();
+      ctx.translate(snap(x+228+interpolate("x")), snap(y+132+interpolate("y")));
+      ctx.rotate(interpolate("turn") * (reducedMotion ? .6 : 1));
+      if (frame === 0) ctx.drawImage(fists,172,60,116,108,-56,-72,116,108);
+      else ctx.drawImage(wavePalms[frame-1],-56,-72);
+      ctx.restore();
+    }
+
+    function drawTaxiReach(ctx, time, camera, taxi) {
+      const door = taxiDoorPose(time, taxi, level.taxiOffset(time));
+      const { x, y, z } = taxi.latch;
+      const grip = view.project(...doorPoint([x, y, z], door), camera);
+      if (!grip) return;
+      const extend = Math.min(sweep((time - (timer.taxiDoorAt - .30)) / .22),
+        sweep((timer.taxiDoorAt + .39 - time) / .15));
+      const aimX = clamp(grip.x, 106, 359), aimY = clamp(grip.y, 74, 175);
+      const tipX = 262 + (aimX - 262) * extend;
+      const tipY = 194 + (aimY - 194) * extend;
+      ctx.drawImage(poses[1][0], snap(tipX - 84), snap(tipY - 17), 96, 101);
+    }
+
+    function drawLiftPull(ctx, grip, progress) {
+      const extend = Math.sin(progress * Math.PI) ** .68;
+      const seamX = clamp(grip.x, 130, 254), seamY = clamp(grip.y, 71, 133);
+      const hand = poses[1][1];
+      for (const side of [-1, 1]) {
+        const x = 192 + side * 111 + (seamX + side * 18 - 192 - side * 111) * extend;
+        const y = 200 + (seamY - 200) * extend;
+        ctx.save();
+        ctx.translate(snap(x), snap(y));
+        ctx.scale(side, 1);
+        ctx.drawImage(hand, -22, -9, 107, 114);
+        ctx.restore();
+      }
+    }
+
+    function drawItemReach(ctx, item, grip, progress, x, y) {
+      const lift = item === "pistol";
+      const extend = Math.min(sweep(progress / .40), sweep((.87 - progress) / .34));
+      if (progress < .38) ctx.drawImage(fists, x, y + snap(54 * sweep(progress / .38)));
+      if (progress < .82) {
+        const tipX = 267 + (clamp(grip?.x ?? 204, 67, 315) - 267) * extend;
+        const tipY = 192 + (clamp(grip?.y ?? 122, 70, 165) - 192) * extend;
+        const hand = poses[1][1];
+        ctx.drawImage(hand, snap(tipX - 20), snap(tipY - 13), 90, 99);
+        if (progress >= .40) foyer.drawPickup(ctx, item, tipX + 4, tipY, .52 + .42 * (1 - extend));
+      }
+      if (lift && progress >= .66) {
+        const rise = sweep((progress - .66) / .34);
+        ctx.drawImage(weapons, 0, 0, weaponWidth, weaponHeight,
+          x + 24, y + 16 + snap(67 * (1 - rise)), weaponWidth, weaponHeight);
+      }
+    }
+
+    function drawWeapon(ctx, state, aim, camera, reducedMotion, map) {
       if (!weapons) return;
       const { action, progress } = state;
       let frame = 0;
       if (action === "shoot") frame = shotFrames[Math.floor(progress * 15)] ?? 0;
       else if (action === "reload") frame = 7 + Math.min(4, Math.floor(progress * 5));
       else if (action === "kick") frame = progress < 2 / 15 ? 12 : progress < 8 / 15 ? 13 : 14;
-      else if (state.intro || state.active && state.cue.weapon === "kick") frame = 15;
+      else if (state.weapon === "hands" || state.intro && !state.intro.armed || state.active && state.cue.weapon === "kick") frame = 15;
 
-      const pace = reducedMotion ? 0 : motion;
+      const pace = reducedMotion ? 0 : camera.motion;
       const bob = snap(Math.abs(Math.cos(state.time * 18)) * 4 * pace);
       const sway = snap(Math.sin(state.time * 11) * 5 * pace);
       const aimed = aim && frame <= 11;
-      const x = 48 + sway + (aimed ? snap(clamp((aim.x - 192) * .65, -46, 52)) : 0);
-      const y = 56 + bob + (aimed ? snap(clamp((aim.y - 100) * .13, -7, 6)) : 0);
+      const x = (frame <= 11 ? 72 : 48) + sway + (aimed ? snap(clamp((aim.x - 192) * .65, -46, 52)) : 0);
+      const y = (frame <= 11 ? 72 : 56) + bob + (aimed ? snap(clamp((aim.y - 100) * .13, -7, 6)) : 0);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.beginPath();
       ctx.rect(0, 0, 384, hudTop);
       ctx.clip();
-      const doorReach = state.intro && state.intro.time > timer.taxiDoorAt - .13 && state.intro.time < timer.taxiDoorAt + .47;
-      const buttonReach = state.intro?.pressed && state.intro.time - state.intro.pressTime < .31 && aim;
-      if (doorReach || buttonReach) {
-        const limb = poses[1][buttonReach ? 1 : 0];
-        const reached = buttonReach ? state.intro.time - state.intro.pressTime : state.intro.time - timer.taxiDoorAt + .13;
-        const height = snap(100 - Math.sin(Math.PI * reached / (buttonReach ? .31 : .60)) * 27);
-        const pointX = buttonReach ? clamp(snap(aim.x - 12), 23, 281) : 99;
-        const pointY = buttonReach ? clamp(snap(aim.y + 2), 66, 144) : height + 26;
+      const introTime = state.intro?.time ?? -Infinity;
+      const taxiBlast = introTime >= timer.taxiCrashAt;
+      const flash = introTime - (taxiBlast ? timer.taxiCrashAt : timer.billboardHitAt);
+      const flashLength = taxiBlast ? .24 : .19;
+      if (flash >= 0 && flash < flashLength) {
+        const strength = (1-flash/flashLength)**1.62 * (reducedMotion ? .15 : taxiBlast ? .70 : .56);
+        exposureFlash(ctx,191,90,taxiBlast ? 295 : 237,strength,.29);
+      }
+      const doorReach = introTime > timer.taxiDoorAt - .30 && introTime < timer.taxiDoorAt + .39;
+      const intro = state.intro;
+      const buttonReach = intro?.pressed && aim && intro.time - intro.pressTime < .31;
+      const seam = map.foyer.liftSeam;
+      const liftGrip = intro?.liftStatus === "trying" && view.project(seam.x, seam.y, seam.z, camera);
+      if (introTime >= timer.waveAt && introTime < timer.waveUntil) {
+        drawDismissiveWave(ctx, introTime, x, y, reducedMotion);
+      } else if (doorReach) {
+        drawTaxiReach(ctx, introTime, camera, map.taxi);
+      } else if (liftGrip) {
+        drawLiftPull(ctx, liftGrip, intro.liftTryAge / timer.liftPull);
+      } else if (buttonReach) {
+        const limb = poses[1][1];
+        const pointX = clamp(snap(aim.x - 12), 23, 281);
+        const pointY = clamp(snap(aim.y + 2), 66, 144);
         ctx.drawImage(limb, pointX, pointY, 100, 105);
+      } else if (action === "punch") {
+        const impact = Math.sin(progress * Math.PI);
+        ctx.drawImage(poses[1][1], snap(116 + 22 * impact), snap(144 - 51 * impact), 116, 117);
+      } else if (intro && action === "pickup" && state.item) {
+        const item = state.item === "pistol" ? map.foyer.pistol : map.foyer.key;
+        const grip = view.project(item.x, item.y + item.height * .5, item.z, camera);
+        drawItemReach(ctx, state.item, grip, progress, 48 + sway, 56 + bob);
+      } else if (frame === 15) {
+        if (introTime >= 2.04 || !state.intro) ctx.drawImage(fists, x, y);
       } else {
         ctx.drawImage(weapons, frame % 4 * weaponWidth, Math.floor(frame / 4) * weaponHeight,
           weaponWidth, weaponHeight, x, y, weaponWidth, weaponHeight);
       }
       ctx.restore();
+    }
+
+    function drawPerfectWeapon(ctx, s, aim, camera, reducedMotion, map, blood) {
+      const age = s.actionAge;
+      const action = s.action;
+      const activeShot = s.shotAge < .34;
+      const activeReload = s.reloading;
+      if (s.shotAge < .108) {
+        const strength = (1-s.shotAge/.108)**1.46 * (reducedMotion ? .15 : .58);
+        exposureFlash(ctx,clamp((aim?.x ?? 204)+18,140,278),clamp((aim?.y ?? 100)+9,62,151),166,strength,.14);
+      }
+      const activeKick = action === "kick" && age < .48;
+      const activePickup = action === "pistol" && age < .64;
+      const reach = ["card-pickup", "card-use", "panel", "door"].includes(action) && age < .62;
+      const pry = action === "pry" && age < .68;
+      const ladder = s.id === "ladder";
+      const hands = poses[1][1];
+      if (activeShot || activeReload || !reach && !pry && !ladder) {
+        const pose = activeShot ? "shoot" : activeReload ? "reload" : activeKick ? "kick" : activePickup ? "pickup" : null;
+        const span = activeShot ? .34 : activeKick ? .48 : .64;
+        const progress = activeReload ? s.reloadProgress : (activeShot ? s.shotAge : age) / span;
+        drawWeapon(ctx, { time:s.time, weapon:s.armed && !activePickup ? "pistol" : "hands", action:pose,
+          item:activePickup ? "pistol" : null, progress:clamp(progress, 0, .999),
+          cue:{ weapon:null }, intro:{ time:21, armed:s.armed } }, activeShot ? aim : null, camera, reducedMotion, map);
+      } else {
+        const gripX = clamp(aim?.x ?? 192, 87, 292);
+        const gripY = clamp(aim?.y ?? 105, 61, 160);
+        ctx.save();
+        ctx.beginPath();ctx.rect(0,0,384,hudTop);ctx.clip();
+        if (pry || ladder) {
+          for (const side of [-1, 1]) {
+            const step = ladder ? (s.progress * 6 + (side + 1) * .25) % 1 : 0;
+            const p = ladder ? step : clamp(age / .68, 0, 1);
+            const outward = ladder ? 57 : 14 + 63 * sweep((p - .34) / .48);
+            const height = ladder ? 162 - 88 * Math.sin(Math.PI * step)
+              : 198 - 87 * sweep(p / .33) + 52 * sweep((p - .75) / .25);
+            ctx.save();ctx.translate(snap(gripX + side * outward), snap(height));ctx.scale(side,1);
+            ctx.drawImage(hands,-19,-10,106,108);
+            ctx.restore();
+          }
+        } else {
+          const p = age / .62;
+          const extend = Math.min(sweep(p/.36),sweep((1-p)/.36));
+          const x = snap(255 + (gripX-255) * extend), y = snap(198 + (gripY-198) * extend);
+          ctx.drawImage(hands,x-20,y-12,96,103);
+          if (action === "card-use" || action === "card-pickup" && p > .40) {
+            ctx.drawImage(perfectFoyer.sprites.card,x-11,y-13,30,19);
+          }
+        }
+        ctx.restore();
+      }
+      if (blood > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(.89, blood);
+        const drops = perfectFoyer.sprites.drops;
+        for (let i=0; i<17; i++) {
+          const x = (19 + i * 87) % 401 - 14, y = (6 + i * 53) % 165;
+          ctx.drawImage(drops[i % drops.length], x,y, 15 + i % 5 * 5,21 + i % 5 * 8);
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawPerfectHud(ctx, s, aim, portrait) {
+      const health = { goblin:s.health };
+      const pickupNoticeAge = s.pistolPickupAge - .24;
+      const impact = s.shotAge < .20;
+      if (pickupNoticeAge >= 0 && pickupNoticeAge < .32) {
+        const flash = .27 * (1 - pickupNoticeAge / .32) ** 1.5;
+        ctx.fillStyle = "rgba(255,215,73," + flash + ")";
+        ctx.fillRect(0,0,384,hudTop);
+      }
+      drawHud(ctx, { time:s.time, intro:{ time:s.time, armed:s.armed }, health, rounds:s.rounds,
+        combo:s.shotHits, active:s.pending, impact, damage:clamp(1-s.damageAge/.48,0,1) }, aim, portrait);
+      if (s.card) ctx.drawImage(perfectFoyer.sprites.card,305,196,23,14);
+      const picked = pickupNoticeAge >= 0 && pickupNoticeAge < 1.26;
+      const empty = s.armed && s.rounds === 0;
+      if (picked || empty || s.reloading) {
+        const message = s.reloading ? "ПЕРЕЗАРЯДКА" : s.reloadReady ? "ТАП ДЛЯ ПЕРЕЗАРЯДКИ"
+          : empty ? "ПАТРОНЫ ЗАКОНЧИЛИСЬ" : "ПОДОБРАН ПИСТОЛЕТ";
+        ctx.save();
+        ctx.font = "bold 11px monospace";
+        ctx.textBaseline = "top";
+        const wide = snap(ctx.measureText(message).width) + 18;
+        ctx.fillStyle = "rgba(26,23,16,.91)";
+        ctx.fillRect(192-wide/2,hudTop-20,wide,16);
+        ctx.fillStyle = empty && !s.reloading ? "#eb8c69" : "#f4d369";
+        ctx.textAlign = "center";
+        ctx.fillText(message,192,hudTop-17);
+        ctx.restore();
+      }
     }
 
     function drawHud(ctx, state, aim, portrait) {
@@ -265,8 +689,8 @@
           ctx.fillRect(x, y, w, h);
         }
         ctx.fillStyle = "#b1262d";
-        const [pinX, pinY] = state.intro.time < 2.2 ? [13, 206] : state.intro.time < 5.3 ? [23, 201]
-          : state.intro.time < 8.12 ? [36, 197] : [46, 195];
+        const [pinX, pinY] = state.intro.time < timer.taxiDoorCloseAt ? [13, 206]
+          : state.intro.time < timer.forcedDoorAt ? [23, 201] : state.intro.time < timer.climbAt ? [36, 197] : [46, 195];
         ctx.fillRect(pinX, pinY, 4, 4);
         ctx.fillStyle = "#f3d37e";
         ctx.textBaseline = "top";
@@ -277,7 +701,10 @@
           ctx.fillStyle = i < state.health.goblin - 1 ? "#edc764" : "#393434";
           ctx.fillRect(116 + i * 11, 199, 7, 7);
         }
-        if (poses) {
+        if (state.intro.hasKey) foyer.drawKey(ctx, 303, 197);
+        if (state.intro.armed) {
+          ctx.fillText(String(state.rounds).padStart(2, "0"), 344, 195);
+        } else if (poses) {
           const fist = poses[1][1];
           ctx.drawImage(fist, 0, 0, snap(fist.width * .61), snap(fist.height * .61), 346, 194, 21, 17);
         }
@@ -292,7 +719,8 @@
       ctx.fillText("ЗДОРОВЬЕ", 119, 194);
       ctx.fillText("ПАТРОНЫ", 192, 194);
       ctx.fillText("СЕРИЯ", 263, 194);
-      const actionLabel = state.action === "kick" || state.active && state.cue.weapon === "kick" ? "УДАР" : "ПИСТОЛЕТ";
+      const actionLabel = state.action === "kick" || state.active && state.cue.weapon === "kick" ? "УДАР"
+        : state.weapon === "hands" ? "КУЛАКИ" : "ПИСТОЛЕТ";
       ctx.fillText(actionLabel, 340, 201);
       ctx.font = "bold 14px monospace";
       ctx.fillStyle = "#e2cb97";
@@ -308,7 +736,8 @@
       }
     }
 
-    return { ready, entranceGeometry, entranceSubjects, drawWeapon, drawHud };
+    return { ready, entranceGeometry, entranceSubjects, persistentWreck, drawWeapon, drawHud, drawPerfectWeapon, drawPerfectHud,
+      perfectFoyer: (s, map) => perfectFoyer.scene(s, map) };
   }
 
   globalThis.ChumaOpening = { create };

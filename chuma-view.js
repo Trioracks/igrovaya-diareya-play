@@ -41,7 +41,7 @@
     foyer:        [25, 3.6, [87, 47, 51]],
     arena:        [26, 4.2, [140, 124, 124]],
     taxi:         [27, 2.4, [190, 149, 54]],
-    taxiVinyl:    [28, 1.4, [78, 70, 65]],
+    taxiVinyl:    [28, 1.4, [69, 64, 69]],
     windowGlow:   [29, 1.4, [177, 108, 72]],
     paving:       [30, 2.6, [118, 108, 110]],
     entryDoor:    [31, 2.4, [59, 74, 52]],
@@ -138,6 +138,7 @@
         for (let x = 0; x < 64; x += 16) {
           rect(x, 0, 1, 64, -17);
           rect(x + 1, 0, 1, 64, 8);
+          for (let y=2; y<64; y+=6) rect(x+2,y,1,3,10);
         }
         for (let i = 0; i < 80; i++) rect(random(64), random(64), 1, 1, random(13) - 6);
         break;
@@ -244,7 +245,7 @@
     const canvas = makeCanvas(base.width, base.height);
     const ctx = canvas.getContext('2d');
     ctx.drawImage(base, 0, 0);
-    const openingMaterials = [[2, 'concrete'], [3, 'tile'], [4, 'wood'], [6, 'metal'], [7, 'road'],
+    const openingMaterials = [[2, 'concrete'], [3, 'tile'], [4, 'wood'], [6, 'metal'],
       [8, 'box'], [9, 'glass'], [10, 'green'], [11, 'burgundy'], [12, 'vestibuleDoor'], [13, 'apartmentDoor']];
     for (const [source, name] of openingMaterials) {
       const [tile] = materials[name];
@@ -346,6 +347,7 @@
     uniform vec3 u_eye;
     uniform vec4 u_angles;
     uniform vec2 u_scale;
+    uniform vec2 u_roll;
     uniform vec2 u_planes;
     vec4 clipFromWorld(vec3 point) {
       vec3 offset = point - u_eye;
@@ -353,8 +355,9 @@
       float horizontal = dot(offset.xz, vec2(u_angles.x, -u_angles.y));
       float vertical = offset.y * u_angles.z - straight * u_angles.w;
       float depth = offset.y * u_angles.w + straight * u_angles.z;
-      return vec4(horizontal * u_scale.x, vertical * u_scale.y,
-                  depth * u_planes.x - u_planes.y, depth);
+      vec2 rotated = vec2(horizontal * u_roll.x - vertical * u_roll.y,
+                          horizontal * u_roll.y + vertical * u_roll.x);
+      return vec4(rotated * u_scale, depth * u_planes.x - u_planes.y, depth);
     }
   `;
 
@@ -384,12 +387,21 @@
     uniform sampler2D u_texture;
     uniform vec4 u_lights[${LIGHTS}];
     uniform bool u_opening;
+    uniform bool u_glazing;
     varying vec2 v_uv;
     varying float v_tile;
     varying float v_shade;
     varying float v_depth;
     varying vec3 v_world;
     void main() {
+      if (u_glazing) {
+        float slant = fract(v_world.x * .58 + v_world.y * .77 - v_world.z * .52);
+        float streak = step(.87, slant) - step(.91, slant);
+        float dusk = clamp((v_world.y - 1.0) * 1.36, 0.0, 1.0);
+        vec3 tint = mix(vec3(.25, .31, .39), vec3(.55, .51, .49), streak * .38 + dusk * .08);
+        gl_FragColor = vec4(tint, .13 + dusk * .06 + streak * .15);
+        return;
+      }
       float tile = floor(v_tile + 0.5);
       vec2 index = vec2(mod(tile, ${COLUMNS}.0), floor(tile / ${COLUMNS}.0));
       bool originalWall = tile == ${materials.plaster[0]}.0 || tile == ${materials.paint[0]}.0 || tile == ${materials.brick[0]}.0;
@@ -428,13 +440,15 @@
     attribute vec2 a_corner;
     uniform vec3 u_anchor;
     uniform vec2 u_side;
+    uniform vec3 u_up;
     uniform vec2 u_size;
     uniform mediump vec2 u_style;
     varying vec2 v_uv;
     varying mediump float v_spriteDepth;
     void main() {
       vec2 side = a_corner.x * u_size.x * u_side;
-      vec3 position = u_anchor + vec3(side.x, a_corner.y * u_size.y, side.y);
+      vec3 rise = a_corner.y * u_size.y * u_up;
+      vec3 position = u_anchor + vec3(side.x, 0.0, side.y) + rise;
       gl_Position = clipFromWorld(position);
       v_uv = vec2(a_corner.x * u_style.x + 0.5, 1.0 - a_corner.y);
       v_spriteDepth = gl_Position.w;
@@ -616,12 +630,18 @@
     }
   }
 
-  function addBox(vertices, {x, y, z, w, h, d, material, shade = 1, yaw = 0, hingeX = x, hingeZ = z}) {
+  const squareTop = [0, 0, 0, 0];
+
+  function addBox(vertices, {x, y, z, w, h, d, material, shade = 1, yaw = 0, hingeX = x, hingeZ = z,
+    topInset = squareTop, tiltX = 0, pivotY = y, pivotZ = z}) {
     if (!(w > 0 && h > 0 && d > 0)) return;
     const first = vertices.length;
     const right = x + w, top = y + h, back = z + d;
-    const a = [x, y, z], b = [right, y, z], c = [right, top, z], e = [x, top, z];
-    const f = [x, y, back], g = [right, y, back], j = [right, top, back], k = [x, top, back];
+    const [leftInset, rightInset, nearInset, farInset] = topInset;
+    const topLeft = x + leftInset, topRight = right - rightInset;
+    const topNear = z + nearInset, topFar = back - farInset;
+    const a = [x, y, z], b = [right, y, z], c = [topRight, top, topNear], e = [topLeft, top, topNear];
+    const f = [x, y, back], g = [right, y, back], j = [topRight, top, topFar], k = [topLeft, top, topFar];
     addFace(vertices, {points: [a, b, c, e], material, shade});
     addFace(vertices, {points: [f, g, j, k], material, shade});
     addFace(vertices, {points: [a, f, k, e], material, shade});
@@ -636,16 +656,25 @@
         vertices[i + 2] = hingeZ + dx * sine + dz * cosine;
       }
     }
+    if (tiltX) {
+      const sine = Math.sin(tiltX), cosine = Math.cos(tiltX);
+      for (let i = first; i < vertices.length; i += STRIDE) {
+        const dy = vertices[i + 1] - pivotY, dz = vertices[i + 2] - pivotZ;
+        vertices[i + 1] = pivotY + dy * cosine - dz * sine;
+        vertices[i + 2] = pivotZ + dy * sine + dz * cosine;
+      }
+    }
   }
 
   function basis(camera, canvas) {
     const yaw = camera.yaw || 0;
     const pitch = camera.pitch || 0;
+    const roll = camera.roll || 0;
     const vertical = Math.min(120, Math.max(25, camera.fov || DEFAULT_FOV));
     const scaleY = 1 / Math.tan(vertical * Math.PI / 360);
     return {
       cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch),
-      scaleX: scaleY * canvas.height / canvas.width, scaleY,
+      cr: Math.cos(roll), sr: Math.sin(roll), scaleX: scaleY * canvas.height / canvas.width, scaleY,
     };
   }
 
@@ -654,9 +683,9 @@
       canvas.getContext('experimental-webgl', {alpha: false, antialias: false, depth: true, stencil: false});
     if (!gl) throw new Error('Для отрисовки уровня нужен WebGL.');
 
-    const cameraUniforms = ['eye', 'angles', 'scale', 'planes'];
-    const worldProgram = compileProgram(gl, worldVertex, worldFragment, [...cameraUniforms, 'lights[0]', 'opening'], ['point', 'uv', 'tile', 'shade']);
-    const spriteProgram = compileProgram(gl, spriteVertex, spriteFragment, [...cameraUniforms, 'anchor', 'side', 'size', 'style'], ['corner']);
+    const cameraUniforms = ['eye', 'angles', 'scale', 'roll', 'planes'];
+    const worldProgram = compileProgram(gl, worldVertex, worldFragment, [...cameraUniforms, 'lights[0]', 'opening', 'glazing'], ['point', 'uv', 'tile', 'shade']);
+    const spriteProgram = compileProgram(gl, spriteVertex, spriteFragment, [...cameraUniforms, 'anchor', 'side', 'up', 'size', 'style'], ['corner']);
     const skyProgram = compileProgram(gl, skyVertex, skyFragment, ['eye', 'angles', 'scale', 'dusk'], ['corner']);
     const baseAtlas = makeAtlas();
     const atlas = uploadTexture(gl, baseAtlas);
@@ -710,16 +739,17 @@
     }
 
     function setCamera({program, uniforms}, camera, direction) {
-      const {cy, sy, cp, sp, scaleX, scaleY} = direction;
+      const {cy, sy, cp, sp, cr, sr, scaleX, scaleY} = direction;
       gl.useProgram(program);
       gl.uniform3f(uniforms.eye, camera.x, camera.y, camera.z);
       gl.uniform4f(uniforms.angles, cy, sy, cp, sp);
       gl.uniform2f(uniforms.scale, scaleX, scaleY);
+      if (uniforms.roll) gl.uniform2f(uniforms.roll, cr, sr);
       if (uniforms.planes) gl.uniform2f(uniforms.planes, (FAR + NEAR) / (FAR - NEAR), 2 * FAR * NEAR / (FAR - NEAR));
     }
 
     function project(x, y, z, camera) {
-      const {cy, sy, cp, sp, scaleX, scaleY} = basis(camera, canvas);
+      const {cy, sy, cp, sp, cr, sr, scaleX, scaleY} = basis(camera, canvas);
       const ox = x - camera.x, oy = y - camera.y, oz = z - camera.z;
       const straight = ox * sy + oz * cy;
       const depth = oy * sp + straight * cp;
@@ -727,8 +757,8 @@
       const horizontal = ox * cy - oz * sy;
       const vertical = oy * cp - straight * sp;
       return {
-        x: (1 + horizontal * scaleX / depth) * canvas.width / 2,
-        y: (1 - vertical * scaleY / depth) * canvas.height / 2,
+        x: (1 + (horizontal * cr - vertical * sr) * scaleX / depth) * canvas.width / 2,
+        y: (1 - (horizontal * sr + vertical * cr) * scaleY / depth) * canvas.height / 2,
         depth,
       };
     }
@@ -738,6 +768,9 @@
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform3f(uniforms.anchor, sprite.x, sprite.y, sprite.z);
       gl.uniform2f(uniforms.side, xSide, zSide);
+      const tilt = sprite.tiltX ?? 0;
+      const rise = sprite.rise;
+      gl.uniform3f(uniforms.up, rise?.x ?? 0, rise?.y ?? Math.cos(tilt), rise?.z ?? Math.sin(tilt));
       gl.uniform2f(uniforms.size, sprite.width, sprite.height);
       gl.uniform2f(uniforms.style, sprite.flip ? -1 : 1, sprite.shade ?? 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -799,6 +832,18 @@
       ownedTextures.add(openingAtlas);
     }
 
+    function drawMoving(vertices) {
+      if (!vertices.length) return;
+      bindInputs(movingBuffer, worldInputs);
+      if (movingData.length < vertices.length) {
+        movingData = new Float32Array(vertices.length * 2);
+        gl.bufferData(gl.ARRAY_BUFFER, movingData.byteLength, gl.DYNAMIC_DRAW);
+      }
+      movingData.set(vertices);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, movingData.subarray(0, vertices.length));
+      gl.drawArrays(gl.TRIANGLES, 0, vertices.length / STRIDE);
+    }
+
     function draw(camera, billboards = [], movingBoxes = [], opening = false) {
       if (disposed || gl.isContextLost()) return;
       const direction = basis(camera, canvas);
@@ -808,24 +853,18 @@
       setCamera(worldProgram, camera, direction);
       setLights(camera);
       gl.uniform1i(worldProgram.uniforms.opening, opening && openingAtlas ? 1 : 0);
+      gl.uniform1i(worldProgram.uniforms.glazing, 0);
       gl.bindTexture(gl.TEXTURE_2D, opening && openingAtlas ? openingAtlas : atlas);
       bindInputs(worldBuffer, worldInputs);
       gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
 
-      if (movingBoxes.length) {
-        movingVertices.length = 0;
-        for (const box of movingBoxes) addBox(movingVertices, box);
-        bindInputs(movingBuffer, worldInputs);
-        if (movingData.length < movingVertices.length) {
-          movingData = new Float32Array(movingVertices.length * 2);
-          gl.bufferData(gl.ARRAY_BUFFER, movingData.byteLength, gl.DYNAMIC_DRAW);
-        }
-        if (movingVertices.length) {
-          movingData.set(movingVertices);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, movingData);
-          gl.drawArrays(gl.TRIANGLES, 0, movingVertices.length / STRIDE);
-        }
+      const glass = [];
+      movingVertices.length = 0;
+      for (const box of movingBoxes) {
+        if (box.glazing) glass.push(box);
+        else addBox(movingVertices, box);
       }
+      drawMoving(movingVertices);
 
       gl.depthFunc(gl.LEQUAL);
       setCamera(skyProgram, camera, direction);
@@ -847,7 +886,19 @@
       const {cy, sy} = direction;
       sortedSprites.sort((a, b) => (b.x - a.x) * sy + (b.z - a.z) * cy);
       gl.enable(gl.BLEND);
-      for (const sprite of sortedSprites) drawSprite(sprite, spriteTexture(sprite), cy, -sy);
+      for (const sprite of sortedSprites) {
+        drawSprite(sprite, spriteTexture(sprite), sprite.sideX ?? cy, sprite.sideZ ?? -sy);
+      }
+      if (glass.length) {
+        setCamera(worldProgram, camera, direction);
+        gl.bindTexture(gl.TEXTURE_2D, opening && openingAtlas ? openingAtlas : atlas);
+        gl.uniform1i(worldProgram.uniforms.glazing, 1);
+        gl.depthMask(false);
+        movingVertices.length = 0;
+        for (const pane of glass) addFace(movingVertices, pane);
+        drawMoving(movingVertices);
+        gl.depthMask(true);
+      }
       gl.disable(gl.BLEND);
     }
 
