@@ -6,20 +6,48 @@
   const end=117.216;
   const authoredHandover=112.34;
   const authoredKobaStart=117.12;
-  const firstLift=28.83;
+  const taxiDeparture=2.42;
+  // Authored scene time and its corresponding cue in the original recording.
+  // Camera, actions, and sounds share this clock across the whole route.
   const offsets=[
-    [firstLift,firstLift],
-    [41.04,34.06],
-    [57.12,41.25],
-    [70.24,47.51],
-    [83.96,54.15],
-    [102.10,62.66],
+    [taxiDeparture,taxiDeparture],
+    [4.30,4.07], // Leave the burning taxi behind
+    [6.86,5.64], // Enter the foyer
+    [9.76,7.28], // First visit to the lift
+    [12.70,8.94], // Return to the concierge
+    [16.20,10.80], // Turn from the desk
+    [17.84,11.71], // Demon fight
+    [21.34,13.69], // Red card pickup
+    [23.04,14.66], // Return to the lift with the card
+    [26.18,16.07], // Present the card
+    [27.18,16.67], // Walk into the lift
+    [28.83,17.80], // Inside the lift
+    [31.52,19.65], // Pull away after the floor selection
+    [34.87,22.05], // Fourth floor
+    [35.72,22.65], // Demon enters through the roof
+    [37.85,24.22], // Lift falls after the fight
+    [41.04,26.55], // Exit from the crashed lift
+    [54.47,34.49], // Extinguisher and stair door
+    [57.12,36.16], // Upper stairs
+    [62.98,39.46], // Boar encounter
+    [66.71,41.71], // Shotgun pickup
+    [70.24,43.74], // Apartment 601
+    [78.65,48.36], // Kitchen partition
+    [80.43,49.57], // Approach to the wrecked partition
+    [83.96,51.57], // Helicopter approach
+    [92.31,56.31], // Facade rocket
+    [95.03,58.06], // Fire across the corridor
+    [99.51,60.65], // Door 603
+    [102.10,62.07], // RPG handover
+    [104.91,63.80], // Turn towards the window
+    [107.07,65.04], // Fire at the helicopter
+    [109.95,67.02], // High-five
     [authoredHandover,handover],
     [authoredKobaStart,start],
   ];
 
   function convert(time,from,to) {
-    if (time<=firstLift) return time;
+    if (time<=taxiDeparture) return time;
     for (let i=1;i<offsets.length;i++) {
       const previous=offsets[i-1], next=offsets[i];
       if (time>next[from]) continue;

@@ -113,6 +113,11 @@
     { file: "chuma-sfx-howl.wav", gain: .40 },
     { file: "chuma-sfx-fall.wav", gain: .45 },
     { file: "chuma-sfx-blast.wav", gain: .61 },
+    { file: "chuma-sfx-shotgun.wav", gain: .62 },
+    { file: "chuma-sfx-shotgun-pump.wav", gain: .52 },
+    { file: "chuma-sfx-monster-death.wav", gain: .54 },
+    { file: "chuma-sfx-extinguisher.wav", gain: .67 },
+    { file: "chuma-sfx-rotary-heavy.wav", gain: .56 },
   ].map(cue => {
     const sound = new Audio("assets/" + cue.file);
     sound.preload = "auto";
@@ -147,12 +152,12 @@
     mixer.output.connect(destination);
     return {stream:destination.stream,stop:() => mixer.output.disconnect(destination)};
   };
-  const sounds = { kick: 0, pickup: 1, reload: 1, damage: 2, door: 3, rocket: 4, rotary: 5, shoot: 6,
-    taxi: 9, "taxi-door": 10, burst: 11, "billboard-impact": 12, "taxi-blast": 13, intercom: 1,
+  const sounds = { kick: 0, pickup: 1, reload: 1, damage: 2, door: 3, rocket: 4, rotary: 43, shoot: 6,
+    taxi: 9, "taxi-door": 10, burst: 11, shotgun: 39, "shotgun-pump":40, "billboard-impact": 12, "taxi-blast": 13, intercom: 1,
     "entrance-break": 3, "entrance-lift": 10, "granny-wall": 11, punch: 0, "foyer-hurt": 14,
     "elevator-pull": 10, "elevator-locked": 15, "elevator-unlock": 10,
     "lift-check":15, pistol:16, "card-pickup":1, "card-use":1, panel:1, pry:3,
-    "demon-death":17, "dry-fire":18, "lift-start":10, "floor-tick":1,
+    "demon-death":41, "extinguisher-blast":42, "dry-fire":18, "lift-start":10, "floor-tick":1,
     "ceiling-impact":11, "lift-fall":12, "demon-land":0, "lift-strain":10, jump:19, "stair-blast":20,
     "shotgun-threat":21,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
     step:26,run:27,"koba-step":26,"koba-run":27,"koba-wind":28,"rocket-pass":28,"cockpit-impact":29,
@@ -185,6 +190,9 @@
   function soundEvents() {
     const source = perfect ?? run;
     const time = perfect?.snapshot().time ?? run.state.time;
+    const scale=run.timeline[4].start/level.prologue.landAt;
+    const cueMusicTime=at=>music.toMusic(at/scale)*scale;
+    const musicTime=cueMusicTime(time);
     for (const event of source.takeEvents()) {
       if (perfect && event.type==="door603-impact") pendingShots.push(event);
       if (perfect && event.type==="shoot" && !["rocket","rifle"].includes(event.weapon)) {
@@ -195,11 +203,16 @@
           lastFreeShot = event.hit ? 0 : event.serial;
         }
       }
-      const key = event.type === "shoot" && ["rocket","rotary","rifle"].includes(event.weapon) ? event.weapon : event.type;
+      const key = event.type === "shoot" && ["shotgun","rocket","rotary","rifle"].includes(event.weapon) ? event.weapon : event.type;
       const openingSound = perfect || event.time < level.openingDuration;
       const index = openingSound && key === "shoot" ? 7 : openingSound && key === "reload" ? 8 : sounds[key];
       const channel = trackCues[index];
-      if (!channel || time - event.time > .20) continue;
+      if (!channel || musicTime-cueMusicTime(event.time)>.20) continue;
+      if (key==="shotgun-pump") {
+        const {start,lock}=window.ChumaPerfect.shotgunTiming;
+        const untilLock=cueMusicTime(event.time+(lock-start)*scale)-cueMusicTime(event.time);
+        channel.playbackRate=.162/Math.max(.06,untilLock);
+      }
       const active=trackCues.filter(voice=>voice!==channel && !voice.paused && !voice.ended);
       if(active.length>=4) {
         const quiet=active.reduce((a,b)=>a.volume<=b.volume ? a : b);
@@ -524,6 +537,21 @@
       camera.riflePickup={muzzle:project(muzzle),stock:project(stock),grip:project(grip)};
       camera.pickupGrip=camera.riflePickup.grip;
     }
+    if (scene.shotgunPickup) {
+      const {muzzle,receiver}=scene.shotgunPickup;
+      const project=({x,y,z})=>view.project(x,y,z,camera);
+      camera.shotgunPickup={muzzle:project(muzzle),receiver:project(receiver)};
+    }
+    if (scene.automaticPickup) {
+      const {muzzle,receiver}=scene.automaticPickup;
+      const project=({x,y,z})=>view.project(x,y,z,camera);
+      camera.automaticPickup={muzzle:project(muzzle),receiver:project(receiver)};
+    }
+    if (scene.rocketPickup) {
+      const {muzzle,grip}=scene.rocketPickup;
+      const project=({x,y,z})=>view.project(x,y,z,camera);
+      camera.rocketPickup={muzzle:project(muzzle),grip:project(grip)};
+    }
     const kick = !aim && lastFreeShot ? clamp(1 - s.shotAge / .13) : 0;
     const crosshair = aim || s.armed ? {
       x:Math.round(Math.max(19,Math.min(width-20,aim?.x ?? width/2 + kick * ((lastFreeShot*11)%13 - 6)))),
@@ -664,12 +692,14 @@
     const sample = track.currentTime;
     const interpolated = clock.read(sample, performance.now() / 1000, track.playbackRate, !track.paused && !track.seeking && !waiting);
     if (perfect) return interpolated;
-    const sampleCue = level.cueAt(run.timeline, sample);
-    const predictedCue = level.cueAt(run.timeline, interpolated);
-    if (sampleCue !== predictedCue || run.promptAt(sample) !== run.promptAt(interpolated)) return sample;
+    const sampleStory = music.toStory(sample);
+    const predictedStory = music.toStory(interpolated);
+    const sampleCue = level.cueAt(run.timeline, sampleStory);
+    const predictedCue = level.cueAt(run.timeline, predictedStory);
+    if (sampleCue !== predictedCue || run.promptAt(sampleStory) !== run.promptAt(predictedStory)) return sample;
     const boundary = sampleCue.close;
-    if (boundary !== null && (sample < boundary) !== (interpolated < boundary)) return sample;
-    return interpolated < run.timeline.at(-1).end ? interpolated : sample;
+    if (boundary !== null && (sampleStory < boundary) !== (predictedStory < boundary)) return sample;
+    return predictedStory < run.timeline.at(-1).end ? interpolated : sample;
   }
 
   function routeTime() {

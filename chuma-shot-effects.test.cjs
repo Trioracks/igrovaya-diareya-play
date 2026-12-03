@@ -100,6 +100,12 @@ test("replaying a mark skips the shell while an ordinary shot still ejects one",
   system.shot(camera,null,[tracked()],shot);
   system.drawShells(ctx,2);
   assert.equal(ctx.count,0);
+  system.shot(camera,null,[tracked()],{...shot,weapon:"shotgun",markOnly:false});
+  system.drawShells(ctx,2);
+  assert.equal(ctx.count,0,"the shotgun animation owns its shell");
+  system.shot(camera,null,[tracked()],{...shot,weapon:"rotary",markOnly:false});
+  system.drawShells(ctx,2);
+  assert.equal(ctx.count,0,"the automatic animation owns its shell");
   system.shot(camera,null,[tracked()],{...shot,markOnly:false});
   system.drawShells(ctx,2);
   assert.ok(ctx.count>0);

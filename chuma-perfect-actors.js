@@ -194,7 +194,7 @@
     };
   }
 
-  function createBoar(sheet,extra) {
+  function createBoar(sheet,extra,shotgun) {
     function pose(source,x,y,w,h) {
       const sample=picture(w,h,ctx=>ctx.drawImage(source,x,y,w,h,0,0,w,h));
       const data=sample.getContext("2d").getImageData(0,0,w,h).data;
@@ -209,7 +209,6 @@
         Math.round((192-sw*scale)/2),Math.round(161-sh*scale),Math.round(sw*scale),Math.round(sh*scale)));
     }
     const tiles=Array.from({length:6},(_,i)=>pose(sheet,i%3*512,Math.floor(i/3)*512,512,i===4 ? 444 : 512));
-    const shotgun=picture(111,26,ctx=>ctx.drawImage(sheet,599,950,341,73,0,0,111,24));
     const walk=Array.from({length:3},(_,i)=>pose(extra,i*724,0,724,724));
     return {
       size:{width:2.24,height:2.09},

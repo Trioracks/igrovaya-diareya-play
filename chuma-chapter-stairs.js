@@ -254,6 +254,27 @@
       {primary:!dead,shade:1.04,tiltX:fall*.42});
   }
 
+  function shotgunPose(s,fall=1) {
+    const take=s.id==="F06B" ? ease((s.progress-.35)/.10) : 0;
+    const angle=-.34+1.38*(1-fall)+.46*Math.sin((s.time-66.5)*2.9)*fall;
+    const x=Math.cos(angle),z=Math.sin(angle);
+    const turn=-.69*take;
+    const side={x:x*Math.cos(turn)-.32*z*Math.sin(turn),y:.948*Math.sin(turn),
+      z:z*Math.cos(turn)+.32*x*Math.sin(turn)};
+    const rise={x:-.32*z*Math.cos(turn)-x*Math.sin(turn),y:.948*Math.cos(turn),
+      z:.32*x*Math.cos(turn)-z*Math.sin(turn)};
+    return {x:mix(pig.x+.20,dropPoint.x,fall)-take*.15,z:mix(pig.z-.31,dropPoint.z,fall)-take*.15,
+      y:pig.y+mix(.94,.021,fall)+Math.sin(Math.PI*fall)*.54+take*.20,
+      width:1.18,height:.39,sideX:side.x,sideY:side.y,sideZ:side.z,rise,shade:1.27};
+  }
+
+  function shotgunPoint(pose,u,v) {
+    const along=(u-.5)*pose.width, up=(1-v)*pose.height;
+    return {x:pose.x+along*pose.sideX+up*pose.rise.x,
+      y:pose.y+along*pose.sideY+up*pose.rise.y,
+      z:pose.z+along*pose.sideZ+up*pose.rise.z};
+  }
+
   function stairPig(subjects,sprites,s) {
     const {id,actionAge,shotAge,chapter,progress}=s;
     const boar=sprites.boar;
@@ -279,14 +300,7 @@
       sprite(subjects,pose,x,pig.y+.011,z,boar.size.width,boar.size.height,{primary:!dead,shade:1.09,tiltX:-.68*fall});
     }
     if (dead && !chapter.shotgunPicked) {
-      const air = Math.max(0,Math.sin(Math.PI*fall))*.54;
-      const lift=.021;
-      const angle=-.34+1.38*(1-fall)+.46*Math.sin((s.time-66.5)*2.9)*fall;
-      const take=id==="F06B" ? ease((progress-.35)/.10) : 0;
-      const sideX=Math.cos(angle),sideZ=Math.sin(angle);
-      sprite(subjects,boar.shotgun,mix(pig.x+.20,dropPoint.x,fall),pig.y+mix(.94,lift,fall)+air+take*.13,
-        mix(pig.z-.31,dropPoint.z,fall),1.18,.27,
-        {sideX,sideZ,rise:{x:-.32*sideZ,y:.948,z:.32*sideX},shade:1.27});
+      subjects.push({image:boar.shotgun,...shotgunPose(s,fall)});
     }
   }
 
@@ -315,6 +329,7 @@
     const {id,chapter,progress,actionAge,damageAge} = s;
     const p = Math.min(1,Math.max(0,progress));
     const boxes = geometry(), subjects = [];
+    let shotgunPickup;
     signSubjects(subjects);
     let camera, aim;
     if (id==="F04F") {
@@ -355,9 +370,10 @@
         camera = cameraAt(mix(mix(downLane,131.79,approach),132.54,leave),exit.y,
           mix(mix(landingHold-.28,2.26,approach),3.35,leave),.28*(1-leave),mix(-.58,-.03,leave));
         camera.fov=59-leave*6;
-        const angle=-.34+.46*Math.sin((s.time-66.5)*2.9);
-        aim = {x:dropPoint.x+.22*Math.cos(angle),z:dropPoint.z+.22*Math.sin(angle),
-          y:dropPoint.y+.105+ease((p-.35)/.10)*.13,width:.40,height:.07};
+        const pose=shotgunPose(s);
+        const grip=shotgunPoint(pose,.26,.48);
+        shotgunPickup={muzzle:shotgunPoint(pose,.06,.24),receiver:shotgunPoint(pose,.62,.34)};
+        aim=grip;
         look(camera,aim,glance*.64);
       } else if (id==="F06C") {
         const approach = ease(p/.32);
@@ -381,7 +397,7 @@
     }
     camera.lamps = cameraLights(camera);
     const screenBlood = id==="F06A" && damageAge<.48 ? .24*ease(1-damageAge/.48) : 0;
-    return {camera,boxes,subjects,aim,screenBlood};
+    return {camera,boxes,subjects,aim,shotgunPickup,screenBlood};
   }
 
   buildStairwell();

@@ -14,7 +14,7 @@
   const extinguisher = {x:west+.10,y:16.87,z:12.25,width:.38,height:.63};
   const demon = {x:128.48,y:floor+.012,z:7.94};
   const gunner = {x:128.34,y:floor+.015,z:12.85};
-  const rotary = Object.freeze({x:129.36,y:floor+.022,z:11.54,width:1.36,height:.38});
+  const rotary = Object.freeze({x:129.36,y:floor+.022,z:11.54,width:1.36,height:.84});
   const windowApproach = Object.freeze({x:127.05,y:17.25,z:12.25,yaw:-Math.PI/2,pitch:0,fov:64});
   const matte = "#211b1e", iron = "#4d4243", edging = "#98817a";
   const fixed = [], lamps = [], pictures = new Map(), walls = new Map();
@@ -586,60 +586,39 @@
     }
   }
 
-  function rotarySprite(glowing) {
-    return drawOnce(glowing ? "rotaryPickup" : "rotaryHeld",103,39,ctx=>{
-      const shape=[[2,16],[8,12],[21,12],[23,9],[32,9],[35,11],[65,10],[69,9],[70,3],
-        [80,1],[88,3],[90,8],[97,10],[101,15],[101,29],[94,34],[71,35],[60,31],
-        [35,31],[34,35],[24,35],[22,32],[8,33],[2,28]];
-      if (glowing) {
-        ctx.shadowColor="#eaae3a";
-        ctx.shadowBlur=4;
-        poly(ctx,"#ac782daa",shape);
-        ctx.shadowBlur=0;
-        poly(ctx,"#dcac4c",shape);
-        ctx.translate(2,2);
-        ctx.scale(.96,.89);
-      }
-      poly(ctx,"#18151a",shape);
-      poly(ctx,"#634e46",[[67,12],[81,8],[95,12],[99,16],[97,29],[91,32],[73,32],[65,28]]);
-      poly(ctx,"#91766a",[[69,12],[81,10],[93,13],[97,15],[88,17],[72,16]]);
-      poly(ctx,"#382f32",[[67,20],[81,17],[98,20],[97,27],[92,31],[74,30],[67,27]]);
-      poly(ctx,"#383337",[[72,5],[80,3],[87,4],[89,10],[84,11],[83,7],[76,7],[74,11],[70,11]]);
-      rects(ctx,edging,[[75,4,8,1],[86,6,1,3],[91,14,4,1],[83,18,8,2],[86,28,7,1]]);
-      for (const [y,color] of [[13,"#8b7b78"],[16,"#55484a"],[21,"#a28b7e"],[25,"#625150"],[29,"#44383a"]]) {
-        rects(ctx,color,[[11,y,59,3]]);
-      }
-      for (const x of [25,47,65]) {
-        rects(ctx,"#392f34",[[x,11,5,20],[x+2,9,4,3]]);
-        rects(ctx,"#88746a",[[x,12,2,8],[x,24,2,5],[x+3,10,4,2]]);
-        rects(ctx,"#b59a87",[[x,12,2,2],[x,23,2,2]]);
-      }
-      poly(ctx,"#74625d",[[4,16],[10,13],[17,15],[20,21],[19,27],[15,31],[8,31],[4,27]]);
-      rects(ctx,"#231a1f",[[7,18,3,4],[12,17,3,4],[15,21,3,3],[11,22,3,4],[7,24,3,3],[12,27,3,3]]);
-      rects(ctx,"#c09d81",[[7,15,6,1],[5,18,1,7],[8,28,3,1],[17,25,1,3]]);
-    });
+  function rotaryPickupPose(s) {
+    const take=s.id==="A601G" ? ease((s.progress-.335)/.105) : 0;
+    const turn=1.57+.35*Math.sin((s.time-80)*2.1)+.52*take;
+    const x=-Math.cos(turn),z=-Math.sin(turn);
+    const angle=-1.04*take,cos=Math.cos(angle),sin=Math.sin(angle);
+    const upright={x:.80*z,y:.60,z:-.80*x};
+    return {...rotary,y:rotary.y+.39*take,
+      sideX:x*cos+upright.x*sin,sideY:upright.y*sin,sideZ:z*cos+upright.z*sin,
+      rise:{x:upright.x*cos-x*sin,y:upright.y*cos,z:upright.z*cos-z*sin}};
+  }
+
+  function rotaryPickupPoint(pose,u,v) {
+    const along=(u-.5)*pose.width, up=(1-v)*pose.height;
+    return {x:pose.x+along*pose.sideX+up*pose.rise.x,
+      y:pose.y+along*pose.sideY+up*pose.rise.y,z:pose.z+along*pose.sideZ+up*pose.rise.z};
   }
 
   function drawRotary(subjects,s) {
-    const dead = s.chapter.gunnerDead || s.chapter.kitchenWallBroken;
     if (s.chapter.minigunPicked) return;
-    const weapon = globalThis.ChumaChapterWeapons?.pickup("rotary");
-    if (dead) {
-      const glowing = weapon ? drawOnce("rotaryPickupShared",weapon.width+8,weapon.height+8,ctx=>{
-        ctx.shadowColor="#e9a43c";
-        ctx.shadowBlur=3;
-        ctx.drawImage(weapon,4,4);
-      }) : rotarySprite(true);
-      const turn=1.57+.35*Math.sin((s.time-80)*2.1);
-      const sideX=Math.cos(turn),sideZ=Math.sin(turn);
-      const lift=s.id==="A601G" ? .12*ease((s.progress-.34)/.10) : 0;
-      sprite(subjects,glowing,rotary.x,rotary.y+lift,rotary.z,rotary.width,rotary.height,
-        {sideX,sideZ,rise:{x:-.80*sideZ,y:.60,z:.80*sideX},shade:1.20});
+    const weapon=globalThis.ChumaChapterWeapons.pickup("rotary");
+    if (!weapon) return;
+    if (s.chapter.gunnerDead || s.chapter.kitchenWallBroken) {
+      const glowing=drawOnce("automaticPickup",weapon.width,weapon.height,ctx=>{
+        ctx.shadowColor="#ffba45";
+        ctx.shadowBlur=6;
+        ctx.drawImage(weapon,0,0);
+      });
+      subjects.push({image:glowing,...rotaryPickupPose(s),shade:1.25});
       return;
     }
     const age = Math.max(0,Number.isFinite(s.actionAge) ? s.actionAge : 0);
     const kick = s.chapter.kitchenFiring ? .037*Math.cos(age*77) : 0;
-    sprite(subjects,weapon ?? rotarySprite(false),gunner.x+.12,floor+.79+kick,gunner.z-.32,1.25,.36,
+    sprite(subjects,weapon,gunner.x+.12,floor+.63+kick,gunner.z-.32,1.25,.78,
       {sideX:.19,sideZ:.98,shade:1.14});
   }
 
@@ -837,7 +816,7 @@
   function scene(s,sprites,art) {
     const {id,chapter={}}=s;
     const p = Math.min(1,Math.max(0,s.progress ?? 0));
-    let camera, aim, screenBlood=0;
+    let camera, aim, automaticPickup, screenBlood=0;
     if (id==="F06_HALL") {
       camera={...start};
     } else if (id==="A601A") {
@@ -886,10 +865,10 @@
     } else if (id==="A601G") {
       camera=path([[0,kitchenEntry],[.32,pickup],[.51,pickup],
         [.74,cameraPoint(128.66,12.19,-1.64,-.10,63)],[1,windowApproach]],p);
-      if (!chapter.minigunPicked) {
-        aim={...rotary,x:rotary.x-.12,y:rotary.y+.10+.12*ease((p-.34)/.10),z:rotary.z+.19,height:.05};
-        look(camera,aim,ease(p/.32)*(1-ease((p-.46)/.18))*.76);
-      }
+      const pose=rotaryPickupPose(s);
+      aim=rotaryPickupPoint(pose,.50,.51);
+      automaticPickup={muzzle:rotaryPickupPoint(pose,.065,.30),receiver:rotaryPickupPoint(pose,.65,.36)};
+      look(camera,aim,ease(p/.32)*(1-ease((p-.46)/.18))*.76);
     } else {
       return null;
     }
@@ -908,7 +887,7 @@
       world.boxes.push(...city.boxes);
       world.subjects.push(...city.subjects);
     }
-    return {camera,...world,aim,screenBlood};
+    return {camera,...world,aim,automaticPickup,screenBlood};
   }
 
   globalThis.ChumaChapterApartments=Object.freeze({

@@ -130,6 +130,50 @@ test("the upper-floor route keeps doors, rubble and pickups in event order", () 
   assert.equal(check("A601G",.80,{minigunPicked:true}).weapon,"rotary");
 });
 
+test("One shotgun blast kills the apartment demon and each blast is followed by a pump cycle", () => {
+  const game=create();
+  const advance=(id,fraction)=>{
+    const phase=phases.find(entry=>entry.id===id);
+    game.advance(phase.start+(phase.end-phase.start)*fraction);
+    return game.snapshot();
+  };
+  assert.equal(advance("F06B",.46).pickupItem,"shotgun");
+  assert.equal(advance("A601B",.419).chapter.aptDemonDead,undefined);
+  const fight=advance("A601B",.421);
+  assert.equal(fight.chapter.aptDemonDead,true);
+  assert.equal(fight.rounds,7);
+  const breach=advance("A601E",.8);
+  assert.equal(breach.weapon,"shotgun");
+  assert.equal(breach.rounds,6);
+  assert.equal(breach.chapter.kitchenWallBroken,true);
+  assert.equal(advance("A601G",.45).pickupItem,"rotary");
+  const events=game.takeEvents();
+  for (const id of ["A601B","A601E"]) {
+    const relevant=events.filter(event=>event.id===id);
+    const shots=relevant.filter(event=>event.type==="shoot");
+    const pumps=relevant.filter(event=>event.type==="shotgun-pump");
+    assert.equal(shots.length,1);
+    assert.equal(shots[0].weapon,"shotgun");
+    assert.equal(pumps.length,1);
+    assert.ok(Math.abs(pumps[0].time-shots[0].time-.12)<1e-9);
+  }
+  assert.ok(events.some(event=>event.id==="A601B" && event.type==="demon-death"));
+  assert.deepEqual(events.filter(event=>event.type==="extinguisher-blast").map(event=>event.id),["F04E","A601E"]);
+});
+
+test("The heavy automatic fires its three fixed barrels in order against the helicopter", () => {
+  const game=create();
+  const phase=phases.find(entry=>entry.id==="B05");
+  game.advance(phase.end-.01);
+  const shots=game.takeEvents().filter(event=>event.type==="shoot" && event.weapon==="rotary");
+  assert.equal(shots.length,18);
+  assert.deepEqual(shots.map(shot=>shot.barrel),shots.map((_,index)=>index%3));
+  assert.equal(game.snapshot().barrel,shots.at(-1).barrel);
+  for (let index=1;index<shots.length;index++) {
+    assert.ok(koba.toMusic(shots[index].time)-koba.toMusic(shots[index-1].time)>=.10);
+  }
+});
+
 test("one continuous transport reaches Koba and cannot destroy the boss before the rocket", () => {
   const game=create();
   const check=(id,fraction)=>{
@@ -226,4 +270,29 @@ test("objects change hands, and the lift unlocks, at the animated contact frame"
     assert.equal(events.length, 1);
     assert.ok(Math.abs(events[0].time - contact*scale) < .000001);
   }
+});
+
+test("the faster foyer and slower lift share the Goblin route without a jump in pace", () => {
+  const phase = id => phases.find(entry => entry.id === id);
+  const at = id => koba.toMusic(phase(id).start);
+  const duration = id => koba.toMusic(phase(id).end) - at(id);
+  const taxiExit = prologue.taxiDepartAt;
+  assert.equal(koba.toMusic(taxiExit), taxiExit);
+  assert.ok(at("foyerKick") < 5.85, "the route accelerates after the taxi exit");
+  for (const [id,max] of [["foyerKick",1.75],["redLift",1.80],["pistol",2.0],["reform",1.0],["demonFight",2.1],["cardPickup",1.05]]) {
+    assert.ok(duration(id) <= max, `${id} still lasts ${duration(id).toFixed(2)} s`);
+  }
+  assert.ok(at("L01") - at("cardReader") < 3.25, "approach, card and entry form one short sequence");
+  assert.ok(at("L01") < 18.2);
+  assert.ok(at("B11") - at("L01") > 50);
+  const foyerRate = (phase("L01").start - phase("foyerKick").start) / (at("L01") - at("foyerKick"));
+  const upperRate = (phase("B11").start - phase("L01").start) / (at("B11") - at("L01"));
+  assert.ok(Math.abs(foyerRate - upperRate) < .25, "average motion before and after the lift is comparable");
+  for (const [id,min] of [["L03",2.3],["L05",1.5],["F04E",1.6],["A601E",1.15],["B04",1.7],["B09",1.95],["B10",1.6]]) {
+    assert.ok(duration(id) >= min, `${id} only lasts ${duration(id).toFixed(2)} s`);
+  }
+  for (let time = taxiExit; time <= koba.handover; time += .05) {
+    assert.ok(Math.abs(koba.toMusic(koba.toStory(time)) - time) < 1e-8);
+  }
+  assert.equal(at("B11"), 68.66);
 });

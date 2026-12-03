@@ -4,6 +4,8 @@
 
   const magazineSize = 12;
   const reloadDuration = .78;
+  const shotgunTiming = Object.freeze({start:.12,lock:.28,end:.50});
+  const automaticBarrels = 3;
   const koba = root.ChumaKobaCues ?? (typeof module!=="undefined" && module.exports
     ? require("./chuma-koba-cues.js") : null);
   const doorTiming = Object.freeze({ stall:.39, open:.91, startWalk:1.01, exit:1.89 });
@@ -17,6 +19,14 @@
     id,start,end,action,automatic:at===undefined ? undefined : start+(end-start)*at,
     marks:marks.map(([fraction,delta,sound])=>[start+(end-start)*fraction,delta,sound]),
   });
+
+  function shotgunScene(id,start,end,options) {
+    const phase=railScene(id,start,end,options);
+    phase.marks=phase.marks.flatMap(mark=>mark[2]==="shoot"
+      ? [mark,[mark[0]+shotgunTiming.start,{},"shotgun-pump"]] : [mark]);
+    phase.marks.sort((a,b)=>a[0]-b[0]);
+    return phase;
+  }
 
   const phases = [
     { id: "foyerKick", start: 6.86, end: 9.76, scripted: [8.00], action: "kick" },
@@ -67,7 +77,7 @@
     ] },
     { id:"F04E", start:54.47, end:57.12, automatic:55.16, action:"shoot", marks:[
       [55.16,{},"shoot"],
-      [55.24,{floor4ExtinguisherBlown:true,stairDoorOpen:true},"stair-blast"],
+      [55.24,{floor4ExtinguisherBlown:true,stairDoorOpen:true},"extinguisher-blast"],
     ] },
     railScene("F04F",57.12,60.16,{action:"reload",at:.40,marks:[
       [.15,{},"run"], [.56,{equip:"pistol",ammo:12},"reload"], [.95,{floor:5},"step"],
@@ -88,16 +98,16 @@
     railScene("A601A",70.24,72.51,{action:"kick",at:.48,marks:[
       [.57,{apt601Open:true},"entrance-break"],
     ]}),
-    railScene("A601B",72.51,75.03,{action:"shoot",at:.42,marks:[
-      [.16,{equip:"pistol",ammo:8},"elevator-pull"], [.42,{},"shoot"], [.52,{},"shoot"],
-      [.62,{aptDemonDead:true},"demon-death"],
+    shotgunScene("A601B",72.51,75.03,{action:"shoot",at:.42,marks:[
+      [.42,{aptDemonDead:true},"shoot"], [.42,{},"demon-death"],
     ]}),
     railScene("A601C",75.03,77.19,{marks:[
       [.12,{kitchenFiring:true},"burst"], [.40,{},"burst"], [.69,{},"burst"],
     ]}),
     railScene("A601D",77.19,78.65,{marks:[ [.24,{},"burst"], [.68,{},"burst"] ]}),
-    railScene("A601E",78.65,80.43,{action:"shoot",at:.37,marks:[
-      [.37,{},"shoot"], [.43,{kitchenWallBroken:true,gunnerDead:true,kitchenFiring:false},"stair-blast"],
+    shotgunScene("A601E",78.65,80.43,{action:"shoot",at:.37,marks:[
+      [.37,{},"shoot"], [.43,{kitchenWallBroken:true,gunnerDead:true,kitchenFiring:false},"extinguisher-blast"],
+      [.47,{},"demon-death"],
     ]}),
     railScene("A601F",80.43,82.08),
     railScene("A601G",82.08,83.96,{action:"pickup",at:.24,marks:[
@@ -108,20 +118,20 @@
     ]}),
     railScene("B02",86.55,87.99,{action:"shoot",at:.23,marks:[
       [.23,{glassBreakProgress:.23,kitchenGlassBroken:true,bossHp:93},"glass-break"],
-      [.23,{},"shoot"], [.31,{},"shoot"], [.42,{},"shoot"],
+      [.23,{},"shoot"], [.355,{},"shoot"], [.49,{},"shoot"],
     ]}),
     railScene("B03",87.99,92.31,{action:"shoot",at:.18,marks:[
-      [.18,{bossHp:81},"shoot"], [.215,{},"shoot"], [.25,{},"shoot"], [.30,{},"heli-burst"],
-      [.49,{bossHp:68},"shoot"], [.525,{},"shoot"], [.56,{},"shoot"], [.61,{},"heli-burst"],
-      [.75,{bossHp:53},"shoot"], [.785,{},"shoot"], [.82,{},"shoot"], [.88,{},"heli-burst"],
+      [.18,{bossHp:81},"shoot"], [.235,{},"shoot"], [.29,{},"shoot"], [.30,{},"heli-burst"],
+      [.49,{bossHp:68},"shoot"], [.545,{},"shoot"], [.59,{},"shoot"], [.61,{},"heli-burst"],
+      [.75,{bossHp:53},"shoot"], [.805,{},"shoot"], [.85,{},"shoot"], [.88,{},"heli-burst"],
     ]}),
     railScene("B04",92.31,95.03,{marks:[
       [.11,{},"rocket"], [.43,{missileImpactProgress:.43,missileHitFacade:true,apartment601PartiallyDestroyed:true},"stair-blast"],
     ]}),
     railScene("B05",95.03,99.51,{action:"shoot",at:.17,marks:[
-      [.17,{bossHp:48},"shoot"], [.20,{},"shoot"], [.39,{bossHp:38},"shoot"], [.42,{},"shoot"],
+      [.17,{bossHp:48},"shoot"], [.218,{},"shoot"], [.39,{bossHp:38},"shoot"], [.438,{},"shoot"],
       [.54,{},"heli-burst"], [.57,{},"door603-impact"], [.69,{},"heli-burst"],
-      [.79,{bossHp:26},"shoot"], [.82,{},"shoot"], [.89,{},"heli-burst"],
+      [.79,{bossHp:26},"shoot"], [.838,{},"shoot"], [.89,{},"heli-burst"],
     ]}),
     railScene("B06",99.51,102.10,{action:"kick",at:.65,marks:[
       [.18,{},"jump"], [.37,{},"heli-burst"], [.55,{},"step"], [.74,{apartment603Open:true},"entrance-break"],
@@ -152,6 +162,8 @@
     let emptyClicks = 0, reloadElapsed = null;
     let health = 5, rounds = 0, score = initialScore, armed = false, card = false;
     let weapon = "pistol", equippedAt = -Infinity;
+    let pickupItem = null, pickupAt = -Infinity, barrel = null;
+    const collect = (item,at) => { pickupItem=item; pickupAt=at; };
     const storedRounds = {};
     let liftUnlocked = false;
     const chapter = { selectedFloor:null, floor:1, liftRoofBroken:false, liftDemonDead:false,
@@ -191,10 +203,12 @@
         if (from < contactAt && to >= contactAt) {
           if (phase.action === "pistol") {
             pistolAt = contactAt;
+            collect("pistol",contactAt);
             armed = true;
             rounds = magazineSize;
           } else if (phase.action === "card-pickup") {
             card = true;
+            collect("card",contactAt);
           } else {
             liftUnlocked = card;
           }
@@ -215,10 +229,14 @@
         if (weapon!==equip) {
           storedRounds[weapon]=rounds;
           equippedAt=at;
+          barrel=null;
         }
         weapon=equip;
         rounds=ammo ?? storedRounds[equip] ?? 0;
         armed = equip!=="hands";
+      }
+      if (sound==="pickup" || sound==="rifle-pickup" || sound==="crowbar-pickup") {
+        collect(equip ?? weapon,at);
       }
       if (sound === "shoot") fireRail(phase, at);
       else if (sound === "demon-strike") {
@@ -257,7 +275,12 @@
       lastShotAt = at;
       shotHits++;
       score += 100;
-      events.push({ type:"shoot", time:at, id:phase.id, weapon, hit:true, serial:++shotSerial });
+      const event={type:"shoot",time:at,id:phase.id,weapon,hit:true,serial:++shotSerial};
+      if (weapon==="rotary") {
+        barrel=barrel===null ? 0 : (barrel+1)%automaticBarrels;
+        event.barrel=barrel;
+      }
+      events.push(event);
     }
 
     function advance(next) {
@@ -344,7 +367,8 @@
         remaining: phase.end - time / scale,
         foyerKickAge: (time - foyerKickAt) / scale,
         pistolPickupAge: time < pistolAt ? Infinity : (time - pistolAt) / scale,
-        shotAge: (time - lastShotAt) / scale,
+        shotAge: (time - lastShotAt) / scale, barrel,
+        pickupItem, pickupAge:(time-pickupAt)/scale,
         action: phase.id.startsWith("S") ? chapter.kobaAction : phase.action, actionAge: (time - actionAt) / scale,
         damageAge: (time - lastDamageAt) / scale, hits, required: phase.required,
         pending: pending(), held: held(), complete: complete(), label:inputWindow()?.label ?? phase.label, scripted:Boolean(phase.scripted),
@@ -359,7 +383,7 @@
     return { advance, tap, fire, reload, advanceReload, snapshot, takeEvents: () => events.splice(0) };
   }
 
-  const api = { phases, create, reloadDuration, interactionTiming, doorTiming };
+  const api = { phases, create, reloadDuration, interactionTiming, doorTiming, shotgunTiming };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ChumaPerfect = api;
 })(globalThis);

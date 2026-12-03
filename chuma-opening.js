@@ -325,7 +325,8 @@
       greenHands(poses[1][1]);
       foyer.prepare(poses[0]);
       perfectFoyer = globalThis.ChumaPerfectFoyer.create(conciergeSprites, demonSprites, makeDeskPistol(weapons),cards);
-      perfectFoyer.sprites.boar=globalThis.ChumaPerfectActors.createBoar(boar,boarMotion);
+      perfectFoyer.sprites.boar=globalThis.ChumaPerfectActors.createBoar(boar,boarMotion,
+        globalThis.ChumaChapterWeapons.pickup("shotgun"));
       screens = [makeBillboard(villain), makeBillboard(blink), makeBillboard()];
       blast = cutBlast(explosion);
       view.setOpeningTiles(tiles);
@@ -731,16 +732,24 @@
         const reachIn=catching ? sweep((s.progress-.38)/.25) : sweep(age/(highFive ? .32 : .26));
         const release=catching || gearPickup ? 0 : sweep((age-(highFive ? .60 : .32))/(highFive ? .52 : .28));
         const extend=reachIn*(1-release);
-        const x=lerp(268,clamp(aim?.x ?? 198,90,298),extend);
+        const heavyPickup=gearPickup;
+        const x=lerp(heavyPickup || catching ? 158 : 268,clamp(aim?.x ?? 198,90,298),extend);
         const y=lerp(214,clamp(aim?.y ?? 126,99,156),extend);
         ctx.save();
         ctx.beginPath();ctx.rect(0,0,384,hudTop);ctx.clip();
+        if (catching && heavy.reachRocket(ctx,s,camera,reachIn)) {
+          ctx.restore();
+          return;
+        }
         if (highFive) {
           const rebound=.11*Math.sin(Math.PI*sweep((age-.55)/.27));
           drawLiftHand(ctx,x+1*extend,y-9*extend,1,.28+.16*(1-extend)+rebound,0,.81);
         } else {
-          const grip=gearPickup && age>.31;
-          drawHand(ctx,grip ? handPoses.cardGrip : handPoses.pistolReach,x,y,-.17*(1-extend),false,grip ? -1 : 1);
+          const grip=catching ? extend>.86 : gearPickup && age>.16;
+          if (heavyPickup || catching) ctx.filter="brightness(.75) saturate(.81)";
+          const swing=s.id==="A601G" ? .47*sweep((s.progress-.335)/.105) : 0;
+          const angle=catching ? lerp(.28,.76,extend) : heavyPickup ? lerp(.28,.65,extend)+swing : -.17*(1-extend);
+          drawHand(ctx,grip ? handPoses.cardGrip : handPoses.pistolReach,x,y,angle,false,heavyPickup || catching || grip ? -1 : 1);
         }
         ctx.restore();
       } else if (!activeKick && !vault && !climb && (s.weapon!=="pistol" || s.hero==="koba")) {
@@ -785,10 +794,12 @@
 
     function drawPerfectHud(ctx, s, aim, portrait) {
       const health = { goblin:s.health };
-      const pickupNoticeAge = s.pistolPickupAge;
+      const pickupNoticeAge=s.pickupAge;
+      const pickupLabel={pistol:"ПОДОБРАН ПИСТОЛЕТ",card:"ПОДОБРАНА КАРТА",shotgun:"ПОДОБРАН ДРОБОВИК",
+        rotary:"ПОДОБРАН АВТОМАТ",rocket:"ПОДОБРАН ГРАНАТОМЁТ",crowbar:"ПОДОБРАНА МОНТИРОВКА",rifle:"ПОДОБРАНА ВИНТОВКА"}[s.pickupItem];
       const impact = s.shotAge < .20;
-      if (pickupNoticeAge >= 0 && pickupNoticeAge < .18) {
-        const flash = .12 * (1 - pickupNoticeAge / .18) ** 1.5;
+      if (pickupNoticeAge>=0 && pickupNoticeAge<.32) {
+        const flash=.36*(1-pickupNoticeAge/.32)**1.5;
         ctx.fillStyle = "rgba(255,215,73," + flash + ")";
         ctx.fillRect(0,0,384,hudTop);
       }
@@ -809,16 +820,16 @@
         }
       }
       if (s.card) ctx.drawImage(perfectFoyer.sprites.card,305,196,23,14);
-      const picked = pickupNoticeAge >= 0 && pickupNoticeAge < 1.26;
-      const empty = s.armed && s.rounds === 0 && s.action === "shoot" && !s.chapter?.helicopterDead;
+      const picked=pickupLabel && pickupNoticeAge>=0 && pickupNoticeAge<1.10;
+      const empty=s.armed && s.weapon!=="rocket" && s.rounds===0 && s.action==="shoot" && !s.chapter?.helicopterDead;
       if (picked || empty || s.reloading) {
         const message = s.reloading ? "ПЕРЕЗАРЯДКА" : s.reloadReady ? "ТАП ДЛЯ ПЕРЕЗАРЯДКИ"
-          : empty ? "ПАТРОНЫ ЗАКОНЧИЛИСЬ" : "ПОДОБРАН ПИСТОЛЕТ";
+          : empty ? "ПАТРОНЫ ЗАКОНЧИЛИСЬ" : pickupLabel;
         ctx.save();
         ctx.font = "bold 11px monospace";
         ctx.textBaseline = "top";
         const wide = snap(ctx.measureText(message).width) + 18;
-        const y = picked && !empty && !s.reloading ? 9 : hudTop-20;
+        const y=picked && !empty && !s.reloading ? s.pickupItem==="rocket" ? 33 : 9 : hudTop-20;
         ctx.fillStyle = "rgba(26,23,16,.91)";
         ctx.fillRect(192-wide/2,y,wide,16);
         ctx.fillStyle = empty && !s.reloading ? "#eb8c69" : "#f4d369";

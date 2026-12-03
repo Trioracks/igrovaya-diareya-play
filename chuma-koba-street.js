@@ -365,7 +365,8 @@
         const actor=goblinPoses?.[2];
         if(actor) sprite(subjects,actor,125.94,15.72,16.41,1.56,1.75,{sideX:0,sideZ:-1,shade:1.18});
         const weapon=globalThis.ChumaChapterWeapons.pickup("rocket");
-        if(weapon) sprite(subjects,weapon,125.55,16.63,16.46,.92,.40,{sideX:.75,sideZ:.66,shade:1.18});
+        if(weapon) sprite(subjects,weapon,125.55,16.63,16.46,.92,.92*weapon.height/weapon.width,
+          {sideX:.75,sideZ:.66,shade:1.18});
       }
       if(c.secondWreck) {
         wreck(boxes,subjects,second,t,true,true);

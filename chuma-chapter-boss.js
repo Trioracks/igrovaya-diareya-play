@@ -66,6 +66,10 @@
     return {x:camera.x+sin*distance+cos*right,y:camera.y+height,z:camera.z+cos*distance-sin*right};
   }
 
+  function screenCenter(camera,depth) {
+    return facing(camera,depth*Math.cos(camera.pitch),0,depth*Math.sin(camera.pitch));
+  }
+
   function screenOffset(camera,at,offsetX,offsetY) {
     const sin=Math.sin(camera.yaw),cos=Math.cos(camera.yaw);
     const sp=Math.sin(camera.pitch),cp=Math.cos(camera.pitch);
@@ -87,7 +91,7 @@
     const fiveContact=chapter.highFiveProgress ?? .72;
     const caught=chapter.rpgCatchProgress ?? .63;
     const mount={x:helicopter.x+.28,y:helicopter.y-.30,z:helicopter.z+1.79};
-    let camera,aim,screenBlood=0;
+    let camera,aim,rocketPickup,screenBlood=0;
     let outgoing=0;
     let incoming=0;
     let target=window601;
@@ -107,7 +111,7 @@
         look(camera,helicopter,.94);
         camera.pitch-=id==="B02" ? mix(.078,.034,ease(p)) : .034;
         aim=aimAt(helicopter,1.8,.85);
-        outgoing=burstAmount(shotAge,time);
+        outgoing=burstAmount(shotAge);
         if (id==="B03") {
           incoming=Math.max(pulse(p,.32,.115),pulse(p,.63,.115),pulse(p,.87,.10));
           camera.roll=.026*incoming*Math.sin(time*31);
@@ -123,7 +127,6 @@
         camera.pitch+=.26*blast*Math.cos(wave*17);
         camera.roll=.12*blast*Math.sin(wave*22);
         look(camera,point(helicopter,facadeHit,ease((p-.12)/.28)),.76*(1-recoil));
-        outgoing=p<.28 ? burstAmount(shotAge,time) : 0;
         if (!chapter.missileHitFacade && p>.11) {
           const launch=hover(id,.11);
           rocket(subjects,{x:launch.x+.58,y:launch.y-.58,z:launch.z+.42},facadeHit,(p-.11)/(facadeImpact-.11),.47);
@@ -147,7 +150,7 @@
         target=point(window601,{x:131.83,y:16.96,z:18.12},sweep);
         incoming=Math.max(pulse(p,.28,.13),pulse(p,.57,.17),pulse(p,.82,.16));
         if (p<.43 || p>.81) aim=aimAt(helicopter,2.1,.94);
-        outgoing=burstAmount(shotAge,time);
+        outgoing=burstAmount(shotAge);
         break;
       }
       case "B06": {
@@ -172,7 +175,8 @@
         const spot={x:129.66,y:17.29,z:15.98,yaw:-.51,pitch:-.076};
         camera=worldCamera(eye(kobaEntry,spot,receive),56,.2*(1-receive));
         look(camera,{x:koba.x-.10,y:17.06,z:koba.z},.87);
-        aim=kobaHandoff(subjects,art,s,camera,caught);
+        rocketPickup=kobaHandoff(subjects,art,s,camera,caught);
+        aim=aimAt(rocketPickup.grip,.21,.21);
         break;
       }
       case "B08": {
@@ -180,7 +184,7 @@
         const advance=ease((p-.07)/.83);
         camera=worldCamera(eye(origin,finalFire,advance),mix(58,54,advance),.52*Math.sin(advance*Math.PI));
         look(camera,helicopter,.99*ease(p/.62));
-        addKoba(subjects,art,camera,0);
+        addKoba(subjects,art,camera,p<.52 ? 2 : 0);
         aim=aimAt(helicopter,1.8,.84);
         break;
       }
@@ -193,8 +197,10 @@
         addKoba(subjects,art,camera,0);
         aim=chapter.helicopterDead ? null : aimAt(helicopter,1.8,.85);
         if (p>.19 && !chapter.helicopterDead) {
-          const tip=facing(camera,1.16,.19,-.31);
-          rocket(subjects,tip,helicopter,(p-.19)/(death-.19),.54);
+          const muzzle=globalThis.ChumaChapterWeapons.launcherMuzzle(s,camera);
+          const tip=screenOffset(camera,screenCenter(camera,1.17),muzzle.x-192,muzzle.y-108);
+          const flight=(p-.19)/(death-.19);
+          rocket(subjects,tip,helicopter,flight,mix(.16,.54,ease(flight/.13)),true);
         }
         break;
       }
@@ -233,8 +239,10 @@
       if (id==="B01" && p>.48) dropBombs(boxes,subjects,(p-.48)*2.0);
       else if (id==="B02" && p<.25) dropBombs(boxes,subjects,1.04+p*2.1);
       if (outgoing>.02) {
-        tracerVolley(subjects,facing(camera,.77,.24,-.26),
-          {x:helicopter.x+.18,y:helicopter.y-.01,z:helicopter.z-.31},time,outgoing);
+        const from=facing(camera,.77,.11+(s.barrel ?? 1)*.12,-.26);
+        const goal={x:helicopter.x+.18,y:helicopter.y-.01,z:helicopter.z-.31};
+        const travel=clamp(shotAge/.09);
+        tracer(subjects,point(from,goal,Math.max(0,travel-.27)),point(from,goal,travel),.095);
         spark(subjects,{x:helicopter.x+.42,y:helicopter.y-.10,z:helicopter.z-.28},.58+.29*outgoing,time);
       }
       if (incoming>.025) {
@@ -245,12 +253,11 @@
     if (id==="B02" && chapter.kitchenGlassBroken) {
       windowShards(subjects,Math.max(0,p-(chapter.glassBreakProgress ?? .23))*1.38);
     }
-    return {camera,boxes,subjects,aim,screenBlood};
+    return {camera,boxes,subjects,aim,rocketPickup,screenBlood};
   }
 
-  function burstAmount(age,time) {
-    if (!(age>=0 && age<.30)) return 0;
-    return (1-age/.30)*(.4+.6*Math.sin(time*87)**2);
+  function burstAmount(age) {
+    return age>=0 && age<.115 ? 1-age/.115 : 0;
   }
 
   const pictures=new Map();
@@ -766,11 +773,11 @@
     ]));
   }
 
-  function rocket(subjects,from,to,progress,size) {
+  function rocket(subjects,from,to,progress,size,fromMuzzle=false) {
     if (!(progress>=0 && progress<=1)) return;
     const t=clamp(progress);
     const at=point(from,to,t);
-    const tail=point(from,to,t-.072);
+    const tail=point(from,to,fromMuzzle ? Math.max(0,t-.072) : t-.072);
     tracer(subjects,tail,at,size,rocketImage());
     spark(subjects,tail,size*.83,t*3);
     for (let i=0;i<9;i++) {
@@ -908,22 +915,11 @@
     beam(boxes,bladeEnd,{...bladeEnd,x:bladeEnd.x+2.7*Math.cos(roll),z:bladeEnd.z+2.7*Math.sin(roll)},.16,"cabSteel",1.4);
   }
 
-  function launcherImage() {
-    return picture("launcher",60,20,ctx=>paintParts(ctx,[
-      ["#211a20","0,10 6,5 13,2 21,4 25,7 32,7 33,3 38,3 39,7 55,8 59,6 60,15 56,17 42,16 36,15 33,20 29,19 29,15 22,14 13,16 5,14"],
-      ["#7a683d","2,10 10,5 15,4 21,5 25,8 54,9 57,8 58,14 53,15 26,13 21,13 14,15 7,12"],
-      ["#b39754","4,9 11,6 16,5 22,6 24,8 17,8 11,10 7,10"],
-      ["#c59d62",27,9,24,2],["#6b4533",39,11,16,3],["#a76d49",41,11,11,1],
-      ["#342a2b",25,7,3,8],["#9c8b7e",26,8,1,5],["#423638",52,8,3,7],
-      ["#907d77",53,9,1,3],["#302626",33,4,5,5],["#bc9e87",34,4,3,1],
-      ["#4f3530","30,14 35,14 34,17 32,19 29,18"],
-    ]));
-  }
-
   // Palm centers in local pixels of the 3-by-2 atlas. Null poses carry no object.
   const palms=[null,[171,138],[181,138],[351,312],[327,88],[347,96]];
   const cellSize=512, sourceWidth=304, poseHeight=192, kobaHeight=1.84;
-  let kobaFrames,kobaPortrait;
+  let kobaFrames,kobaPortrait,kobaLauncherFrame;
+  const kobaCarryAngle=.27;
 
   function kobaBounds(data,sheetWidth,x0,y0) {
     let top=cellSize,bottom=0,minX=cellSize,maxX=0;
@@ -983,43 +979,94 @@
     });
   }
 
-  function addKoba(subjects,art,camera,pose) {
-    const frame=kobaFrames?.[pose];
-    const fallback=frame ? null : art.actor?.("koba",0)?.image ?? art.sprite("koba");
+  function kobaSide(camera) {
     const dx=koba.x-camera.x,dz=koba.z-camera.z;
-    const span=Math.hypot(dx,dz)||1;
-    const sideX=dz/span,sideZ=-dx/span;
-    const image=frame?.image ?? fallback;
-    const width=frame?.width ?? fallback.width/fallback.height*kobaHeight;
-    sprite(subjects,image,koba.x,koba.y,koba.z,width,kobaHeight,{sideX,sideZ,shade:1.16});
+    const length=Math.hypot(dx,dz)||1;
+    return {x:dz/length,z:-dx/length};
+  }
+
+  function kobaPalm(pose,side) {
     const palm=palms[pose];
     if (!palm) return null;
-    const hand=frame?.hand ?? {offset:(palm[0]-257)*kobaHeight/490,height:(500-palm[1])*kobaHeight/490};
-    return {x:koba.x+hand.offset*sideX-dx/span*.018,y:koba.y+hand.height,
-      z:koba.z+hand.offset*sideZ-dz/span*.018};
+    const hand=kobaFrames?.[pose]?.hand ?? {offset:(palm[0]-257)*kobaHeight/490,height:(500-palm[1])*kobaHeight/490};
+    return {x:koba.x+hand.offset*side.x+side.z*.018,y:koba.y+hand.height,
+      z:koba.z+hand.offset*side.z-side.x*.018};
+  }
+
+  function carryingKoba(frame,weapon,mount) {
+    if (kobaLauncherFrame) return kobaLauncherFrame;
+    const tile=document.createElement("canvas");
+    const units=frame.image.height/kobaHeight;
+    const pad=Math.ceil(units*.60);
+    tile.width=frame.image.width+pad*2;
+    tile.height=frame.image.height;
+    const ctx=tile.getContext("2d",{willReadFrequently:true});
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(frame.image,pad,0);
+    const x=Math.round(tile.width/2+frame.hand.offset*units);
+    const y=Math.round(tile.height-frame.hand.height*units);
+    const size=Math.round(mount.width*units),height=Math.round(size*weapon.height/weapon.width);
+    const radius=11;
+    const fingers=ctx.getImageData(x-radius,y-radius,2*radius,2*radius);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(kobaCarryAngle);
+    ctx.drawImage(weapon,-size*mount.grip.x,-height*mount.grip.y,size,height);
+    ctx.restore();
+    const top=ctx.getImageData(x-radius,y-radius,2*radius,2*radius);
+    for (let i=0;i<fingers.data.length;i+=4) {
+      const [r,g,b,a]=fingers.data.subarray(i,i+4);
+      if (a>220 && r>g*1.14 && g>b*1.08) top.data.set(fingers.data.subarray(i,i+4),i);
+    }
+    ctx.putImageData(top,x-radius,y-radius);
+    return kobaLauncherFrame={image:tile,width:frame.width+pad*2/units};
+  }
+
+  function addKoba(subjects,art,camera,pose,carry=false) {
+    let frame=kobaFrames?.[pose];
+    if (carry && frame?.hand) {
+      const weapons=globalThis.ChumaChapterWeapons;
+      const weapon=weapons.pickup("rocket");
+      if (weapon) frame=carryingKoba(frame,weapon,weapons.launcher);
+    }
+    const fallback=frame ? null : art.actor?.("koba",0)?.image ?? art.sprite("koba");
+    const side=kobaSide(camera);
+    const image=frame?.image ?? fallback;
+    const width=frame?.width ?? fallback.width/fallback.height*kobaHeight;
+    sprite(subjects,image,koba.x,koba.y,koba.z,width,kobaHeight,{sideX:side.x,sideZ:side.z,shade:1.16});
+    return kobaPalm(pose,side);
   }
 
   function kobaHandoff(subjects,art,s,camera,caught) {
     const release=.40;
-    const pose=s.chapter.rpgCaught ? 3 : s.progress<release ? 1 : 2;
-    const at=addKoba(subjects,art,camera,pose);
-    const reach=facing(camera,.73,-.24,-.17);
-    const grip=screenOffset(camera,reach,22,9);
-    if (!s.chapter.rpgCaught) {
-      const fly=ease((s.progress-release)/(caught-release));
-      const mid=point(at,grip,fly);
-      mid.y+=Math.sin(fly*Math.PI)*.105;
-      const side={x:Math.cos(camera.yaw),z:-Math.sin(camera.yaw)};
-      const weapon=globalThis.ChumaChapterWeapons?.pickup("rocket") ?? launcherImage();
-      const width=mix(.92,.76,fly);
-      const height=width*weapon.height/weapon.width;
-      const handHeight=.58*height;
-      const rise=-.074+fly*.159;
-      const gripOffset=.23*width+rise*handHeight;
-      sprite(subjects,weapon,mid.x-side.x*gripOffset,mid.y-.99*handHeight,mid.z-side.z*gripOffset,width,height,
-        {sideX:side.x,sideZ:side.z,rise:{x:rise*side.x,y:.99,z:rise*side.z},shade:1.45});
+    const holding=s.progress<release;
+    addKoba(subjects,art,camera,holding ? 1 : 2,holding);
+    const weapons=globalThis.ChumaChapterWeapons;
+    const weapon=weapons.pickup("rocket");
+    const mount=weapons.launcher;
+    const fromSide=kobaSide(camera);
+    const from=kobaPalm(1,fromSide);
+    const grip=screenOffset(camera,screenCenter(camera,.94),24,43);
+    const travel=ease((s.progress-release)/(caught-release));
+    const hand=point(from,grip,travel);
+    hand.y+=Math.sin(travel*Math.PI)*.065;
+    const horizontal=point({...fromSide,y:0},{x:Math.cos(camera.yaw),y:0,z:-Math.sin(camera.yaw)},travel);
+    const breadth=Math.hypot(horizontal.x,horizontal.z)||1;
+    const tilt=mix(kobaCarryAngle,.66,travel);
+    const side={x:horizontal.x/breadth*Math.cos(tilt),y:-Math.sin(tilt),z:horizontal.z/breadth*Math.cos(tilt)};
+    const rise={x:horizontal.x/breadth*Math.sin(tilt),y:Math.cos(tilt),z:horizontal.z/breadth*Math.sin(tilt)};
+    const wide=mix(mount.width,.72,travel);
+    const high=wide*(weapon ? weapon.height/weapon.width : .42);
+    const locate=(u,v)=>{
+      const across=(u-mount.grip.x)*wide,up=(mount.grip.y-v)*high;
+      return {x:hand.x+across*side.x+up*rise.x,y:hand.y+across*side.y+up*rise.y,
+        z:hand.z+across*side.z+up*rise.z};
+    };
+    if (!holding && !s.chapter.rpgCaught && weapon) {
+      const base=locate(.5,1);
+      sprite(subjects,weapon,base.x,base.y,base.z,wide,high,{sideX:side.x,sideY:side.y,sideZ:side.z,rise,shade:1.29});
     }
-    return {...aimAt(reach,.21,.21),contact:grip};
+    return {grip,muzzle:locate(mount.muzzle.x,mount.muzzle.y)};
   }
 
   function kobaHighFive(subjects,art,s,camera,contactAt) {

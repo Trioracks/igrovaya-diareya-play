@@ -10,6 +10,9 @@
   const lerp = (a, b, p) => a + (b - a) * p;
   const cupboard = "Консьержка", lobby = "Подъезд";
   const { phases, interactionTiming } = globalThis.ChumaPerfect;
+  const { toMusic } = globalThis.ChumaKobaCues;
+  const liftCheckAt = phases.find(phase => phase.id === "redLift").scripted[0];
+  const liftCheckMusicTime = toMusic(liftCheckAt);
   const kickPhase = phases.find(phase => phase.id === "foyerKick");
   const kickArrival = (kickPhase.scripted[0] - kickPhase.start) / (kickPhase.end - kickPhase.start);
   const demonPhase = phases.find(phase => phase.id === "demonFight");
@@ -57,7 +60,7 @@
       [0, .29, 1.87, .80, -.05, -.06, lobby],
       [.20, .09, 1.87, 1.38, -.053, -.07, lobby],
       [.40, .12, 1.87, 1.96, .14, -.055, lobby],
-      [.76, .12, 1.87, 1.96, .14, -.055, lobby],
+      [.69, .12, 1.87, 1.96, .14, -.055, lobby],
       [1, .42, 1.87, 1.64, 1.93, -.10, lobby],
     ],
     pistol: [
@@ -463,9 +466,9 @@
       if (s.id === "redLift") {
         aim = foyer.liftReader;
         if (s.hits) {
-          if (s.actionAge < 1.19) notice = true;
-          // Match the two attacks in chuma-lift-locked.wav.
-          const age = s.actionAge;
+          const age = toMusic(liftCheckAt + s.actionAge) - liftCheckMusicTime;
+          notice = age < .80;
+          // Match the two attacks in chuma-lift-locked.wav on the audio clock.
           if (age < .102 || (age >= .155 && age < .280)) {
             subjects.push({ ...aim, y:aim.y-.037, z:aim.z-.014, image:redDiode,
               width:.14, height:.13, sideX:1, sideZ:0 });

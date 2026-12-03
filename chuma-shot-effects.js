@@ -340,7 +340,9 @@
 
     function shot(camera,aim,boxes,event,{actor}={}) {
       const serial = event.serial ?? 0;
-      if (!event.markOnly) shells.push({started:performance.now(),variation:(serial*37%11)/10});
+      if (!event.markOnly && !["shotgun","rotary"].includes(event.weapon)) {
+        shells.push({started:performance.now(),variation:(serial*37%11)/10});
+      }
       if (actor && event.blood===false) return;
       const eye = [camera.x,camera.y,camera.z];
       const {faces,volumes} = surfaces(boxes);
