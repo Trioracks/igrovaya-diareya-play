@@ -10,6 +10,9 @@
   <link rel="preload" as="image" href="assets/chuma-opening-tiles.png">
   <link rel="preload" as="image" href="assets/chuma-opening-poses.png">
   <link rel="preload" as="image" href="assets/chuma-opening-weapons.png">
+  <link rel="preload" as="image" href="assets/chuma-opening-hands.png">
+  <link rel="preload" as="image" href="assets/chuma-foyer-concierge.png">
+  <link rel="preload" as="image" href="assets/chuma-foyer-demon.png">
   <script defer src="game-core.js"></script>
   <script defer src="chuma-map.js"></script>
   <script defer src="chuma-level.js"></script>
@@ -19,19 +22,30 @@
   <script defer src="chuma-street.js"></script>
   <script defer src="chuma-street-audio.js"></script>
   <script defer src="chuma-shot-effects.js"></script>
+  <script defer src="chuma-koba-cues.js"></script>
   <script defer src="chuma-perfect.js"></script>
   <script defer src="chuma-perfect-actors.js"></script>
   <script defer src="chuma-corpse.js"></script>
   <script defer src="chuma-perfect-foyer.js"></script>
   <script defer src="chuma-perfect-lift.js"></script>
+  <script defer src="chuma-chapter-lift.js"></script>
+  <script defer src="chuma-chapter-halls.js"></script>
+  <script defer src="chuma-chapter-stairs.js"></script>
+  <script defer src="chuma-chapter-apartments.js"></script>
+  <script defer src="chuma-chapter-boss.js"></script>
+  <script defer src="chuma-koba-viewmodels.js"></script>
+  <script defer src="chuma-koba-street.js"></script>
+  <script defer src="chuma-koba-tunnels.js"></script>
+  <script defer src="chuma-koba-flight.js"></script>
   <script defer src="chuma-perfect-upper.js"></script>
+  <script defer src="chuma-chapter-weapons.js"></script>
   <script defer src="chuma-opening.js"></script>
   <script defer src="chuma-game.js"></script>
 </head>
 <body>
   <main class="stage" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
     <canvas id="world" width="384" height="216" aria-hidden="true"></canvas>
-    <canvas id="overlay" width="384" height="216" aria-label="Tab, клик или тап — действие по подсказке. Пробел — удар и выстрел. Escape — пауза."></canvas>
+    <canvas id="overlay" width="384" height="216" aria-label="Автоматический проход. Escape — пауза."></canvas>
     <div class="tap-hint" id="tap-hint" role="status" hidden>
       <span class="tap-hand" aria-hidden="true"></span><span id="tap-label">Tab</span>
     </div>
@@ -42,7 +56,7 @@
       <div class="panel">
         <p class="level">Уровень 2</p>
         <h1>Чума во время пира</h1>
-        <p class="instructions">Tab, клик или тап — действие по подсказке. Пробел — удар и выстрел. R — перезарядка.</p>
+        <p class="instructions">Сцена идёт автоматически под музыку. Escape ставит её на паузу.</p>
         <button id="launch" type="button" disabled>Запустить</button>
         <a href="index.html">В главное меню</a>
         <p class="error" id="error" role="alert" hidden></p>

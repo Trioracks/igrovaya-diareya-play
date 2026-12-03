@@ -76,17 +76,41 @@
     };
   }
 
-  function drawFoyerFacade(map, boxes, { opening = 0, signal, stairOpen = 0, inside = false, called = false } = {}) {
-    const { liftDoor, liftReader, stairDoor } = map.foyer;
-    doorPair(foyerBox(boxes, liftDoor), 0, opening, false, true);
-    if (opening > 0 || inside) cab(boxes, liftDoor.y, 0, false, called, 1, 0, liftDoor);
+  function drawFoyerFacade(map, boxes, { opening = 0, signal, stairOpen = 0, inside = false, called = false, cabin = true } = {}) {
+    const { liftDoor, liftReader, stairDoor, officeGlass } = map.foyer;
+    boxes.push({ glazing:true, material:'glass', points:officeGlass });
+    const add = foyerBox(boxes, liftDoor);
+    for (const side of [-1, 1]) {
+      const leaf = middle + (side < 0 ? -.609 : .006) + side*opening;
+      add(0, .014, leaf, .068, 2.292, .602, 'liftRed', side < 0 ? 1.20 : 1.11);
+      add(-.013, .020, leaf + (side < 0 ? .590 : 0), .095, 2.283, .012, 'dark', .80);
+    }
+    if (cabin && (opening > 0 || inside)) {
+      if (globalThis.ChumaChapterLift) boxes.push(...globalThis.ChumaChapterLift.entranceShell(liftDoor));
+      else cab(boxes,liftDoor.y,0,false,called,1,0,liftDoor);
+    }
     block(boxes, liftReader.x - .036, liftReader.y - .020, liftReader.z, .072, .034, .012,
       signal === 'green' ? 'green' : 'burgundy', signal ? 2.42 : 1.22);
+    const { x, z } = liftReader;
+    block(boxes, x-.082, 1.62, z+.015, .164, .31, .06, 'dark');
+    for (const [bottom, direction] of [[1.659,-1], [1.786,1]]) {
+      block(boxes, x-.015, bottom+.027, z+.005, .03, .061, .016, 'liftLamp', .79);
+      for (let row = 0; row < 3; row++) {
+        const w = .094-row*.029;
+        const y = bottom+(direction > 0 ? .053+row*.014 : .041-row*.014);
+        block(boxes, x-w/2, y, z+.004, w, .014, .016, 'liftLamp', 1);
+      }
+    }
 
     const seam = { yaw: -halfTurn * stairOpen, hingeX: stairDoor.x + stairDoor.w, hingeZ: stairDoor.z };
     boxes.push({ ...stairDoor, ...seam, shade: .87 });
     block(boxes, stairDoor.x + .086, 1.286, stairDoor.z - .021, .034, .111, .028, 'metal', .83, seam);
     block(boxes, stairDoor.x + .055, 1.338, stairDoor.z - .040, .122, .036, .040, 'metal', .99, seam);
+    block(boxes, stairDoor.x + .211, 1.65, stairDoor.z - .015, .35, .29, .017, 'metal', 1.25, seam);
+    for (let step = 0; step < 4; step++) {
+      block(boxes, stairDoor.x + .26 + step*.061, 1.705 + step*.046, stairDoor.z - .021,
+        .064, .052, .017, 'dark', .79, seam);
+    }
   }
 
   function cabinGlance(camera, doorwayX, y) {
@@ -175,14 +199,17 @@
     const {liftDoor: door, liftReader: reader} = map.foyer;
     const entering = id === 'enterLift';
     const selecting = id === 'selectEight';
+    const scan = globalThis.ChumaPerfect.interactionTiming['card-use'];
+    const openAfterScan = scan.contact + scan.doorDelay;
     const released = selecting ? 1 - (hits ? sweep((actionAge - .46) / .17) : 0)
-      : entering ? 1 : hits ? sweep((actionAge - .26) / .27) : 0;
-    const unlocked = entering || selecting || hits && actionAge >= .23;
+      : entering ? 1 : s.liftUnlocked ? sweep((actionAge - openAfterScan) / .29) : 0;
+    const unlocked = entering || selecting || s.liftUnlocked;
     drawFoyerFacade(map, boxes, { opening: .617 * released, signal: unlocked ? 'green' : undefined,
       inside: entering || selecting, called: selecting && hits > 0 && actionAge >= .16 });
     if (unlocked && id === 'cardReader') readerDiode(subjects, reader);
 
-    const cabinEye = () => eye(door.x, door.y + 1.55, door.z + entryDepth * foyerCabDepth, 0, entryPitch, 'Лифт');
+    const cabinEye = () => ({...eye(door.x,door.y+1.55,door.z+1.03,0,.091,'Лифт'),fov:49,
+      lamps:[{x:door.x-.11,y:door.y+2.35,z:door.z+.47}]});
     if (selecting) {
       const camera = cabinEye();
       const panel = foyerPoint(door, 1.558 * foyerCabDepth, 1.28, middle + (5.905 - middle) * foyerCabWidth);
@@ -203,14 +230,17 @@
       const camera = eye(lerp(settled.x, arrival.x, move), lerp(settled.y, arrival.y, move) - stride * .035,
         lerp(settled.z, arrival.z, move), lerp(settled.yaw, arrival.yaw, turn),
         lerp(settled.pitch, arrival.pitch, turn), 'Лифт', stride * .66);
+      camera.fov=lerp(64,arrival.fov,move);
+      if (p>.55) camera.lamps=arrival.lamps;
       return {camera, boxes, subjects, label: 'КРАСНЫЙ ЛИФТ'};
     }
 
     const turn = sweep(p / .26);
     const move = sweep((p - .14) / .48);
     const stride = Math.sin(Math.PI * move);
-    const camera = eye(lerp(lerp(1.23, .54, turn), settled.x, move),
-      settled.y + stride * Math.sin(move * Math.PI * 6) * .024, lerp(1.20, settled.z, move),
+    const hallDrop = (map.foyer.hallSteps.top - map.foyer.hallSteps.base) * (1-move);
+    const camera = eye(lerp(lerp(map.foyer.hallEast-.54, .54, turn), settled.x, move),
+      settled.y - hallDrop + stride * Math.sin(move * Math.PI * 6) * .024, lerp(.71, settled.z, move),
       lerp(-1.20, settled.yaw, turn), lerp(-.01, settled.pitch, turn), 'Подъезд', stride * .72);
     lookAt(camera, reader, move);
     return {camera, boxes, subjects, aim: reader, label: 'КРАСНЫЙ ЛИФТ'};

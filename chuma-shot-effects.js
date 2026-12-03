@@ -25,11 +25,32 @@
     "olllbo",
     ".oooo.",
   ];
+  const SPLASH = [
+    ".........a...",
+    ".b......b....",
+    "...a..bbc..b.",
+    "...b.acdcc...",
+    "....bcddcba..",
+    "...bcdddca.a.",
+    "..a.cddccb...",
+    "....bcccc....",
+    "...a.bcc..b..",
+    "......b......",
+    ".......a.....",
+  ];
+  const DRIP = [".acb.","..cb.","..cb.","..ca.","..cb.","..c..","..b..","..b..","..a.."];
+  const DROP = [".ab.","bcc.","bcca",".cb."];
+  const bloodColors = {a:"#7f2524c2",b:"#9f2926",c:"#651820",d:"#431218"};
   const chipColors = { a:"#9f856e", b:"#635044", c:"#302624", d:"#130f11" };
   const brassColors = { o:"#4b3324", h:"#eac16e", l:"#b9803d", b:"#785027" };
 
   const subtract = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
   const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const along = (a,b,t) => a.map((value,axis)=>value+b[axis]*t);
+  const unit = vector => {
+    const length = Math.hypot(...vector);
+    return length>EPSILON ? vector.map(value=>value/length) : [0,0,0];
+  };
   const cross = (a, b) => [
     a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0],
   ];
@@ -46,11 +67,12 @@
     }
   }
 
-  function chipImage() {
+  function bitmap(pattern,palette) {
     const image = document.createElement("canvas");
-    image.width = image.height = CHIP.length;
+    image.width = pattern[0].length;
+    image.height = pattern.length;
     const ctx = image.getContext("2d");
-    paintPixels(ctx, CHIP, chipColors, (x, y) => ctx.fillRect(x, y, 1, 1));
+    paintPixels(ctx, pattern, palette, (x, y) => ctx.fillRect(x, y, 1, 1));
     return image;
   }
 
@@ -136,22 +158,32 @@
     return { depth, normal };
   }
 
-  function transformedBox(box) {
-    const {x, y, z, w, h, d, yaw = 0, tiltX = 0, hingeX = x, hingeZ = z, pivotY = y, pivotZ = z,
-      topInset: [left, right, near, far] = [0, 0, 0, 0]} = box;
+  function placement(box) {
+    const {x,y,z,yaw=0,tiltX=0,hingeX=x,hingeZ=z,pivotY=y,pivotZ=z} = box;
     const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
     const sinTilt = Math.sin(tiltX), cosTilt = Math.cos(tiltX);
-    function transform([px, py, pz]) {
+    const point = ([px,py,pz]) => {
       const dx = px - hingeX, dz = pz - hingeZ;
       const rx = hingeX + dx*cosYaw - dz*sinYaw;
       const rz = hingeZ + dx*sinYaw + dz*cosYaw;
       const dy = py - pivotY, nearZ = rz - pivotZ;
       return [rx, pivotY + dy*cosTilt - nearZ*sinTilt, pivotZ + dy*sinTilt + nearZ*cosTilt];
-    }
+    };
+    const inverse = ([px,py,pz]) => {
+      const dy = py-pivotY, dz = pz-pivotZ;
+      const rz = pivotZ-dy*sinTilt+dz*cosTilt;
+      const dx = px-hingeX, relZ = rz-hingeZ;
+      return [hingeX+dx*cosYaw+relZ*sinYaw,pivotY+dy*cosTilt+dz*sinTilt,hingeZ-dx*sinYaw+relZ*cosYaw];
+    };
+    return {point,inverse};
+  }
+
+  function transformedBox(box, {point}) {
+    const {x,y,z,w,h,d,topInset:[left,right,near,far]=[0,0,0,0]} = box;
     const [a,b,c,e,f,g,j,k] = [
       [x,y,z], [x+w,y,z], [x+w-right,y+h,z+near], [x+left,y+h,z+near],
       [x,y,z+d], [x+w,y,z+d], [x+w-right,y+h,z+d-far], [x+left,y+h,z+d-far],
-    ].map(transform);
+    ].map(point);
     return [[a,b,c,e], [f,g,j,k], [a,f,k,e], [b,g,j,c], [e,c,j,k], [a,b,g,f]].flatMap(triangles);
   }
 
@@ -159,49 +191,204 @@
     return !box.glazing && !TRANSPARENT.has(box.material) && box.w > 0 && box.h > 0 && box.d > 0;
   }
 
+  function cast(eye,ray,faces,solids,limit=FAR) {
+    let nearest = null, depth = limit;
+    for (const {shape,owner} of faces) {
+      const hit = triangleHit(eye,ray,shape,depth);
+      if (hit) {
+        depth = hit.depth;
+        nearest = {...hit,owner};
+      }
+    }
+    for (const {shape,owner} of solids) {
+      const hit = boundsHit(eye,ray,shape,depth);
+      if (hit) {
+        depth = hit.depth;
+        nearest = {...hit,owner};
+      }
+    }
+    return nearest && {...nearest,point:along(eye,ray,depth)};
+  }
+
+  function materialHit({owner,point,normal}) {
+    const {x,y,z,decal} = owner;
+    const {inverse} = placement(owner);
+    const [u,v,w] = inverse(point);
+    const localNormal = subtract(inverse(along(point,normal,1)),[u,v,w]);
+    const localAxis = decal.axis==="x" ? 0 : 2;
+    const face = localNormal[2-localAxis];
+    if (Math.abs(face)<.50) return null;
+    return {
+      id:decal.id,axis:decal.axis,u:(decal.u0??0)+(localAxis===0 ? u-x : w-z),
+      v:(decal.v0??0)+v-y,faceSign:Math.sign(face),
+    };
+  }
+
+  function markFrame(box, mark) {
+    const {decal,x,y,z,w,h,d,topInset:[left,right,near,far]=[0,0,0,0]} = box;
+    const vx = mark.axis==="x";
+    const u = mark.u-(decal.u0??0), v = mark.v-(decal.v0??0);
+    const fraction = v/h, span = vx ? w : d;
+    const low = (vx ? left : near)*fraction, high = span-(vx ? right : far)*fraction;
+    if (v<0 || v>h || u<low || u>high) return null;
+    const slope = mark.faceSign<0 ? (vx ? near : left)/h : -(vx ? far : right)/h;
+    const depth = (mark.faceSign<0 ? 0 : vx ? d : w)+slope*v;
+    const local = [x+(vx ? u : depth),y+v,z+(vx ? depth : u)];
+    const {point} = placement(box);
+    const center = point(local);
+    const side = subtract(point(along(local,vx ? [1,0,0] : [0,0,1],1)),center);
+    const rise = unit(subtract(point(along(local,vx ? [0,1,slope] : [slope,1,0],1)),center));
+    const normal = cross(side,rise).map(value=>value*mark.faceSign*(vx ? 1 : -1));
+    return {center,normal,side,rise,alongClear:Math.min(u-low,high-u),below:v,above:h-v};
+  }
+
+  function worldFrame(mark) {
+    const side = unit(cross([0,1,0],mark.normal));
+    return {
+      center:mark.point,normal:mark.normal,side,rise:cross(mark.normal,side),
+      alongClear:Infinity,below:Infinity,above:Infinity,
+    };
+  }
+
+  function drawMark(drawn,eye,mark,frame,time,drip) {
+    const {normal,side,rise} = frame;
+    if (dot(normal,subtract(eye,frame.center))<=0) return;
+    const center = along(frame.center,normal,mark.id===undefined ? .022 : .0065);
+    const width = Math.min(mark.width,frame.alongClear*2);
+    const height = Math.min(mark.width*(mark.blood ? .90 : 1),2*frame.below,2*frame.above);
+    const basis = {sideX:side[0],sideY:side[1],sideZ:side[2],rise:{x:rise[0],y:rise[1],z:rise[2]}};
+    if (width>.012 && height>.012) {
+      const [x,y,z] = along(center,rise,-height/2);
+      drawn.push({x,y,z,width,height,image:mark.image,flip:mark.flip,shade:mark.blood ? .95 : .82,...basis});
+    }
+    if (!mark.drip) return;
+    const age = Math.max(0,time-mark.time-mark.delay);
+    const length = Math.min(frame.below,mark.drip*Math.sqrt(Math.min(1,age/2.35)));
+    const dripWidth = Math.min(mark.width*.29,frame.alongClear*2);
+    if (length<.017 || dripWidth<.012) return;
+    const [x,y,z] = along(along(center,rise,-length),normal,.002);
+    drawn.push({x,y,z,width:dripWidth,height:length,image:drip,shade:.86,...basis});
+  }
+
   function create(map, view) {
-    const walls = (map.faces || []).filter(face => !TRANSPARENT.has(face.material)).flatMap(face => triangles(face.points));
-    const solids = (map.boxes || []).filter(opaqueBox).map(bounds);
-    const image = chipImage();
+    const walls = (map.faces || []).filter(face => !face.glazing && !TRANSPARENT.has(face.material))
+      .flatMap(face => triangles(face.points).map(shape=>({shape})));
+    const solids = (map.boxes || []).filter(opaqueBox).map(box=>({shape:bounds(box)}));
+    const chip = bitmap(CHIP,chipColors);
+    const splash = bitmap(SPLASH,bloodColors);
+    const drip = bitmap(DRIP,bloodColors);
+    const drop = bitmap(DROP,bloodColors);
     const marks = [];
     const shells = [];
+    const airborne = [];
 
-    function shot(camera, aim, boxes, event) {
-      const serial = event.serial || 0;
-      shells.push({ started:performance.now(), variation:(serial * 37 % 11) / 10 });
-      if (event.hit) return;
-
-      const eye = [camera.x, camera.y, camera.z];
-      const ray = aimRay(camera, aim, view);
-      let nearest = null;
-      const remember = hit => { if (hit) nearest = hit; };
-      const tryTriangle = face => remember(triangleHit(eye, ray, face, nearest?.depth ?? FAR));
-      const tryBounds = solid => remember(boundsHit(eye, ray, solid, nearest?.depth ?? FAR));
-      for (const wall of walls) tryTriangle(wall);
-      for (const solid of solids) tryBounds(solid);
+    function surfaces(boxes) {
+      const faces = walls.slice(), volumes = solids.slice();
       for (const box of boxes || []) {
+        if (box.ignoreDecals || box.glazing || TRANSPARENT.has(box.material)) continue;
+        if (box.points) {
+          for (const shape of triangles(box.points)) faces.push({shape});
+          continue;
+        }
         if (!opaqueBox(box)) continue;
-        if (box.yaw || box.tiltX || box.topInset) transformedBox(box).forEach(tryTriangle);
-        else tryBounds(bounds(box));
+        if (box.yaw || box.tiltX || box.topInset) {
+          for (const shape of transformedBox(box,placement(box))) faces.push({shape,owner:box});
+        } else {
+          volumes.push({shape:bounds(box),owner:box});
+        }
       }
-      if (!nearest || Math.abs(nearest.normal[1]) > .12) return;
-
-      const {normal, depth} = nearest;
-      const width = Math.min(.23, Math.max(.105, depth * .039));
-      // Keep the chip above the wall's raised texture overlays while preserving the original aim ray.
-      const offset = .032 / Math.max(.22, -dot(ray, normal));
-      const [x, y, z] = eye.map((value, axis) => value + ray[axis] * (depth-offset));
-      const sideLength = Math.hypot(normal[0], normal[2]);
-      marks.push({ normal, centerY:y, sprite:{
-        x, y:y-width/2, z, image, width, height:width,
-        sideX:normal[2]/sideLength, sideZ:-normal[0]/sideLength, flip:Boolean(serial % 2), shade:.80,
-      } });
+      return {faces,volumes};
     }
 
-    function subjects(camera, _time, drawn) {
-      for (const {normal, centerY, sprite} of marks) {
-        const side = [camera.x - sprite.x, camera.y - centerY, camera.z - sprite.z];
-        if (dot(normal, side) > 0) drawn.push(sprite);
+    function leaveMark(hit,details) {
+      if (!hit) return;
+      const anchored = hit.owner?.decal;
+      const frame = anchored ? materialHit(hit)
+        : Math.abs(hit.normal[1])<=.32 ? {point:hit.point,normal:hit.normal} : null;
+      if (frame) marks.push({...details,...frame});
+    }
+
+    function wound(eye,actor,event,faces,volumes) {
+      const origin = [actor.x,actor.y,actor.z];
+      const forward = unit(subtract(origin,eye));
+      const side = unit(cross([0,1,0],forward));
+      const up = unit(cross(forward,side));
+      if (Math.hypot(...side)<EPSILON) return;
+      const serial = event.serial ?? 0, time = event.time ?? 0;
+      const spray = [
+        [0,0,.19],[-.17,.08,.113],[.17,.10,.138],[-.31,-.082,.071],[.31,-.061,.079],
+        [-.08,-.24,.104],[.11,-.23,.085],[-.38,.29,.068],[.41,.24,.065],[-.16,.33,.079],[.20,.32,.073],
+      ];
+      for (let i=0;i<spray.length;i++) {
+        const [u,v,size] = spray[i];
+        const ray = unit(along(along(forward,side,u),up,v+.013*Math.sin(serial+i)));
+        const hit = cast(along(origin,forward,.07),ray,faces,volumes,5.6);
+        leaveMark(hit,{
+          image:splash,blood:true,time,width:size,flip:(i+serial)%2===0,
+          drip:i%3===0 ? .19+(serial+i)%4*.095 : 0,delay:.13+i*.023,
+        });
+      }
+      for (let i=0;i<24;i++) {
+        const angle = i*2.39996+serial, spread=.42+(i%7)*.183;
+        const travel = along(along(forward,side,Math.cos(angle)*spread),up,Math.sin(angle)*spread);
+        airborne.push({
+          point:along(origin,side,Math.cos(angle)*.033),velocity:along([0,0,0],travel,i%7===0 ? -.67 : .82+(i%5)*.24),
+          time,life:.17+i%8*.031,width:.019+i%5*.011,flip:i%2===0,
+        });
+      }
+    }
+
+    function shot(camera,aim,boxes,event,{actor}={}) {
+      const serial = event.serial ?? 0;
+      if (!event.markOnly) shells.push({started:performance.now(),variation:(serial*37%11)/10});
+      if (actor && event.blood===false) return;
+      const eye = [camera.x,camera.y,camera.z];
+      const {faces,volumes} = surfaces(boxes);
+      if (actor) {
+        wound(eye,actor,event,faces,volumes);
+        return;
+      }
+      const hit = cast(eye,unit(aimRay(camera,aim,view)),faces,volumes);
+      if (hit) {
+        const width = Math.min(.23,Math.max(.105,hit.depth*.039));
+        leaveMark(hit,{image:chip,time:event.time ?? 0,width,flip:Boolean(serial%2)});
+      }
+    }
+
+    function subjects(camera,time,drawn,boxes=[]) {
+      const eye = [camera.x,camera.y,camera.z], frames = new Map();
+      for (const box of boxes) {
+        if (!box.decal || !opaqueBox(box)) continue;
+        const family = frames.get(box.decal.id) ?? [];
+        family.push(box);
+        frames.set(box.decal.id,family);
+      }
+      for (const mark of marks) {
+        if (mark.time>time) continue;
+        if (mark.id===undefined) {
+          drawMark(drawn,eye,mark,worldFrame(mark),time,drip);
+        } else {
+          const family = frames.get(mark.id) ?? [];
+          for (const box of family) {
+            if (box.decal.axis!==mark.axis) continue;
+            const frame = markFrame(box,mark);
+            if (frame) {
+              drawMark(drawn,eye,mark,frame,time,drip);
+              break;
+            }
+          }
+        }
+      }
+      for (let i=airborne.length-1;i>=0;i--) {
+        const particle = airborne[i], age = time-particle.time;
+        if (age<0) continue;
+        if (age>=particle.life) {
+          airborne.splice(i,1);
+          continue;
+        }
+        const [x,y,z] = along(particle.point,particle.velocity,age);
+        const width = particle.width*(1-.45*age/particle.life);
+        drawn.push({x,y:y-age*age*2.95,z,width,height:width*.87,image:drop,flip:particle.flip,shade:1.12});
       }
     }
 
@@ -233,6 +420,7 @@
     function reset() {
       marks.length = 0;
       shells.length = 0;
+      airborne.length = 0;
     }
 
     return { shot, subjects, drawShells, reset };

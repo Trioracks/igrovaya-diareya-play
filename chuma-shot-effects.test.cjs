@@ -1,0 +1,106 @@
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+require("./chuma-shot-effects.js");
+
+globalThis.document = {
+  createElement:()=>({getContext:()=>({fillRect(){}})}),
+};
+
+const view = {project:()=>({x:192,y:108})};
+const effects = () => globalThis.ChumaShotEffects.create({},view);
+const camera = {x:.66,y:1,z:0};
+const shot = {serial:3,time:2,hit:true,markOnly:true};
+const tracked = (x=0,w=1,u0=0) => ({
+  x,y:0,z:2,w,h:2,d:.10,material:"foyerWood",decal:{id:"leaf",axis:"x",u0},
+});
+const draw = (system,boxes,time=2,eye=camera) => {
+  const drawn=[];
+  system.subjects(eye,time,drawn,boxes);
+  return drawn;
+};
+const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<.025,
+  `expected ${expected}, got ${actual}`);
+
+test("a cropped sliding leaf carries the original paint coordinates into and out of the doorway", () => {
+  const system=effects();
+  system.shot(camera,null,[tracked()],shot);
+  let marks=draw(system,[tracked(.40,.60,.40)]);
+  assert.equal(marks.length,1);
+  close(marks[0].x,.66);
+  marks=draw(system,[tracked(.50,.75,.25)]);
+  assert.equal(marks.length,1);
+  close(marks[0].x,.91);
+  assert.deepEqual(draw(system,[tracked(.50,.25,.75)]),[]);
+  assert.deepEqual(draw(system,[]),[]);
+});
+
+test("a rotating and falling leaf keeps the mark on the same side of its surface", () => {
+  const system=effects();
+  system.shot(camera,null,[tracked()],shot);
+  const turned={...tracked(),yaw:Math.PI/2,tiltX:Math.PI/4};
+  const eye={x:1,y:.3,z:2.5};
+  const marks=draw(system,[turned],2,eye);
+  assert.equal(marks.length,1);
+  close(marks[0].x,0);
+  assert.ok(Math.abs(marks[0].sideY)>.65);
+  assert.ok(Math.abs(marks[0].rise.z)>.65);
+  assert.deepEqual(draw(system,[turned],2,{x:-1,y:.3,z:2.5}),[]);
+});
+
+test("a mark survives on the matching fragment of the parent door", () => {
+  const system=effects();
+  system.shot(camera,null,[tracked()],shot);
+  const low={...tracked(3.2,.43,.48),y:4,h:.77,decal:{id:"leaf",axis:"x",u0:.48,v0:.79}};
+  const wrong={...tracked(3,.43,.02),y:4,h:.77,decal:{id:"leaf",axis:"x",u0:.02,v0:.79}};
+  const marks=draw(system,[wrong,low]);
+  assert.equal(marks.length,1);
+  close(marks[0].x,3.38);
+  close(marks[0].y+marks[0].height/2,4.21);
+  assert.deepEqual(draw(system,[wrong]),[]);
+});
+
+test("blood leaves multiple backstop marks, airborne drops, and longer drips on song time", () => {
+  const system=effects(), actor={x:.66,y:1,z:1.04};
+  const door=[tracked()];
+  system.shot(camera,null,door,shot,{actor});
+  const initial=draw(system,door,2.035);
+  const settled=draw(system,door,4.4);
+  assert.ok(initial.filter(s=>s.z<1.6).length>=8);
+  assert.ok(settled.length>=4);
+  assert.ok(settled.every(s=>s.z>1.8));
+  assert.ok(settled.some(s=>s.height>.18));
+  assert.ok(settled.every(s=>s.sideX!==undefined));
+});
+
+test("blood can span two leaves and only travels with the leaf that was hit", () => {
+  const system=effects();
+  const left=tracked(0,.66), right={...tracked(.66,.65),decal:{id:"other",axis:"x"}};
+  system.shot(camera,null,[left,right],shot,{actor:{x:.66,y:1,z:1.04}});
+  const original=draw(system,[left,right],4.3);
+  assert.ok(original.some(s=>s.x<.66));
+  assert.ok(original.some(s=>s.x>.66));
+  const dragged=draw(system,[{...left,x:-1}],4.3);
+  assert.ok(dragged.length>0);
+  assert.ok(dragged.every(s=>s.x<-.339));
+});
+
+test("an ordinary wall chip stays in world space and starts at the shot time", () => {
+  const system=effects();
+  const wall={...tracked(),decal:undefined};
+  system.shot(camera,null,[wall],shot);
+  assert.deepEqual(draw(system,[],1.999),[]);
+  const [mark] = draw(system,[],4);
+  close(mark.x,.66);
+  close(mark.z,2);
+});
+
+test("replaying a mark skips the shell while an ordinary shot still ejects one", () => {
+  const system=effects();
+  const ctx={canvas:{width:384,height:216},fillRect(){ this.count++; },count:0};
+  system.shot(camera,null,[tracked()],shot);
+  system.drawShells(ctx,2);
+  assert.equal(ctx.count,0);
+  system.shot(camera,null,[tracked()],{...shot,markOnly:false});
+  system.drawShells(ctx,2);
+  assert.ok(ctx.count>0);
+});

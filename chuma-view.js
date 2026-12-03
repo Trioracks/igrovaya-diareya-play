@@ -6,10 +6,10 @@
   const DEFAULT_FOV = 64;
   const CELL = 64;
   const COLUMNS = 8;
-  const ROWS = 4;
+  const ROWS = 6;
   const STRIDE = 7;
   const LIGHTS = 4;
-  const SPRITE_CACHE_SIZE = 64;
+  const SPRITE_CACHE_SIZE = 144;
 
   // One tile in the atlas covers the indicated number of world metres.
   const materials = {
@@ -45,6 +45,22 @@
     windowGlow:   [29, 1.4, [177, 108, 72]],
     paving:       [30, 2.6, [118, 108, 110]],
     entryDoor:    [31, 2.4, [59, 74, 52]],
+    hallPlaster:  [32, 1.75, [138, 124, 119]],
+    hallPaint:    [33, 1.75, [133, 34, 27]],
+    liftRed:      [34, 1.8, [133, 24, 18]],
+    liftLamp:     [35, 1.5, [255, 74, 38]],
+    hallCeiling:  [36, 1.85, [78, 68, 68]],
+    hallFloor:    [37, 2.20, [142, 119, 106]],
+    hallRiser:    [38, 1.80, [100, 84, 78]],
+    diffuser:     [39, 1.50, [255, 228, 172]],
+    foyerWood:    [40, 1.35, [103, 58, 35]],
+    crtPlastic:   [41, 1.10, [161, 133, 98]],
+    cabSteel:     [42, .94, [76, 58, 53]],
+    cabRed:       [43, 1.17, [118, 44, 37]],
+    cabSide:      [44, 1.05, [65, 58, 56]],
+    hallGreen:    [45, 1.75, [65, 78, 53]],
+    hallOldPlaster: [46, 1.75, [142, 116, 100]],
+    streetAsphalt: [47, 2.45, [102, 89, 84]],
   };
 
   function makeCanvas(width, height) {
@@ -82,8 +98,59 @@
 
     rect(0, 0, CELL, CELL, 0);
     switch (name) {
+      case 'cabSteel':
+      case 'cabSide':
+      case 'cabRed': {
+        for (let x=0; x<CELL; x++) rect(x,0,1,CELL,random(11)-5);
+        for (let i=0; i<680; i++) {
+          const x=random(64), y=random(64);
+          rect(x,y,1+random(2),1+random(3),random(21)-10);
+        }
+        break;
+      }
       case 'plaster':
         rect(41, 31, 16, 13, -2);
+        break;
+      case 'hallPlaster':
+      case 'hallOldPlaster':
+      case 'hallPaint':
+      case 'hallRiser': {
+        const range = 29;
+        for (let i = 0; i < 230; i++) {
+          rect(random(63), random(63), 1 + random(5), 1 + random(6), random(range) - range / 2);
+        }
+        if (name==='hallOldPlaster') {
+          for (let i=0;i<30;i++) {
+            const x=random(CELL), y=random(CELL);
+            rect(x,y,1+random(2),3+random(18),-10-random(9));
+          }
+          for (let i=0;i<14;i++) {
+            let x=random(CELL), y=random(CELL);
+            for(let step=0;step<3+random(6);step++) {
+              rect(x,y,1+random(3),1+random(2),step%3===0 ? -31 : -19);
+              x+=random(3)-1;
+              y+=1+random(3);
+            }
+          }
+        }
+        break;
+      }
+      case 'liftRed':
+        for (let y = 0; y < 64; y++) rect(0, y, 64, 1, 21 - Math.floor(y / 2));
+        for (let i = 0; i < 215; i++) {
+          const x = random(62), y = random(63);
+          rect(x, y, 2 + random(3), 1 + random(6), 13 - Math.floor(y / 2) + random(18));
+        }
+        rect(0, 0, 2, 64, -11);
+        rect(62, 0, 2, 64, -11);
+        break;
+      case 'foyerWood':
+        for (let i = 0; i < 104; i++) {
+          rect(random(64), random(64), 1 + random(3), 3 + random(23), random(31) - 16);
+        }
+        break;
+      case 'crtPlastic':
+        for (let i = 0; i < 100; i++) rect(random(64), random(64), 2, 2, random(19)-9);
         break;
       case 'concrete':
         for (let i = 0; i < 7; i++) {
@@ -98,6 +165,21 @@
         for (const line of [0, 16, 32, 48]) {
           rect(line, 0, 1, 64, -13);
           rect(0, line, 64, 1, -13);
+        }
+        break;
+      case 'hallFloor':
+      case 'hallCeiling':
+        for (let row = 0; row < 64; row += 16) {
+          for (let column = 0; column < 64; column += 16) {
+            const tone = random(17) - 8;
+            rect(column, row, 16, 16, tone);
+            for (let i = 0; i < 32; i++) {
+              rect(column + 1 + random(13), row + 1 + random(13), 1 + random(2), 1 + random(2), tone + random(21) - 11);
+            }
+            rect(column, row, 16, 1, tone - 24);
+            rect(column, row, 1, 16, tone - 22);
+            rect(column + 1, row + 1, 14, 1, tone + 6);
+          }
         }
         break;
       case 'wood':
@@ -186,6 +268,21 @@
         crack([[23, 37], [28, 29], [28, 23], [37, 18], [39, 11], [35, 0]], color(base, -15));
         crack([[35, 64], [38, 54], [47, 48]], color(base, -15));
         break;
+      case 'streetAsphalt':
+        for(let i=0;i<1300;i++) {
+          const x=random(64),y=random(64),grain=random(28)-15;
+          rect(x,y,1+random(2),1,grain);
+        }
+        for(let i=0;i<46;i++) {
+          const x=random(64),y=random(64),grain=random(18);
+          rect(x,y,1,1+random(2),6+grain);
+          rect(x+1,y+1,1,1,-17-grain*.4);
+        }
+        crack([[0,25],[8,29],[17,28],[23,33],[36,32],[44,34],[54,31],[64,37]],color(base,-28));
+        crack([[23,33],[27,38],[26,47],[33,51],[32,60],[37,64]],color(base,-23));
+        crack([[9,29],[15,20],[13,13],[15,5],[12,0]],color(base,-22));
+        crack([[44,34],[45,39],[50,42],[55,41],[58,49],[64,50]],color(base,-18));
+        break;
       case 'glass':
         rect(6, 5, 26, 20, 10);
         rect(6, 25, 16, 7, 5);
@@ -238,6 +335,40 @@
       paintMaterial(ctx, name, material);
       ctx.restore();
     }
+    const [paintIndex,,paintBase]=materials.hallPaint;
+    const [greenIndex,,greenBase]=materials.hallGreen;
+    const painted=ctx.getImageData(paintIndex%COLUMNS*CELL,Math.floor(paintIndex/COLUMNS)*CELL,CELL,CELL);
+    for (let i=0;i<painted.data.length;i+=4) {
+      const tone=(painted.data[i]-paintBase[0])*.42+(painted.data[i+1]-paintBase[1])*.58;
+      for (let channel=0;channel<3;channel++) painted.data[i+channel]=greenBase[channel]+tone;
+    }
+    ctx.putImageData(painted,greenIndex%COLUMNS*CELL,Math.floor(greenIndex/COLUMNS)*CELL);
+    ctx.save();
+    ctx.translate(greenIndex%COLUMNS*CELL,Math.floor(greenIndex/COLUMNS)*CELL);
+    ctx.beginPath();
+    ctx.rect(0,0,CELL,CELL);
+    ctx.clip();
+    let paintSeed=81453;
+    const pick=limit=>{
+      paintSeed=(Math.imul(paintSeed,1664525)+1013904223)>>>0;
+      return Math.floor(paintSeed/4294967296*limit);
+    };
+    for(let i=0;i<24;i++) {
+      let x=pick(CELL), y=pick(CELL);
+      const tone=i%3, length=3+pick(10);
+      for(let j=0;j<length;j++) {
+        const w=Math.max(1,Math.round((1+pick(3))*Math.sin(Math.PI*(j+1)/(length+1))));
+        ctx.fillStyle=["#3c4032","#655444","#85705b"][tone];
+        ctx.fillRect(x,y,w,1+pick(3));
+        if(j>2 && j%3===0) {
+          ctx.fillStyle="#a0866f";
+          ctx.fillRect(x-1,y,1,1);
+        }
+        x+=pick(3)-1;
+        y+=1+pick(3);
+      }
+    }
+    ctx.restore();
     return canvas;
   }
 
@@ -273,6 +404,31 @@
     const canvas = makeCanvas(192, Math.max(24, Math.min(144, Math.round(192 * height / width))));
     const ctx = canvas.getContext('2d');
     const {width: w, height: h} = canvas;
+    if (style === 'calendar') {
+      ctx.fillStyle = '#4f3730';
+      ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#b59276';
+      ctx.fillRect(7,6,w-14,h-12);
+      ctx.fillStyle = '#93604b';
+      ctx.fillRect(13,11,w-26,47);
+      ctx.fillStyle = '#50332d';
+      for (let i = 0; i < 13; i++) {
+        const roof = 3 + (i*13)%23 + (i === 6 ? 14 : 0);
+        ctx.fillRect(16+i*12,56-roof,9+i%3,roof);
+      }
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(text,w/2,74);
+      ctx.font = '9px monospace';
+      for (let day = 0; day < 31; day++) {
+        const x = 14+(day%7)*24;
+        const y = 81+Math.floor(day/7)*11;
+        ctx.strokeStyle = day%7 > 4 ? '#89362e' : '#765446';
+        ctx.strokeRect(x,y,24,11);
+        ctx.fillText(String(day+1),x+12,y+9);
+      }
+      return canvas;
+    }
     const cinemaMarquee = style === 'marquee' && width >= 3;
     const theme = {
       marquee: cinemaMarquee ? ['#e7b45b', '#805739', '#652c30'] : ['#6b3035', '#ba9161', '#e7cc94'],
@@ -388,6 +544,7 @@
     uniform vec4 u_lights[${LIGHTS}];
     uniform bool u_opening;
     uniform bool u_glazing;
+    uniform float u_alarm;
     varying vec2 v_uv;
     varying float v_tile;
     varying float v_shade;
@@ -411,7 +568,8 @@
       vec4 texelColor = texture2D(u_texture, uv);
       if (texelColor.a < 0.5) discard;
       vec3 surface = texelColor.rgb * v_shade;
-      if (tile != 16.0 && tile != 17.0 && tile != 14.0) {
+      if (tile != 16.0 && tile != 17.0 && tile != 14.0 &&
+          tile != ${materials.liftLamp[0]}.0 && tile != ${materials.diffuser[0]}.0) {
         float light = 0.0;
         for (int i = 0; i < ${LIGHTS}; i++) {
           vec3 fromLamp = v_world - u_lights[i].xyz;
@@ -420,7 +578,19 @@
           light = max(light, clamp(1.0 - distanceSquared * u_lights[i].w, 0.0, 1.0));
         }
         float warmth = light * light;
-        if (u_opening && !originalWall) {
+        bool hallSurface = tile >= ${materials.hallPlaster[0]}.0;
+        if (tile == ${materials.cabSteel[0]}.0 || tile == ${materials.cabRed[0]}.0 || tile == ${materials.cabSide[0]}.0) {
+          surface *= vec3(.47,.44,.43) + light * light * vec3(.71,.61,.52);
+          surface += texelColor.rgb * vec3(.54,.31,.16) * pow(light, 7.0);
+          surface = mix(surface,surface*vec3(1.33,.60,.49)+vec3(.11,.011,.008)*light,u_alarm);
+        } else if (hallSurface) {
+          float depthShade = 1.0 - smoothstep(2.0, 13.0, v_depth) * .26;
+          if (tile == ${materials.hallOldPlaster[0]}.0 || tile == ${materials.hallGreen[0]}.0) {
+            surface *= depthShade * (vec3(.49, .49, .51) + warmth * vec3(.66, .48, .33));
+          } else {
+            surface *= depthShade * (vec3(.69, .66, .64) + warmth * vec3(.38, .32, .25));
+          }
+        } else if (u_opening && !originalWall) {
           float band = floor(clamp((v_depth - .8) * .53, 0.0, 7.0));
           float lightLevel = .87 - band * .041 + floor(warmth * 5.0) * .042;
           surface *= lightLevel * vec3(1.035, 1.0, .96);
@@ -439,16 +609,16 @@
     ${viewTransform}
     attribute vec2 a_corner;
     uniform vec3 u_anchor;
-    uniform vec2 u_side;
+    uniform vec3 u_side;
     uniform vec3 u_up;
     uniform vec2 u_size;
     uniform mediump vec2 u_style;
     varying vec2 v_uv;
     varying mediump float v_spriteDepth;
     void main() {
-      vec2 side = a_corner.x * u_size.x * u_side;
+      vec3 side = a_corner.x * u_size.x * u_side;
       vec3 rise = a_corner.y * u_size.y * u_up;
-      vec3 position = u_anchor + vec3(side.x, 0.0, side.y) + rise;
+      vec3 position = u_anchor + side + rise;
       gl_Position = clipFromWorld(position);
       v_uv = vec2(a_corner.x * u_style.x + 0.5, 1.0 - a_corner.y);
       v_spriteDepth = gl_Position.w;
@@ -596,7 +766,8 @@
     const light = tile === 16 || tile === 17 ? 1 : horizontal ? 0.95 : sideways ? 0.88 : 0.98;
     const brightness = Math.max(0.1, Math.min(1.34, light * shade));
     const uAxis = horizontal || !sideways ? 0 : 2;
-    const door = material === 'entryDoor' || material === 'vestibuleDoor' || material === 'apartmentDoor' || material === 'rail';
+    const door = material === 'entryDoor' || material === 'vestibuleDoor' || material === 'apartmentDoor'
+      || material === 'rail' || material === 'liftRed';
     let offsetU = 0;
     let offsetV = 0;
     let repeatU = 1 / scale;
@@ -684,7 +855,7 @@
     if (!gl) throw new Error('Для отрисовки уровня нужен WebGL.');
 
     const cameraUniforms = ['eye', 'angles', 'scale', 'roll', 'planes'];
-    const worldProgram = compileProgram(gl, worldVertex, worldFragment, [...cameraUniforms, 'lights[0]', 'opening', 'glazing'], ['point', 'uv', 'tile', 'shade']);
+    const worldProgram = compileProgram(gl, worldVertex, worldFragment, [...cameraUniforms, 'lights[0]', 'opening', 'glazing', 'alarm'], ['point', 'uv', 'tile', 'shade']);
     const spriteProgram = compileProgram(gl, spriteVertex, spriteFragment, [...cameraUniforms, 'anchor', 'side', 'up', 'size', 'style'], ['corner']);
     const skyProgram = compileProgram(gl, skyVertex, skyFragment, ['eye', 'angles', 'scale', 'dusk'], ['corner']);
     const baseAtlas = makeAtlas();
@@ -699,6 +870,7 @@
     const spriteBuffer = toBuffer(gl, new Float32Array([-0.5, 0, 0.5, 0, -0.5, 1, 0.5, 1]));
     const movingBuffer = toBuffer(gl, 0, gl.DYNAMIC_DRAW);
     const movingVertices = [];
+    const repeatedMeshes = new WeakMap();
     let movingData = new Float32Array(0);
     const spriteTextures = new Map();
     const ownedTextures = new Set([atlas]);
@@ -767,7 +939,7 @@
       const uniforms = spriteProgram.uniforms;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform3f(uniforms.anchor, sprite.x, sprite.y, sprite.z);
-      gl.uniform2f(uniforms.side, xSide, zSide);
+      gl.uniform3f(uniforms.side, xSide, sprite.sideY ?? 0, zSide);
       const tilt = sprite.tiltX ?? 0;
       const rise = sprite.rise;
       gl.uniform3f(uniforms.up, rise?.x ?? 0, rise?.y ?? Math.cos(tilt), rise?.z ?? Math.sin(tilt));
@@ -806,12 +978,12 @@
       }
       lamps.sort((a, b) => a.distance - b.distance);
       for (let i = 0; i < LIGHTS; i++) {
-        const lamp = lamps[i];
+        const lamp = camera.lamps ? camera.lamps[i] : lamps[i];
         const at = i * 4;
         lightData[at] = lamp ? lamp.x : 300;
         lightData[at + 1] = lamp ? lamp.y : 300;
         lightData[at + 2] = lamp ? lamp.z : 300;
-        lightData[at + 3] = 0.045;
+        lightData[at + 3] = lamp?.falloff ?? .045;
       }
       gl.uniform4fv(worldProgram.uniforms['lights[0]'], lightData);
     }
@@ -844,6 +1016,43 @@
       gl.drawArrays(gl.TRIANGLES, 0, vertices.length / STRIDE);
     }
 
+    function appendVisible(vertices, shape, camera, direction) {
+      const cached=repeatedMeshes.get(shape);
+      if (cached===undefined) {
+        repeatedMeshes.set(shape,null);
+        if (shape.points) addFace(vertices,shape);
+        else addBox(vertices,shape);
+        return;
+      }
+      let mesh=cached;
+      if (mesh===null) {
+        const values=[];
+        if (shape.points) addFace(values,shape);
+        else addBox(values,shape);
+        const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+        for (let i=0;i<values.length;i+=STRIDE) {
+          for(let axis=0;axis<3;axis++) {
+            min[axis]=Math.min(min[axis],values[i+axis]);
+            max[axis]=Math.max(max[axis],values[i+axis]);
+          }
+        }
+        mesh={values,center:min.map((n,axis)=>(n+max[axis])*.5),
+          radius:Math.hypot(...min.map((n,axis)=>(max[axis]-n)*.5))};
+        repeatedMeshes.set(shape,mesh);
+      }
+      if (!mesh.values.length) return;
+      const [x,y,z]=mesh.center;
+      const {cy,sy,cp,sp,cr,sr,scaleX,scaleY}=direction;
+      const ox=x-camera.x,oy=y-camera.y,oz=z-camera.z;
+      const straight=ox*sy+oz*cy,depth=oy*sp+straight*cp;
+      const r=mesh.radius;
+      if (depth+r<NEAR || depth-r>FAR) return;
+      const horizontal=ox*cy-oz*sy,vertical=oy*cp-straight*sp;
+      if (Math.abs(horizontal*cr-vertical*sr)*scaleX>depth+r*Math.hypot(1,scaleX) ||
+          Math.abs(horizontal*sr+vertical*cr)*scaleY>depth+r*Math.hypot(1,scaleY)) return;
+      vertices.push(...mesh.values);
+    }
+
     function draw(camera, billboards = [], movingBoxes = [], opening = false) {
       if (disposed || gl.isContextLost()) return;
       const direction = basis(camera, canvas);
@@ -854,6 +1063,7 @@
       setLights(camera);
       gl.uniform1i(worldProgram.uniforms.opening, opening && openingAtlas ? 1 : 0);
       gl.uniform1i(worldProgram.uniforms.glazing, 0);
+      gl.uniform1f(worldProgram.uniforms.alarm,camera.alarm ?? 0);
       gl.bindTexture(gl.TEXTURE_2D, opening && openingAtlas ? openingAtlas : atlas);
       bindInputs(worldBuffer, worldInputs);
       gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
@@ -862,7 +1072,7 @@
       movingVertices.length = 0;
       for (const box of movingBoxes) {
         if (box.glazing) glass.push(box);
-        else addBox(movingVertices, box);
+        else appendVisible(movingVertices,box,camera,direction);
       }
       drawMoving(movingVertices);
 
@@ -895,7 +1105,7 @@
         gl.uniform1i(worldProgram.uniforms.glazing, 1);
         gl.depthMask(false);
         movingVertices.length = 0;
-        for (const pane of glass) addFace(movingVertices, pane);
+        for (const pane of glass) appendVisible(movingVertices,pane,camera,direction);
         drawMoving(movingVertices);
         gl.depthMask(true);
       }

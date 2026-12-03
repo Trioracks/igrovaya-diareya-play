@@ -74,7 +74,7 @@
 
   function create() {
     const voices = Object.entries(clips).map(([name, clip]) => ({ name, clip }));
-    let context, filePlayback, glassBuffer, glassSource, active = false;
+    let context, output, shared, filePlayback, glassBuffer, glassSource, active = false;
 
     function startFilePlayback() {
       if (!root.Audio) return;
@@ -110,15 +110,17 @@
       } else {
         voice.filter.connect(voice.gain);
       }
-      voice.gain.connect(context.destination);
+      voice.gain.connect(output);
     }
 
-    function resume() {
+    function resume(mixer) {
       active = true;
       if (!context && !filePlayback) {
         const AudioContext = root.AudioContext || root.webkitAudioContext;
         try {
-          if (AudioContext) context = new AudioContext();
+          shared = Boolean(mixer);
+          context = mixer?.context ?? (AudioContext ? new AudioContext() : null);
+          output = mixer?.input ?? context?.destination;
         } catch { /* Audio is optional when no output device is available. */ }
         filePlayback = !context || root.location?.protocol === "file:";
         if (!filePlayback) for (const voice of voices) buildGraph(voice);
@@ -157,7 +159,7 @@
       const source = glassSource;
       glassSource = null;
       source?.stop();
-      context?.suspend()?.catch(() => {});
+      if (!shared) context?.suspend()?.catch(() => {});
     }
 
     function shatter(camera, point) {
@@ -172,9 +174,9 @@
       source.connect(volume);
       if (pan) {
         pan.pan.value = mix.pan;
-        volume.connect(pan).connect(context.destination);
+        volume.connect(pan).connect(output);
       } else {
-        volume.connect(context.destination);
+        volume.connect(output);
       }
       glassSource = source;
       source.onended = () => {

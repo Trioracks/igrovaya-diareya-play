@@ -20,6 +20,32 @@
     [.43, .91, .12, .10, .144],
     [.70, .91, .12, .09, .144],
   ];
+  const boar = [
+    [.50,.14,.12,.143,.368],
+    [.49,.35,.30,.23,.414],
+    [.50,.54,.23,.22,.387],
+    [.28,.75,.16,.21,.272],
+    [.73,.75,.16,.21,.272],
+    [.24,.92,.17,.10,.229],
+    [.77,.92,.17,.10,.229],
+    [.12,.51,.12,.17,.179],
+    [.88,.51,.12,.17,.179],
+  ];
+  const wolf = [
+    [.12,.66,.16,.23,.234],
+    [.33,.45,.24,.31,.378],
+    [.56,.38,.26,.36,.414],
+    [.79,.59,.19,.28,.342],
+    [.91,.70,.13,.17,.187],
+  ];
+  const wolfFalling = [
+    [.39,.16,.17,.15,.320],
+    [.46,.34,.29,.26,.414],
+    [.52,.60,.25,.23,.365],
+    [.35,.81,.19,.19,.280],
+    [.70,.80,.19,.23,.270],
+  ];
+  const bodyProfiles = { boar, wolf, wolfFalling };
 
   function canvasFromPixels(width, height, paint) {
     const canvas = document.createElement("canvas");
@@ -151,41 +177,95 @@
     });
   }
 
-  function create(image, { neighbor: isNeighbor = false } = {}) {
+  function create(image, { neighbor: isNeighbor = false, profile: bodyType, thicknessScale = 1 } = {}) {
     const pixelWidth = image.width, pixelLength = image.height;
-    const profile = buildProfile(image, isNeighbor ? neighbor : demon);
+    const profile = buildProfile(image, bodyProfiles[bodyType] ?? (isNeighbor ? neighbor : demon));
     const layers = bodyLayers(pixelWidth, pixelLength, profile);
     const along = sideCuts(pixelWidth, pixelLength, profile, true);
     const across = sideCuts(pixelWidth, pixelLength, profile, false);
     const shadow = floorShadow(pixelWidth, pixelLength, profile.top);
+    const footprint=Array.from({length:pixelLength},(_,row)=>{
+      let left=0,right=pixelWidth-1;
+      while (left<pixelWidth && !profile.top[row*pixelWidth+left]) left++;
+      while (right>=left && !profile.top[row*pixelWidth+right]) right--;
+      let base=2;
+      for (let x=left;x<=right;x++) {
+        const index=row*pixelWidth+x;
+        if (profile.top[index]) base=Math.min(base,profile.bottom[index]);
+      }
+      let peak=0;
+      for (let x=left;x<=right;x++) peak=Math.max(peak,profile.top[row*pixelWidth+x]);
+      return {left,right,along:1-row/pixelLength,base,peak};
+    }).filter(row=>row.left<=row.right);
+    const thickness=sliceHeight*layerCount*thicknessScale;
+
+    function normalOf({sideX,sideZ,rise}) {
+      const direction=sideZ*rise.x-sideX*rise.z<0 ? -1 : 1;
+      return {x:-sideZ*rise.y*direction,y:(sideZ*rise.x-sideX*rise.z)*direction,z:sideX*rise.y*direction};
+    }
+
+    function horizontalBounds(pose) {
+      const {width,height,sideX,sideZ,rise}=pose;
+      const normal=normalOf(pose);
+      let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+      for (const {left,right,along,peak} of footprint) {
+        const a=width*(left/pixelWidth-.5), b=width*((right+1)/pixelWidth-.5);
+        const reachA=height*along, reachB=height*(along-1/pixelLength);
+        const depth=peak*sliceHeight*thicknessScale;
+        const x1=sideX*a, x2=sideX*b, x3=rise.x*reachA, x4=rise.x*reachB;
+        const z1=sideZ*a, z2=sideZ*b, z3=rise.z*reachA, z4=rise.z*reachB;
+        minX=Math.min(minX,Math.min(x1,x2)+Math.min(x3,x4)+Math.min(0,normal.x*depth));
+        maxX=Math.max(maxX,Math.max(x1,x2)+Math.max(x3,x4)+Math.max(0,normal.x*depth));
+        minZ=Math.min(minZ,Math.min(z1,z2)+Math.min(z3,z4)+Math.min(0,normal.z*depth));
+        maxZ=Math.max(maxZ,Math.max(z1,z2)+Math.max(z3,z4)+Math.max(0,normal.z*depth));
+      }
+      return {minX,maxX,minZ,maxZ};
+    }
+
+    function keepInside(pose, room) {
+      const body=horizontalBounds(pose);
+      const fit=(center,near,far,min,max)=>{
+        const lo=near-min, hi=far-max;
+        return lo<=hi ? Math.max(lo,Math.min(hi,center)) : (lo+hi)/2;
+      };
+      return {...pose,x:fit(pose.x,room.minX,room.maxX,body.minX,body.maxX),
+        z:fit(pose.z,room.minZ,room.maxZ,body.minZ,body.maxZ)};
+    }
 
     return {
+      horizontalBounds,
+      keepInside,
+      forwardExtent(pose) {
+        const {width,height,sideZ,rise}=pose;
+        const normal=normalOf(pose);
+        const edge=Math.max(...footprint.map(({left,right,along})=>
+          sideZ*width*((sideZ<0 ? left : right+1)/pixelWidth-.5)+rise.z*height*along));
+        return edge+Math.max(0,normal.z*thickness);
+      },
       draw(subjects, pose) {
-        const { x, y, z, width, height, sideX, sideZ, rise, shade = 1, groundShadow = true } = pose;
+        const { x, z, width, height, sideX, sideZ, rise, shade = 1, groundShadow = true, groundY } = pose;
         const floorLength = Math.hypot(rise.x, rise.z);
-        const direction = sideZ * rise.x - sideX * rise.z < 0 ? -1 : 1;
-        const normal = {
-          x: -sideZ * rise.y * direction,
-          y: (sideZ * rise.x - sideX * rise.z) * direction,
-          z: sideX * rise.y * direction,
-        };
+        const normal=normalOf(pose);
+        const sole = groundY===undefined ? 0 : Math.min(...footprint.map(({along,base})=>
+          Math.max(0,along-1/pixelLength)*height*rise.y + base*sliceHeight*thicknessScale*normal.y));
+        const y = groundY===undefined ? pose.y : groundY-sole+.008;
         if (groundShadow && floorLength > .1) {
           const extra = height * shadowPadding / pixelLength;
           subjects.push({
-            image:shadow, x:x - rise.x * extra, y:y + .005, z:z - rise.z * extra,
+            image:shadow, x:x - rise.x * extra, y:(groundY ?? y) + .005, z:z - rise.z * extra,
             width:width * (1 + 2 * shadowPadding / pixelWidth), height:(height + 2 * extra) * floorLength,
             sideX, sideZ, rise:{ x:rise.x / floorLength, y:0, z:rise.z / floorLength },
           });
         }
         for (const { image, lift } of layers) {
+          const depth = lift * thicknessScale;
           subjects.push({
-            image, x:x + normal.x * lift, y:y + normal.y * lift, z:z + normal.z * lift,
+            image, x:x + normal.x * depth, y:y + normal.y * depth, z:z + normal.z * depth,
             width, height, sideX, sideZ, rise, shade,
           });
         }
 
         // Two sets of depth-tested sections close the gaps between slices at grazing angles.
-        const thickness = sliceHeight * layerCount;
         for (const { image, offset } of across) {
           const at = height * (1 - offset);
           subjects.push({
@@ -193,14 +273,13 @@
             width, height:thickness, sideX, sideZ, rise:normal, shade,
           });
         }
-        if (Math.abs(rise.y) < .02) {
-          for (const { image, offset } of along) {
-            const at = width * (offset - .5);
-            subjects.push({
-              image, x:x + sideX * at + rise.x * height / 2, y, z:z + sideZ * at + rise.z * height / 2,
-              width:height, height:thickness, sideX:rise.x, sideZ:rise.z, rise:normal, shade,
-            });
-          }
+        for (const { image, offset } of along) {
+          const at = width * (offset - .5);
+          subjects.push({
+            image, x:x + sideX * at + rise.x * height / 2,y:y + rise.y * height / 2,
+            z:z + sideZ * at + rise.z * height / 2,
+            width:height,height:thickness,sideX:rise.x,sideY:rise.y,sideZ:rise.z,rise:normal,shade,
+          });
         }
       },
     };

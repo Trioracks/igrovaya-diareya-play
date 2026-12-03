@@ -4,6 +4,13 @@
   const tileSize = 96;
   const hudTop = 188;
   const weaponWidth = 288, weaponHeight = 168;
+  const pistolScale = .90;
+  const holster = {x:253,y:195};
+  const handWidth = 210, handHeight = 176;
+  const handPivotX = 105, handPivotY = 65;
+  const sleevePad = 104;
+  const sleeveTail = 208;
+  const handPoses = { waveStart:0, waveOpen:1, wavePass:2, cardReach:3, cardGrip:4, pistolReach:5 };
   const shotFrames = [1, 2, 3, 4, 4, 5, 6];
   const wavePoses = [
     { at: 0,   x:  0, y:   0, turn:  0 },
@@ -16,6 +23,7 @@
   ];
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
   const snap = Math.round;
+  const lerp = (a, b, t) => a + (b - a) * t;
   const sweep = value => {
     const t = clamp(value, 0, 1);
     return t * t * (3 - 2 * t);
@@ -26,6 +34,61 @@
     sheet.width = w;
     sheet.height = h;
     return sheet;
+  }
+
+  function extendSleeve(source, x, y, width, height) {
+    const tile=canvas(width,height);
+    const sample=tile.getContext("2d",{willReadFrequently:true});
+    sample.drawImage(source,x,y,width,height,0,0,width,height);
+    const pixels=sample.getImageData(0,0,width,height).data;
+    const span = row => {
+      let left=0, right=width-1;
+      while (left<right && pixels[(row*width+left)*4+3]<128) left++;
+      while (right>left && pixels[(row*width+right)*4+3]<128) right--;
+      return {left,width:right-left+1,center:(left+right)/2};
+    };
+    let seam=height-1;
+    while (seam>10 && span(seam).width<9) seam--;
+    const base=span(seam);
+    const cloth=Math.min(14,seam);
+    const tilt=clamp((base.center-span(seam-cloth).center)/cloth,-.47,.47);
+    const extended=canvas(width+sleevePad*2,height+sleeveTail);
+    const paint=extended.getContext("2d");
+    paint.imageSmoothingEnabled=false;
+    paint.drawImage(tile,0,0,width,seam+1,sleevePad,0,width,seam+1);
+    const folds=Array.from({length:cloth+1},(_,i) => {
+      const row=seam-i;
+      const edge=span(row);
+      const fabric=[];
+      for (let x=edge.left;x<edge.left+edge.width;x++) {
+        const index=(row*width+x)*4;
+        const [red,green,blue,alpha]=pixels.subarray(index,index+4);
+        if (alpha>=128 && red>green*1.14 && red>=blue*.95) fabric.push(index);
+      }
+      if (fabric.length<6) return null;
+      const strip=canvas(base.width,1);
+      const brush=strip.getContext("2d");
+      const image=brush.createImageData(base.width,1);
+      for (let x=0;x<base.width;x++) {
+        const source=fabric[Math.min(fabric.length-1,Math.floor(x*fabric.length/base.width))];
+        image.data.set(pixels.subarray(source,source+4),x*4);
+      }
+      brush.putImageData(image,0,0);
+      return strip;
+    });
+    for (let step=1;step<=sleeveTail;step++) {
+      const fold=step%(cloth*2);
+      const offset=Math.min(fold,cloth*2-fold);
+      const left=Math.round(sleevePad+base.left+tilt*step);
+      if (folds[offset]) {
+        paint.drawImage(folds[offset],left,seam+step);
+      } else {
+        const row=seam-offset;
+        const fabric=span(row);
+        paint.drawImage(tile,fabric.left,row,fabric.width,1,left,seam+step,base.width,1);
+      }
+    }
+    return extended;
   }
 
   async function asset(path, width, height) {
@@ -74,69 +137,23 @@
     ctx.putImageData(pixels, 0, 0);
   }
 
-  function buildWavePalms(fists) {
-    const sleeve = canvas(116, 108);
-    const sleeveCtx = sleeve.getContext("2d", { willReadFrequently: true });
-    sleeveCtx.drawImage(fists, 172, 60, 116, 108, 0, 0, 116, 108);
-    const pixels = sleeveCtx.getImageData(0, 0, 116, 108);
-    // Keep the textured cuff from the right fist and replace the skin above it.
-    for (let i=0; i<pixels.data.length; i+=4) {
-      const [red, green, blue] = pixels.data.subarray(i,i+3);
-      if (green > red * 1.07 && green > blue * 1.12) pixels.data[i+3] = 0;
+  function makeDeskPistol(weapons) {
+    const body = canvas(79,86);
+    const source = body.getContext("2d", { willReadFrequently:true });
+    source.drawImage(weapons,136,42,79,86,0,0,79,86);
+    const pixels = source.getImageData(0,0,79,86);
+    for (let i=79*59*4; i<pixels.data.length; i+=4) {
+      const [r,g,b] = pixels.data.subarray(i,i+3);
+      if (g > r*1.04 && g > b*1.12 || r > g*1.18 && r > b*1.13) pixels.data[i+3] = 0;
     }
-    sleeveCtx.putImageData(pixels,0,0);
-
-    return [.43, .73, 1].map(openness => {
-      const palm = canvas(116,108);
-      const ctx = palm.getContext("2d", { willReadFrequently:true });
-      const poly = (color, points) => {
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        points.forEach(([x,y],i) => {
-          const tip = y < 47 ? 47 - (47-y)*openness : y;
-          if (i === 0) ctx.moveTo(x,Math.round(tip));
-          else ctx.lineTo(x,Math.round(tip));
-        });
-        ctx.closePath();
-        ctx.fill();
-      };
-      poly("#273a16", [[42,84],[34,75],[24,70],[19,62],[10,51],[10,45],[14,41],[19,41],
-        [25,46],[30,51],[29,43],[24,33],[20,23],[17,14],[18,10],[22,8],[26,10],
-        [33,25],[36,36],[35,27],[29,12],[28,6],[31,2],[36,3],[40,9],[45,24],[48,34],
-        [46,23],[42,12],[43,8],[47,6],[51,8],[55,17],[58,29],[59,37],[59,29],[61,23],
-        [65,23],[68,27],[70,38],[71,51],[68,62],[67,71],[70,77],[59,86],[49,89]]);
-      const skin = ctx.createLinearGradient(19,22,67,77);
-      skin.addColorStop(0,"#93b951");
-      skin.addColorStop(.38,"#73973b");
-      skin.addColorStop(.72,"#567f2f");
-      skin.addColorStop(1,"#3d5a20");
-      poly(skin, [[42,81],[34,73],[25,68],[20,60],[12,50],[12,46],[15,43],[19,43],
-        [24,48],[31,54],[34,50],[31,41],[25,30],[21,21],[19,14],[20,11],[23,10],
-        [26,13],[33,29],[37,39],[39,37],[37,26],[31,12],[30,6],[32,4],[36,5],
-        [42,20],[47,39],[50,41],[50,34],[47,22],[44,12],[45,9],[49,8],[52,13],
-        [56,28],[58,42],[61,45],[62,38],[61,29],[62,26],[66,25],[68,32],[69,48],
-        [67,60],[64,72],[67,76],[58,83],[49,86]]);
-      poly("#50752a", [[31,42],[39,42],[49,48],[55,53],[51,55],[47,52],[41,49],[35,49],
-        [32,54],[29,52]]);
-      poly("#91b753", [[32,54],[36,51],[42,52],[44,56],[42,60],[37,62],[31,60],[27,55]]);
-      poly("#395923", [[35,62],[43,60],[47,56],[48,59],[45,64],[41,67],[37,68],[32,65]]);
-      poly("#456923", [[54,47],[58,53],[57,57],[56,64],[51,71],[44,76],[40,73],
-        [48,69],[52,63],[53,57],[51,51]]);
-      poly("#679139", [[40,71],[46,69],[50,64],[50,61],[51,63],[49,68],[44,73],[41,74]]);
-      poly("#34531d", [[66,56],[65,62],[63,68],[63,75],[58,79],[53,81],[58,72],[59,67],[60,59]]);
-      for (const [x,y,a] of [[22,15,2],[26,25,2],[32,11,3],[36,21,3],[46,14,2],[50,24,2],[63,32,2]]) {
-        poly("#56772b",[[x,y],[x+a,y-1],[x+a+1,y+1],[x,y+2]]);
-      }
-      const grain = ctx.getImageData(0,0,116,108);
-      for (let i=0; i<grain.data.length; i+=4) {
-        if (grain.data[i+3] < 220) continue;
-        const noise = ((Math.imul(i+37,83492791) >>> 28) % 9) - 4;
-        for (let c=0; c<3; c++) grain.data[i+c] += noise;
-      }
-      ctx.putImageData(grain,0,0);
-      ctx.drawImage(sleeve,0,0);
-      return palm;
-    });
+    source.putImageData(pixels,0,0);
+    const laid = canvas(116,76);
+    const ctx = laid.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(58,38);
+    ctx.rotate(-.94);
+    ctx.drawImage(body,-39,-43);
+    return laid;
   }
 
   function exposureFlash(ctx, x, y, radius, strength, spill) {
@@ -270,7 +287,9 @@
     const arrivalPanel = buildArrivalPanel();
     const drones = [makeDrone(0), makeDrone(1)];
     const smoke = makeSmoke();
-    let poses, panel, weapons, fists, wavePalms, screens, blast, perfectFoyer, wreckBoxes;
+    let poses, panel, weapons, fists, handsOnScreen, liftHands, pistolGrip, screens, blast, perfectFoyer, wreckBoxes;
+    const heavy=globalThis.ChumaChapterWeapons.create();
+    const koba=globalThis.ChumaKobaViewmodels.create();
     const ready = Promise.all([
       asset("chuma-opening-tiles.png", 256, 256),
       asset("chuma-opening-poses.png", 576, 192),
@@ -278,19 +297,35 @@
       asset("opening-villain.png", 192, 96),
       asset("opening-villain-blink.png", 192, 96),
       asset("jungle-explosion.png", 1280, 80),
-    ]).then(([tiles, sheet, atlas, villain, blink, explosion]) => {
+      asset("chuma-foyer-concierge.png", 492, 432),
+      asset("chuma-foyer-demon.png", 492, 432),
+      asset("chuma-opening-hands.png", handWidth*3, handHeight*2),
+      asset("chuma-lift-hands.png", 1774, 887),
+      asset("chuma-stair-boar.png", 1536, 1024),
+      asset("chuma-stair-boar-motion.png", 2172, 724),
+      asset("chuma-access-card.png", 1774, 887),
+      heavy.ready,
+      koba.ready,
+    ]).then(([tiles, sheet, atlas, villain, blink, explosion, conciergeSprites, demonSprites, hands, liftSheet,boar,boarMotion,cards]) => {
       poses = cutPoses(sheet);
       panel = buildPanel(tiles);
       weapons = atlas;
+      handsOnScreen=Array.from({length:6},(_,i)=>extendSleeve(hands,i%3*handWidth,Math.floor(i/3)*handHeight,
+        handWidth,handHeight));
+      const liftFrames=canvas(224,112);
+      liftFrames.getContext("2d").imageSmoothingEnabled=false;
+      liftFrames.getContext("2d").drawImage(liftSheet,0,0,224,112);
+      liftHands=[0,112].map(x=>extendSleeve(liftFrames,x,0,112,112));
+      pistolGrip=extendSleeve(atlas,0,0,weaponWidth,weaponHeight);
       fists = canvas(weaponWidth, weaponHeight);
       fists.getContext("2d").drawImage(atlas, weaponWidth * 3, weaponHeight * 3,
         weaponWidth, weaponHeight, 0, 0, weaponWidth, weaponHeight);
       greenHands(fists);
-      wavePalms = buildWavePalms(fists);
       greenHands(poses[1][0]);
       greenHands(poses[1][1]);
       foyer.prepare(poses[0]);
-      perfectFoyer = globalThis.ChumaPerfectFoyer.create(poses[0]);
+      perfectFoyer = globalThis.ChumaPerfectFoyer.create(conciergeSprites, demonSprites, makeDeskPistol(weapons),cards);
+      perfectFoyer.sprites.boar=globalThis.ChumaPerfectActors.createBoar(boar,boarMotion);
       screens = [makeBillboard(villain), makeBillboard(blink), makeBillboard()];
       blast = cutBlast(explosion);
       view.setOpeningTiles(tiles);
@@ -455,14 +490,16 @@
       const leftDrop = 58 * sweep(progress/.25) * sweep((1-progress)/.23);
       ctx.drawImage(fists,0,89,124,79,x,y+89+snap(leftDrop),124,79);
 
-      const open = Math.min(sweep((progress-.13)/.20),sweep((.93-progress)/.23));
-      const frame = Math.round(open * wavePalms.length);
-      ctx.save();
-      ctx.translate(snap(x+228+interpolate("x")), snap(y+132+interpolate("y")));
-      ctx.rotate(interpolate("turn") * (reducedMotion ? .6 : 1));
-      if (frame === 0) ctx.drawImage(fists,172,60,116,108,-56,-72,116,108);
-      else ctx.drawImage(wavePalms[frame-1],-56,-72);
-      ctx.restore();
+      const lift = sweep(progress/.28)*(1-sweep((progress-.69)/.31));
+      const wristX = x+228+interpolate("x");
+      const wristY = y+132+interpolate("y")-23*lift;
+      if (progress < .065 || progress > .94) {
+        ctx.drawImage(fists,172,60,116,108,snap(wristX-56),snap(wristY-72),116,108);
+        return;
+      }
+      const pose = progress < .24 || progress > .80 ? handPoses.waveStart
+        : progress < .55 ? handPoses.waveOpen : handPoses.wavePass;
+      drawHand(ctx,pose,wristX,wristY,interpolate("turn")*(reducedMotion ? .44 : .63));
     }
 
     function drawTaxiReach(ctx, time, camera, taxi) {
@@ -520,12 +557,12 @@
       else if (action === "kick") frame = progress < 2 / 15 ? 12 : progress < 8 / 15 ? 13 : 14;
       else if (state.weapon === "hands" || state.intro && !state.intro.armed || state.active && state.cue.weapon === "kick") frame = 15;
 
-      const pace = reducedMotion ? 0 : camera.motion;
+      const pace = reducedMotion ? 0 : (camera.motion ?? 0);
       const bob = snap(Math.abs(Math.cos(state.time * 18)) * 4 * pace);
       const sway = snap(Math.sin(state.time * 11) * 5 * pace);
       const aimed = aim && frame <= 11;
-      const x = (frame <= 11 ? 72 : 48) + sway + (aimed ? snap(clamp((aim.x - 192) * .65, -46, 52)) : 0);
-      const y = (frame <= 11 ? 72 : 56) + bob + (aimed ? snap(clamp((aim.y - 100) * .13, -7, 6)) : 0);
+      const x = (frame <= 11 ? 97 : 48) + sway + (aimed ? snap(clamp((aim.x - 192) * .65, -46, 52)) : 0);
+      const y = (frame <= 11 ? 82 : 56) + bob + (aimed ? snap(clamp((aim.y - 100) * .13, -7, 6)) : 0);
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.beginPath();
@@ -565,59 +602,173 @@
       } else if (frame === 15) {
         if (introTime >= 2.04 || !state.intro) ctx.drawImage(fists, x, y);
       } else {
+        const scale=frame<=11 ? pistolScale : 1;
         ctx.drawImage(weapons, frame % 4 * weaponWidth, Math.floor(frame / 4) * weaponHeight,
-          weaponWidth, weaponHeight, x, y, weaponWidth, weaponHeight);
+          weaponWidth, weaponHeight, x, y,snap(weaponWidth*scale),snap(weaponHeight*scale));
       }
       ctx.restore();
     }
 
-    function drawPerfectWeapon(ctx, s, aim, camera, reducedMotion, map, blood) {
+    function drawHand(ctx, frame, x, y, angle, card = false, side = 1) {
+      ctx.save();
+      ctx.translate(snap(x),snap(y));
+      ctx.rotate(angle);
+      ctx.scale(side,1);
+      if (card) ctx.drawImage(perfectFoyer.sprites.card,-23,-24,44,28);
+      ctx.drawImage(handsOnScreen[frame],-handPivotX-sleevePad,-handPivotY);
+      ctx.restore();
+    }
+
+    function drawPistolGrip(ctx, x, y, angle = 0) {
+      ctx.save();
+      ctx.translate(snap(x),snap(y));
+      ctx.rotate(angle);
+      ctx.scale(pistolScale,pistolScale);
+      ctx.drawImage(pistolGrip,-170-sleevePad,-119);
+      ctx.restore();
+    }
+
+    function drawPistolPickup(ctx, age, targetX, targetY, { contact, duration }) {
+      const gripX = targetX+22, gripY = targetY+17;
+      if (age < contact) {
+        const crouch = sweep(age/.14);
+        const reach = sweep((age-.055)/(contact-.055));
+        if (age < .15) ctx.drawImage(fists,48,56+snap(66*crouch));
+        drawHand(ctx,handPoses.pistolReach,lerp(274,gripX,reach),lerp(214,gripY,reach),lerp(.24,-.05,reach));
+        return;
+      }
+      const lift = sweep((age-contact)/.25);
+      const settle = sweep((age-contact-.25)/(duration-contact-.25));
+      const x = lerp(lerp(gripX,259,lift),holster.x,settle);
+      const y = lerp(lerp(gripY,170,lift),holster.y,settle);
+      const angle = lerp(lerp(-.78,.09,lift),0,settle);
+      drawPistolGrip(ctx,x,y,angle);
+    }
+
+    function drawInteraction(ctx, action, age, aim, timing) {
+      const { contact, duration } = timing;
+      const targetX = clamp(aim?.x ?? 192, 68, 308);
+      const targetY = clamp(aim?.y ?? 102, 47, 139);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.beginPath();
+      ctx.rect(0,0,384,hudTop);
+      ctx.clip();
+      if (action === "pistol") {
+        drawPistolPickup(ctx,age,targetX,targetY,timing);
+      } else {
+        const use = action === "card-use";
+        const withdrawAt = use ? contact+.13 : contact+.04;
+        const withdrawn = sweep((age-withdrawAt)/(duration-withdrawAt-.075));
+        const lower = sweep(age/.14) * (1-sweep((age-duration+.23)/.23));
+        drawPistolGrip(ctx,holster.x,holster.y+101*lower);
+        const reach = sweep(age/(use ? .20 : contact));
+        const scan = use ? sweep((age-.20)/(contact-.20)) : 1;
+        const x = lerp(lerp(103,lerp(targetX-46,targetX-(use ? 16 : 0),scan),reach),110,withdrawn);
+        const y = lerp(lerp(218,lerp(targetY+48,targetY+(use ? 14 : 6),scan),reach),227,withdrawn);
+        const angle = lerp(lerp(-.35,.04,scan),-.40,withdrawn);
+        const holdingCard = use || age >= contact;
+        drawHand(ctx,holdingCard ? handPoses.cardGrip : handPoses.cardReach,x,y,angle,holdingCard);
+      }
+      ctx.restore();
+    }
+
+    function drawLiftHand(ctx,x,y,side,angle,index,scale=.94) {
+      const pivotX=index===0 ? 56 : 41;
+      const pivotY=index===0 ? 58 : 14;
+      ctx.save();
+      ctx.translate(snap(x),snap(y));
+      ctx.scale(side,1);
+      ctx.rotate(angle);
+      ctx.scale(scale,scale);
+      ctx.drawImage(liftHands[index],-pivotX-sleevePad,-pivotY);
+      ctx.restore();
+    }
+
+    function drawButtonPress(ctx,age,aim) {
+      const reach=sweep(age/.30), retract=sweep((age-.41)/.25);
+      const x=lerp(lerp(267,aim?.x ?? 200,reach),278,retract);
+      const y=lerp(lerp(209,aim?.y ?? 108,reach),228,retract);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0,0,384,hudTop);
+      ctx.clip();
+      drawPistolGrip(ctx,holster.x,holster.y+101*reach*(1-retract));
+      drawLiftHand(ctx,x,y,1,.26*(1-reach)+.07,1);
+      ctx.restore();
+    }
+
+    function drawPerfectWeapon(ctx, s, aim, camera, reducedMotion, map, blood, art) {
+      if (s.hero==="koba" && ["hands","crowbar","rifle"].includes(s.weapon)) {
+        koba.draw(ctx,s,aim,reducedMotion ? {...camera,motion:0} : camera);
+        return;
+      }
       const age = s.actionAge;
       const action = s.action;
-      const activeShot = s.shotAge < .34;
+      const shotDuration = .26;
+      const activeShot = s.shotAge < shotDuration;
       const activeReload = s.reloading;
       if (s.shotAge < .108) {
         const strength = (1-s.shotAge/.108)**1.46 * (reducedMotion ? .15 : .58);
         exposureFlash(ctx,clamp((aim?.x ?? 204)+18,140,278),clamp((aim?.y ?? 100)+9,62,151),166,strength,.14);
       }
       const activeKick = action === "kick" && age < .48;
-      const activePickup = action === "pistol" && age < .64;
-      const reach = ["card-pickup", "card-use", "panel", "door"].includes(action) && age < .62;
-      const pry = action === "pry" && age < .68;
-      const ladder = s.id === "ladder";
-      const hands = poses[1][1];
-      if (activeShot || activeReload || !reach && !pry && !ladder) {
-        const pose = activeShot ? "shoot" : activeReload ? "reload" : activeKick ? "kick" : activePickup ? "pickup" : null;
-        const span = activeShot ? .34 : activeKick ? .48 : .64;
-        const progress = activeReload ? s.reloadProgress : (activeShot ? s.shotAge : age) / span;
-        drawWeapon(ctx, { time:s.time, weapon:s.armed && !activePickup ? "pistol" : "hands", action:pose,
-          item:activePickup ? "pistol" : null, progress:clamp(progress, 0, .999),
-          cue:{ weapon:null }, intro:{ time:21, armed:s.armed } }, activeShot ? aim : null, camera, reducedMotion, map);
-      } else {
-        const gripX = clamp(aim?.x ?? 192, 87, 292);
-        const gripY = clamp(aim?.y ?? 105, 61, 160);
+      const interaction = globalThis.ChumaPerfect.interactionTiming[action];
+      const press = action === "panel" && age < .66;
+      const climb = action==="climb" && age<.44 && aim;
+      const newWeapon = s.equipAge<.42 && !activeShot;
+      const catching = action==="catch" && !s.chapter?.rpgCaught;
+      const gearPickup=s.id==="F06B" && !s.chapter.shotgunPicked || s.id==="A601G" && !s.chapter.minigunPicked;
+      const reach = action==="pickup" && (gearPickup ? age<.58 : age<.60 && !newWeapon) || catching;
+      const highFive = action==="high-five" && age<1.12;
+      const vault = action==="jump" && age<.59;
+      const railReload = action==="reload" && age<.78;
+      if (press) {
+        drawButtonPress(ctx,age,aim);
+      } else if (interaction && age < interaction.duration) {
+        drawInteraction(ctx, action, age, aim, interaction);
+      } else if (reach || highFive) {
+        const reachIn=catching ? sweep((s.progress-.38)/.25) : sweep(age/(highFive ? .32 : .26));
+        const release=catching || gearPickup ? 0 : sweep((age-(highFive ? .60 : .32))/(highFive ? .52 : .28));
+        const extend=reachIn*(1-release);
+        const x=lerp(268,clamp(aim?.x ?? 198,90,298),extend);
+        const y=lerp(214,clamp(aim?.y ?? 126,99,156),extend);
         ctx.save();
         ctx.beginPath();ctx.rect(0,0,384,hudTop);ctx.clip();
-        if (pry || ladder) {
-          for (const side of [-1, 1]) {
-            const step = ladder ? (s.progress * 6 + (side + 1) * .25) % 1 : 0;
-            const p = ladder ? step : clamp(age / .68, 0, 1);
-            const outward = ladder ? 57 : 14 + 63 * sweep((p - .34) / .48);
-            const height = ladder ? 162 - 88 * Math.sin(Math.PI * step)
-              : 198 - 87 * sweep(p / .33) + 52 * sweep((p - .75) / .25);
-            ctx.save();ctx.translate(snap(gripX + side * outward), snap(height));ctx.scale(side,1);
-            ctx.drawImage(hands,-19,-10,106,108);
-            ctx.restore();
-          }
+        if (highFive) {
+          const rebound=.11*Math.sin(Math.PI*sweep((age-.55)/.27));
+          drawLiftHand(ctx,x+1*extend,y-9*extend,1,.28+.16*(1-extend)+rebound,0,.81);
         } else {
-          const p = age / .62;
-          const extend = Math.min(sweep(p/.36),sweep((1-p)/.36));
-          const x = snap(255 + (gripX-255) * extend), y = snap(198 + (gripY-198) * extend);
-          ctx.drawImage(hands,x-20,y-12,96,103);
-          if (action === "card-use" || action === "card-pickup" && p > .40) {
-            ctx.drawImage(perfectFoyer.sprites.card,x-11,y-13,30,19);
-          }
+          const grip=gearPickup && age>.31;
+          drawHand(ctx,grip ? handPoses.cardGrip : handPoses.pistolReach,x,y,-.17*(1-extend),false,grip ? -1 : 1);
         }
+        ctx.restore();
+      } else if (!activeKick && !vault && !climb && (s.weapon!=="pistol" || s.hero==="koba")) {
+        const rise=newWeapon ? 87*(1-sweep(s.equipAge/.42)) : 0;
+        ctx.save();
+        ctx.beginPath();ctx.rect(0,0,384,hudTop);ctx.clip();
+        if (!heavy.draw(ctx,s,aim,camera)) {
+          ctx.translate(22,rise);
+          art.paintHands(ctx,{hero:s.hero,weapon:s.weapon,time:s.time,motion:reducedMotion ? 0 : (camera.motion ?? 0),
+            action:activeShot ? "shoot" : null,progress:activeShot ? s.shotAge/shotDuration : 1,
+            flash:clamp(1-s.shotAge/.105,0,1),aim:activeShot ? aim : null});
+        }
+        ctx.restore();
+      } else if (activeShot || activeReload || !climb) {
+        const pose = activeShot ? "shoot" : activeReload || railReload ? "reload" : activeKick || vault ? "kick" : null;
+        const span = activeShot ? shotDuration : railReload ? .78 : vault ? .59 : .48;
+        const progress = activeReload ? s.reloadProgress : (activeShot ? s.shotAge : age) / span;
+        drawWeapon(ctx, { time:s.time, weapon:s.armed ? "pistol" : "hands", action:pose,
+          progress:clamp(progress, 0, .999), cue:{ weapon:null }, intro:{ time:21, armed:s.armed } },
+          activeShot ? aim : null, camera, reducedMotion, map);
+      } else {
+        const extend=sweep(age/.17)*(1-sweep((age-.29)/.15));
+        const x=lerp(258,clamp(aim.x,73,305),extend);
+        const y=lerp(214,clamp(aim.y,75,168),extend);
+        ctx.save();
+        ctx.beginPath();ctx.rect(0,0,384,hudTop);ctx.clip();
+        const gripping=age>.13 && age<.31;
+        drawHand(ctx,gripping ? handPoses.cardGrip : handPoses.pistolReach,x,y,-.49*extend,false,gripping ? -1 : 1);
         ctx.restore();
       }
       if (blood > 0) {
@@ -634,18 +785,32 @@
 
     function drawPerfectHud(ctx, s, aim, portrait) {
       const health = { goblin:s.health };
-      const pickupNoticeAge = s.pistolPickupAge - .24;
+      const pickupNoticeAge = s.pistolPickupAge;
       const impact = s.shotAge < .20;
-      if (pickupNoticeAge >= 0 && pickupNoticeAge < .32) {
-        const flash = .27 * (1 - pickupNoticeAge / .32) ** 1.5;
+      if (pickupNoticeAge >= 0 && pickupNoticeAge < .18) {
+        const flash = .12 * (1 - pickupNoticeAge / .18) ** 1.5;
         ctx.fillStyle = "rgba(255,215,73," + flash + ")";
         ctx.fillRect(0,0,384,hudTop);
       }
       drawHud(ctx, { time:s.time, intro:{ time:s.time, armed:s.armed }, health, rounds:s.rounds,
         combo:s.shotHits, active:s.pending, impact, damage:clamp(1-s.damageAge/.48,0,1) }, aim, portrait);
+      if (s.hero==="koba") {
+        ctx.save();
+        ctx.fillStyle="#f1d59d";
+        ctx.font="bold 8px monospace";
+        ctx.textAlign="center";
+        ctx.fillText("КОБА",192,hudTop-4);
+        ctx.restore();
+        if (s.weapon==="hands" || s.weapon==="crowbar") {
+          const icon=koba.icon(s.weapon);
+          ctx.fillStyle="#262223";
+          ctx.fillRect(335,193,40,18);
+          if (icon) ctx.drawImage(icon,s.weapon==="hands" ? 347 : 341,193,s.weapon==="hands" ? 16 : 29,18);
+        }
+      }
       if (s.card) ctx.drawImage(perfectFoyer.sprites.card,305,196,23,14);
       const picked = pickupNoticeAge >= 0 && pickupNoticeAge < 1.26;
-      const empty = s.armed && s.rounds === 0;
+      const empty = s.armed && s.rounds === 0 && s.action === "shoot" && !s.chapter?.helicopterDead;
       if (picked || empty || s.reloading) {
         const message = s.reloading ? "ПЕРЕЗАРЯДКА" : s.reloadReady ? "ТАП ДЛЯ ПЕРЕЗАРЯДКИ"
           : empty ? "ПАТРОНЫ ЗАКОНЧИЛИСЬ" : "ПОДОБРАН ПИСТОЛЕТ";
@@ -653,11 +818,12 @@
         ctx.font = "bold 11px monospace";
         ctx.textBaseline = "top";
         const wide = snap(ctx.measureText(message).width) + 18;
+        const y = picked && !empty && !s.reloading ? 9 : hudTop-20;
         ctx.fillStyle = "rgba(26,23,16,.91)";
-        ctx.fillRect(192-wide/2,hudTop-20,wide,16);
+        ctx.fillRect(192-wide/2,y,wide,16);
         ctx.fillStyle = empty && !s.reloading ? "#eb8c69" : "#f4d369";
         ctx.textAlign = "center";
-        ctx.fillText(message,192,hudTop-17);
+        ctx.fillText(message,192,y+3);
         ctx.restore();
       }
     }
@@ -703,6 +869,7 @@
         }
         if (state.intro.hasKey) foyer.drawKey(ctx, 303, 197);
         if (state.intro.armed) {
+          ctx.fillStyle = "#f3d37e";
           ctx.fillText(String(state.rounds).padStart(2, "0"), 344, 195);
         } else if (poses) {
           const fist = poses[1][1];
@@ -737,7 +904,7 @@
     }
 
     return { ready, entranceGeometry, entranceSubjects, persistentWreck, drawWeapon, drawHud, drawPerfectWeapon, drawPerfectHud,
-      perfectFoyer: (s, map) => perfectFoyer.scene(s, map) };
+      perfectFoyer: (s, map) => perfectFoyer.scene(s, map), storySprites: () => perfectFoyer.sprites };
   }
 
   globalThis.ChumaOpening = { create };

@@ -22,6 +22,7 @@
     [0, "taxi"], [prologue.taxiDoorAt, "taxi-door"],
     [prologue.taxiDepartAt, "taxi-door"], [prologue.taxiDepartAt, "taxi"],
     [prologue.billboardHitAt, "billboard-impact"], [prologue.taxiCrashAt, "taxi-blast"],
+    [prologue.tapOpen + .11, "auto-intercom"],
     [prologue.doorKickAt, "kick", false], [prologue.forcedDoorAt, "entrance-break", false],
     [prologue.grannyKickAt, "kick", true], [prologue.strikeAt, "damage", false],
     [prologue.grannyWallAt, "granny-wall", true], [prologue.counterAt, "punch", false],
@@ -201,7 +202,7 @@
     };
   }
 
-  function createRun(length = duration) {
+  function createRun(length = duration, { autoEntrance = false } = {}) {
     const timeline = createTimeline(length);
     const scale = length / duration;
     const state = {
@@ -227,7 +228,7 @@
     const during = (time, start, end) => time >= start * scale && time < end * scale;
 
     function promptAt(time) {
-      if (state.entrancePressedAt === null && during(time, prologue.tapOpen, prologue.tapClose)) return "intercom";
+      if (!autoEntrance && state.entrancePressedAt === null && during(time, prologue.tapOpen, prologue.tapClose)) return "intercom";
       if (state.liftTriedAt === null && during(time, prologue.liftTryAt, prologue.liftTryUntil)) return "lift";
       if (!hasKey() && time >= prologue.keyAt * scale) return "key";
       if (!hasPistol() && during(time, prologue.gunAt, prologue.gunUntil)) return "pistol";
@@ -250,6 +251,13 @@
       events.push(event);
     }
 
+    function pressIntercom(at, cue) {
+      state.entrancePressedAt = at;
+      const event = { type: "intercom", time: at, weapon: "hands", cue: cue.index, timed: true };
+      queued.set(cue.index, event);
+      events.push(event, { type: "entrance-lift", time: at });
+    }
+
     function advance(time) {
       if (!Number.isFinite(time) || time < state.time) return;
       state.time = Math.min(time, hasKey() ? length : keyWait);
@@ -258,6 +266,10 @@
         const at = seconds * scale;
         if (at > state.time) break;
         nextIntro++;
+        if (type === "auto-intercom") {
+          if (autoEntrance) pressIntercom(at, cueAt(timeline, at));
+          continue;
+        }
         const pressed = state.entrancePressedAt !== null;
         if (requiresPress !== undefined && requiresPress !== pressed) continue;
         if (type === "elevator-try") {
@@ -343,10 +355,7 @@
           events.push(event);
           return true;
         }
-        state.entrancePressedAt = state.time;
-        const event = { type: "intercom", time: state.time, weapon: "hands", cue: cue.index, timed: true };
-        queued.set(cue.index, event);
-        events.push(event, { type: "entrance-lift", time: state.time });
+        pressIntercom(state.time, cue);
         return true;
       }
       if ((!timed && !opening) || (opening && state.time < state.lockedUntil)) return false;

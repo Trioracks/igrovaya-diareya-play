@@ -21,9 +21,20 @@
   const level = window.ChumaLevel;
   const clock = window.RunnerCore.createSongClock();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const openingPreview = new URLSearchParams(location.search).has("opening");
+  const search = new URLSearchParams(location.search);
+  const openingPreview = search.has("opening");
+  const music = window.ChumaKobaCues;
+  const storyPhases = window.ChumaPerfect.phases;
+  const previewEnd = storyPhases.find(phase => phase.id === "enterLift").end;
+  const reviewedId = "S10";
+  const reviewing = search.has("review");
+  const performanceLog = reviewing ? {frames:[],render:[],last:0,slow:null} : null;
+  const reviewedEnd = storyPhases.find(phase => phase.id === reviewedId).end;
+  const previewPhases = reviewing ? storyPhases : storyPhases.filter(phase => phase.end<=reviewedEnd);
+  const inspectPhase = !openingPreview && previewPhases.find(phase => phase.id === search.get("chumaScene"));
   const { width, height } = overlay;
   let view, art, opening, street, streetAudio, shotEffects, run, perfect, animation, trigger;
+  let shotHistory;
   let reloadFrame = null;
   const pendingShots = [];
   const repeatShotInterval = 145;
@@ -51,7 +62,7 @@
     street = window.ChumaStreet.create(level);
     streetAudio = window.ChumaStreetAudio.create();
     shotEffects = window.ChumaShotEffects.create(map,view);
-    run = level.createRun();
+    run = level.createRun(undefined, { autoEntrance:true });
   } catch (reason) {
     console.error(reason);
     launch.disabled = true;
@@ -60,6 +71,8 @@
   }
 
   const doors = map.targets.flatMap((target, index) => target?.door ? [{ index, box: target.door }] : []);
+  const masterVolume=.76;
+  track.volume=masterVolume;
   const trackCues = [
     { file: "hit.wav", gain: .23 },
     { file: "select.wav", gain: .19 },
@@ -80,18 +93,73 @@
     { file: "opening-select.wav", gain: .59 },
     { file: "chuma-demon-death.wav", gain: .72 },
     { file: "chuma-pistol-empty.wav", gain: .62 },
+    { file: "jump.wav", gain: .32 },
+    { file: "chuma-blast-retro.wav", gain: .70 },
+    { file: "foundry-blast.wav", gain: .40 },
+    { file: "hit.wav", gain: .44 },
+    { file: "jungle-burst.wav", gain: .31 },
+    { file: "chuma-impact-retro.wav", gain: .31 },
+    { file: "chuma-helicopter.wav", gain: .29 },
+    { file: "chuma-sfx-step.wav", gain: .23 },
+    { file: "chuma-sfx-run.wav", gain: .29 },
+    { file: "chuma-sfx-wind.wav", gain: .26 },
+    { file: "chuma-sfx-glass.wav", gain: .54 },
+    { file: "chuma-sfx-pickup.wav", gain: .45 },
+    { file: "chuma-sfx-crowbar.wav", gain: .63 },
+    { file: "chuma-sfx-rifle.wav", gain: .62 },
+    { file: "chuma-sfx-bolt.wav", gain: .48 },
+    { file: "chuma-sfx-rope.wav", gain: .39 },
+    { file: "chuma-sfx-crawl.wav", gain: .37 },
+    { file: "chuma-sfx-howl.wav", gain: .40 },
+    { file: "chuma-sfx-fall.wav", gain: .45 },
+    { file: "chuma-sfx-blast.wav", gain: .61 },
   ].map(cue => {
     const sound = new Audio("assets/" + cue.file);
     sound.preload = "auto";
-    sound.volume = cue.gain;
+    sound.volume = cue.gain*masterVolume;
     return sound;
   });
+  let mixer;
+  function resumeAudio() {
+    if (!mixer && /^https?:$/.test(location.protocol)) {
+      const AudioContext=window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) {
+        const context=new AudioContext();
+        const input=context.createDynamicsCompressor();
+        input.threshold.value=-7;
+        input.knee.value=8;
+        input.ratio.value=12;
+        input.attack.value=.003;
+        input.release.value=.13;
+        const output=context.createGain();
+        output.gain.value=.87;
+        input.connect(output).connect(context.destination);
+        for (const media of [track,...trackCues]) context.createMediaElementSource(media).connect(input);
+        mixer={context,input,output};
+      }
+    }
+    mixer?.context.resume().catch(() => {});
+    streetAudio.resume(mixer);
+  }
+  if (reviewing) window.ChumaReviewAudio=() => {
+    if (!mixer) return null;
+    const destination=mixer.context.createMediaStreamDestination();
+    mixer.output.connect(destination);
+    return {stream:destination.stream,stop:() => mixer.output.disconnect(destination)};
+  };
   const sounds = { kick: 0, pickup: 1, reload: 1, damage: 2, door: 3, rocket: 4, rotary: 5, shoot: 6,
     taxi: 9, "taxi-door": 10, burst: 11, "billboard-impact": 12, "taxi-blast": 13, intercom: 1,
     "entrance-break": 3, "entrance-lift": 10, "granny-wall": 11, punch: 0, "foyer-hurt": 14,
     "elevator-pull": 10, "elevator-locked": 15, "elevator-unlock": 10,
     "lift-check":15, pistol:16, "card-pickup":1, "card-use":1, panel:1, pry:3,
-    "demon-death":17, "dry-fire":18 };
+    "demon-death":17, "dry-fire":18, "lift-start":10, "floor-tick":1,
+    "ceiling-impact":11, "lift-fall":12, "demon-land":0, "lift-strain":10, jump:19, "stair-blast":20,
+    "shotgun-threat":21,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
+    step:26,run:27,"koba-step":26,"koba-run":27,"koba-wind":28,"rocket-pass":28,"cockpit-impact":29,
+    "crowbar-pickup":30,"rifle-pickup":30,"crowbar-hit":31,rifle:32,"rifle-bolt":33,
+    "rope-drop":34,"rope-grab":34,"koba-point":34,"koba-look":28,"spider-drop":35,"big-spider":35,
+    "sewer-demon":17,"kamikaze-scream":36,"koba-land":37,"sewer-land":37,"blade-step":37,
+    "street-crater":38,"manhole-blast":38,"chain-blast":38,"spider-strike":37,"door603-impact":24 };
   const minX = Math.min(...map.regions.map(region => region.x));
   const minZ = Math.min(...map.regions.map(region => region.z));
   const maxX = Math.max(...map.regions.map(region => region.x + region.w));
@@ -118,16 +186,26 @@
     const source = perfect ?? run;
     const time = perfect?.snapshot().time ?? run.state.time;
     for (const event of source.takeEvents()) {
-      if (perfect && event.type === "shoot") {
-        pendingShots.push(event);
-        lastShotFrame = performance.now();
-        lastFreeShot = event.hit ? 0 : event.serial;
+      if (perfect && event.type==="door603-impact") pendingShots.push(event);
+      if (perfect && event.type==="shoot" && !["rocket","rifle"].includes(event.weapon)) {
+        const recent=time-event.time<=.20;
+        pendingShots.push({...event,markOnly:!recent});
+        if (recent) {
+          lastShotFrame = performance.now();
+          lastFreeShot = event.hit ? 0 : event.serial;
+        }
       }
-      const key = event.type === "shoot" && ["rocket", "rotary"].includes(event.weapon) ? event.weapon : event.type;
+      const key = event.type === "shoot" && ["rocket","rotary","rifle"].includes(event.weapon) ? event.weapon : event.type;
       const openingSound = perfect || event.time < level.openingDuration;
       const index = openingSound && key === "shoot" ? 7 : openingSound && key === "reload" ? 8 : sounds[key];
       const channel = trackCues[index];
       if (!channel || time - event.time > .20) continue;
+      const active=trackCues.filter(voice=>voice!==channel && !voice.paused && !voice.ended);
+      if(active.length>=4) {
+        const quiet=active.reduce((a,b)=>a.volume<=b.volume ? a : b);
+        if(quiet.volume>channel.volume) continue;
+        quiet.pause();
+      }
       channel.currentTime = 0;
       channel.play().catch(() => {});
     }
@@ -296,30 +374,132 @@
     ctx.restore();
   }
 
-  const liftPhases = new Set(["cardReader","enterLift","selectEight","ride","roofFight","crash","pry","exitLift"]);
+  const liftPhases = new Set(["cardReader","enterLift"]);
   const foyerPhases = new Set(["foyerKick","redLift","pistol","reform","demonFight","cardPickup"]);
 
   function streetLayer(time,kickAge,camera,subjects) {
     const scenery = street.layout(time,kickAge);
+    const { hallEast, streetWindow, windowStrike } = map.foyer;
+    if (scenery.truck) {
+      const stop = level.taxiOffset(level.prologue.taxiCrashAt) + 6.40;
+      const approach = scenery.truck.x - stop;
+      Object.assign(scenery.truck, { x:streetWindow.x + 3.75, z:5.1 + approach*.72, sideX:0, sideZ:1, width:5.3, shade:.59 });
+    }
     street.subjects(scenery,subjects,reducedMotion.matches);
-    const broken = kickAge >= window.ChumaStreet.windowBreakAge;
-    const atWindow = broken && camera.x > 1.55 && camera.x < 5.20 && camera.z < 2.95;
+    const breakElapsed = kickAge - window.ChumaStreet.windowBreakAge;
+    const broken = breakElapsed >= 0;
+    const atWindow = broken && camera.x > hallEast && camera.x < streetWindow.x && camera.z < 2.95;
     const indoors = clamp((camera.z+1.50)/.78) * (atWindow ? .36 : .94);
     streetAudio.update(camera,{ ...scenery, drone:level.droneFlight(time,map.billboard) },indoors);
     if (broken && !windowShattered) {
       windowShattered = true;
-      const [[left,bottom,z],[right],[,top]] = map.foyer.window;
-      streetAudio.shatter(camera,{x:left+(right-left)*.79,y:bottom+(top-bottom)*.53,z});
+      if (breakElapsed < .22) streetAudio.shatter(camera,windowStrike);
     }
+  }
+
+  function drawLockedLift() {
+    ctx.save();
+    ctx.fillStyle = "rgba(25, 10, 12, .68)";
+    ctx.fillRect(0,0,width,height);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "900 35px monospace";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#231010";
+    ctx.strokeText("ДВЕРЬ ЗАКРЫТА",width/2,height*.43,width-26);
+    ctx.fillStyle = "#801f1d";
+    ctx.fillText("ДВЕРЬ ЗАКРЫТА",width/2,height*.43+4,width-26);
+    ctx.fillStyle = "#ff693d";
+    ctx.fillText("ДВЕРЬ ЗАКРЫТА",width/2,height*.43,width-26);
+    ctx.font = "bold 12px monospace";
+    ctx.fillStyle = "#ffe0a3";
+    ctx.fillText("ТРЕБУЕТСЯ КРАСНАЯ КАРТА",width/2,height*.60);
+    ctx.restore();
+  }
+
+  function chapterScene(s) {
+    const sprites=opening.storySprites();
+    if (s.id==="B11" && s.chapter.controllingKoba) {
+      return window.ChumaKobaStreet.scene({...s,id:"S01",musicTime:music.start,progress:0},sprites,art);
+    }
+    if (s.id>="S01" && s.id<="S04") return window.ChumaKobaStreet.scene(s,sprites,art);
+    if (s.id>="S05" && s.id<="S07") return window.ChumaKobaTunnels.scene(s,sprites,art);
+    if (s.id>="S08" && s.id<="S10") return window.ChumaKobaFlight.scene(s,sprites,art);
+    if (s.id.startsWith("L")) return window.ChumaChapterLift.scene(s,sprites,map);
+    if (s.id.startsWith("B")) return window.ChumaChapterBoss.scene(s,sprites,art);
+    if (s.id.startsWith("A601")) return window.ChumaChapterApartments.scene(s,sprites,art);
+    if (s.id==="F04F" || s.id.startsWith("F05") || s.id.startsWith("F06")) {
+      const scene=window.ChumaChapterStairs.scene(s,sprites,art);
+      if (s.id==="F06C" && s.chapter.floor6CorridorOpen) {
+        const ahead=window.ChumaChapterApartments.geometry(s,sprites,art);
+        scene.boxes.push(...ahead.boxes);
+        scene.subjects.push(...ahead.subjects);
+      }
+      return scene;
+    }
+    return window.ChumaChapterHalls.scene(s,sprites);
+  }
+
+  function drawBossMeter(chapter) {
+    if (!chapter?.helicopterEngaged || chapter.helicopterDead) return;
+    ctx.save();
+    ctx.fillStyle="#1d171a";
+    ctx.fillRect(114,8,156,22);
+    ctx.font="bold 9px monospace";
+    ctx.textAlign="center";
+    ctx.textBaseline="top";
+    ctx.fillStyle="#eddaad";
+    ctx.fillText("СОБАКА АБСТРАКТА",192,10);
+    ctx.fillStyle="#5c3030";
+    ctx.fillRect(122,24,140,3);
+    ctx.fillStyle="#d54a35";
+    ctx.fillRect(122,24,Math.round(140*chapter.bossHp/100),3);
+    ctx.restore();
+  }
+
+  function storyScene(s) {
+    if (s.chapter) return chapterScene(s);
+    if (liftPhases.has(s.id)) return window.ChumaPerfectLift.scene(s,map,art);
+    return opening.perfectFoyer(s,map);
+  }
+
+  const fighterCues=new Set(["demonFight","L05","F03B","F05A","F06A","A601B"]);
+
+  function recordShot(event) {
+    if (!shotHistory) return;
+    shotHistory.advance(event.time-.00001);
+    const state=shotHistory.snapshot();
+    const {camera,boxes,aim,actor}=storyScene(state);
+    if (event.type==="door603-impact") {
+      const door=window.ChumaChapterApartments.door603;
+      const origin={...camera,x:door.x+2.10,y:door.y+1.23,z:door.z+.31,yaw:-Math.PI/2,pitch:0,roll:0};
+      const impact={x:door.x+.09,y:door.y+1.25,z:door.z-.17};
+      for (let i=0;i<3;i++) {
+        const target=view.project(impact.x,impact.y-i*.139,impact.z+i*.154,origin);
+        shotEffects.shot(origin,target,boxes,{...event,serial:i,markOnly:true});
+      }
+      shotHistory.takeEvents();
+      return;
+    }
+    const hit=aim ? {...aim,y:aim.y+(aim.height??0)*.58} : null;
+    const target=hit ? view.project(hit.x,hit.y,hit.z,camera) : null;
+    shotEffects.shot(camera,target,boxes,event,{
+      actor:event.hit && fighterCues.has(state.id) ? actor ?? hit : null,
+    });
+    shotHistory.takeEvents();
   }
 
   function paintPerfect() {
     const s = perfect.snapshot();
     if (inputHold) s.shotAge = Math.max(s.shotAge, (performance.now()-lastShotFrame)/1000);
-    const scene = foyerPhases.has(s.id) ? opening.perfectFoyer(s, map)
-      : liftPhases.has(s.id) ? window.ChumaPerfectLift.scene(s, map, art)
-      : window.ChumaPerfectUpper.scene(s, map, art);
+    stage.dataset.cue = s.id;
+    const scene=storyScene(s);
     const { camera, boxes, subjects } = scene;
+    if(scene.bladeFoot) {
+      const foot=scene.bladeFoot;
+      camera.bladeFoot=view.project(foot.x,foot.y,foot.z,camera);
+    }
     if (reducedMotion.matches) camera.roll = 0;
     else if (s.demonAttackAge < .48) {
       const flinch = (1 - s.demonAttackAge / .48) ** 2;
@@ -327,7 +507,7 @@
       camera.pitch -= .095 * flinch;
       camera.roll = (camera.roll ?? 0) + .047 * flinch;
     }
-    const filter = s.damageAge < .78 ? "grayscale(" + (1-clamp(s.damageAge/.78)) + ")" : "";
+    const filter = !s.chapter && s.damageAge < .78 ? "grayscale(" + (1-clamp(s.damageAge/.78)) + ")" : "";
     for (const canvas of [world,overlay]) if (canvas.style.filter !== filter) canvas.style.filter = filter;
     if (foyerPhases.has(s.id) || s.id === "cardReader") {
       const songScale = run.timeline[4].start / level.prologue.landAt;
@@ -338,27 +518,31 @@
     }
     const marker = scene.aim;
     const aim = marker ? view.project(marker.x, marker.y + (marker.height ?? 0)*.58, marker.z, camera) : null;
+    if (scene.pickup) {
+      const {muzzle,stock,grip}=scene.pickup;
+      const project=({x,y,z})=>view.project(x,y,z,camera);
+      camera.riflePickup={muzzle:project(muzzle),stock:project(stock),grip:project(grip)};
+      camera.pickupGrip=camera.riflePickup.grip;
+    }
     const kick = !aim && lastFreeShot ? clamp(1 - s.shotAge / .13) : 0;
     const crosshair = aim || s.armed ? {
       x:Math.round(Math.max(19,Math.min(width-20,aim?.x ?? width/2 + kick * ((lastFreeShot*11)%13 - 6)))),
       y:Math.round(Math.max(17,Math.min(154,aim?.y ?? 94 - kick * (3+lastFreeShot%5)))),
     } : null;
-    for (const shot of pendingShots) shotEffects.shot(camera,crosshair,boxes,shot);
+    for (const shot of pendingShots) recordShot(shot);
     pendingShots.length = 0;
-    shotEffects.subjects(camera,s.time,subjects);
+    shotEffects.subjects(camera,s.time,subjects,boxes);
     view.draw(camera,subjects,boxes,true);
     ctx.clearRect(0,0,width,height);
-    const showing = stage.dataset.state === "running" && s.pending;
+    const showing = stage.dataset.state === "running" && s.pending && !scene.external;
     tapHint.hidden = !showing;
     if (showing) {
       const control = s.action === "shoot" ? "TAP" : coarsePointer.matches ? "Тап" : "Tab";
-      const holdHint = s.id === "demonFight";
       const reloadHint = s.action === "shoot" && s.reloadReady;
       const label = reloadHint ? "Перезарядить · " + (coarsePointer.matches ? "Тап" : "Tab")
-        : holdHint ? "TAP · можно удерживать"
         : s.label ? s.label + " · " + control : s.required > 1 ? control + " " + s.hits + "/" + s.required : control;
       if (tapLabel.textContent !== label) tapLabel.textContent = label;
-      const longHint = s.label || holdHint || reloadHint;
+      const longHint = s.label || reloadHint;
       tapHint.dataset.action = longHint ? s.id : "";
       tapHint.dataset.status = "";
       const middle = longHint ? .34 : .18;
@@ -367,10 +551,16 @@
       tapHint.style.left = Math.round(x*1000)/10 + "%";
       tapHint.style.top = Math.round(y*1000)/10 + "%";
     }
-    opening.drawPerfectWeapon(ctx,s,s.shotAge < .34 ? crosshair : aim,camera,reducedMotion.matches,map,scene.screenBlood ?? 0);
-    shotEffects.drawShells(ctx,s.time);
-    opening.drawPerfectHud(ctx,s,crosshair,art.portrait("goblin"));
-    if (scene.label) {
+    if (!scene.external) {
+      opening.drawPerfectWeapon(ctx,s,s.shotAge < .34 ? crosshair : aim,camera,reducedMotion.matches,map,scene.screenBlood ?? 0,art);
+      if (s.weapon!=="rifle") shotEffects.drawShells(ctx,s.time);
+      const portrait=s.hero==="koba" ? window.ChumaChapterBoss.portrait() : art.portrait(s.hero);
+      opening.drawPerfectHud(ctx,s,crosshair,portrait);
+      drawBossMeter(s.chapter);
+    }
+    if (scene.notice) {
+      drawLockedLift();
+    } else if (scene.label) {
       ctx.font = "bold 9px monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
@@ -494,29 +684,49 @@
     stopTrigger();
     stopReloadClock();
     cancelAnimationFrame(animation);
-    if (openingPreview || perfect) track.pause();
+    track.pause();
     streetAudio.pause();
     if (!perfect) run.advance(openingPreview ? level.openingDuration : run.timeline.at(-1).end);
+    else if (track.ended && previewPhases.at(-1).id==="S10") perfect.advance(previewPhases.at(-1).end);
     soundEvents();
     paint();
-    document.querySelector("#result").textContent = openingPreview ? "Первые 20 секунд"
-      : perfect ? "Восьмой этаж" : run.state.result === "victory" ? "Пир окончен" : "Герои отступили";
+    const finalCue=perfect?.snapshot().id;
+    const stageTitle={L07:"Лифт пройден",F04E:"Лестница открыта",F06C:"Шестой этаж",A601G:"На кухне",B11:"Эстафета у Кобы",S10:"Уровень пройден"};
+    document.querySelector("#result").textContent = openingPreview ? "Подъезд пройден"
+      : stageTitle[finalCue] ?? (run.state.result === "victory" ? "Пир окончен" : "Фрагмент пройден");
     document.querySelector("#score").textContent = "Очки: " + (perfect?.snapshot().score ?? run.state.score);
+    if(performanceLog?.frames.length) {
+      const report=values=>{
+        const sorted=values.slice().sort((a,b)=>a-b);
+        const p95=sorted[Math.floor((sorted.length-1)*.95)];
+        return {count:sorted.length,mean:values.reduce((sum,n)=>sum+n,0)/values.length,p95,max:sorted.at(-1)};
+      };
+      stage.dataset.frameStats=JSON.stringify({interval:report(performanceLog.frames),render:report(performanceLog.render),
+        slowest:performanceLog.slow});
+    }
     setStatus("result");
     replay.focus({ preventScroll: true });
   }
 
   function tick() {
-    const time = openingPreview ? Math.min(songTime(),level.openingDuration) : songTime();
+    const start=performanceLog ? performance.now() : 0;
+    if(performanceLog) {
+      if(performanceLog.last) performanceLog.frames.push(start-performanceLog.last);
+      performanceLog.last=start;
+    }
+    const scale = run.timeline[4].start / level.prologue.landAt;
+    const limit = (openingPreview ? previewEnd : previewPhases.at(-1).end) * scale;
+    const time = Math.min(music.toStory(songTime()/scale)*scale,limit);
     if (!perfect) {
-      run.advance(time);
-      const scale = run.timeline[4].start / level.prologue.landAt;
-      if (run.state.entrancePressedAt !== null && time >= window.ChumaPerfect.phases[0].start * scale) {
+      const storyStart = storyPhases[0].start * scale;
+      run.advance(Math.min(time, storyStart));
+      if (run.state.entrancePressedAt !== null && time >= storyStart) {
         soundEvents();
         perfect = window.ChumaPerfect.create(scale, run.state.score);
+        shotHistory = window.ChumaPerfect.create(scale);
       }
     }
-    if (perfect) perfect.advance(time);
+    if (perfect) perfect.advance(time>=limit && !openingPreview ? limit-.0001 : time);
     if (waitingForAction()) {
       inputHold = true;
       track.pause();
@@ -524,19 +734,27 @@
       // Keep the decoded position. The story is already clamped at the input gate.
     }
     const story = perfect?.snapshot();
-    if (story?.complete || openingPreview && routeTime() >= level.openingDuration) {
+    if (story?.complete || perfect && time>=limit && previewPhases.at(-1).id!=="S10") {
       finish();
       return;
     }
     soundEvents();
     paint();
+    if(performanceLog) {
+      const render=performance.now()-start;
+      performanceLog.render.push(render);
+      if(!performanceLog.slow || render>performanceLog.slow.duration) {
+        performanceLog.slow={duration:render,cue:stage.dataset.cue ?? "intro",time:track.currentTime};
+      }
+    }
     if (!inputHold && !track.ended && stage.dataset.state === "running") animation = requestAnimationFrame(tick);
   }
 
   async function begin() {
     if (starting) return;
     starting = true;
-    const restart = stage.dataset.state !== "paused";
+    const previousState=stage.dataset.state;
+    const restart = previousState !== "paused";
     try {
       error.hidden = true;
       if (!restart && inputHold) {
@@ -549,20 +767,32 @@
         inputHold = false;
         stopTrigger();
         stopReloadClock();
-        shotEffects.reset();
         pendingShots.length = 0;
         lastShotFrame = -Infinity;
         lastFreeShot = 0;
-        perfect = null;
         windowShattered = false;
-        track.currentTime = 0;
+        if(performanceLog) {
+          performanceLog.frames.length=0;
+          performanceLog.render.length=0;
+          performanceLog.slow=null;
+        }
+        run = level.createRun(level.duration, { autoEntrance:true });
+        if (inspectPhase) {
+          if(previousState!=="inspect") seedInspection();
+          track.currentTime = music.toMusic(inspectionTime());
+        } else {
+          shotEffects.reset();
+          perfect=null;
+          shotHistory=null;
+          track.currentTime=0;
+        }
       }
-      streetAudio.resume();
+      resumeAudio();
       const playing = track.play();
       if (restart) document.documentElement.requestFullscreen?.().catch(() => {});
       await playing;
-      if (restart) run = level.createRun(Number.isFinite(track.duration) ? track.duration : level.duration);
       clock.reset(track.currentTime, performance.now() / 1000);
+      if(performanceLog) performanceLog.last=0;
       setStatus("running");
       startReloadClock();
       animation = requestAnimationFrame(tick);
@@ -590,8 +820,8 @@
 
   function act(repeat = false, reloadRequested = false) {
     if (stage.dataset.state !== "running") return false;
-    const time = inputHold ? routeTime()
-      : perfect || track.currentTime < run.timeline[4].start ? track.currentTime : songTime();
+    const time = inputHold ? routeTime() : perfect ? music.toStory(songTime())
+      : track.currentTime < run.timeline[4].start ? track.currentTime : songTime();
     const before = perfect?.snapshot();
     const source = perfect ?? run;
     let applied;
@@ -618,7 +848,7 @@
     if (inputHold && !waitingForAction()) {
       inputHold = false;
       clock.reset(track.currentTime, performance.now() / 1000);
-      streetAudio.resume();
+      resumeAudio();
       track.play().then(() => {
         if (stage.dataset.state === "running") animation = requestAnimationFrame(tick);
       }).catch(() => {
@@ -678,6 +908,7 @@
 
   function actionDown(control) {
     if (trigger || !act()) return;
+    if (perfect) return;
     trigger = { control, next:performance.now()+repeatShotInterval, frame:requestAnimationFrame(repeatTrigger) };
   }
 
@@ -726,7 +957,66 @@
   track.addEventListener("waiting", () => { waiting = true; });
   track.addEventListener("playing", () => { waiting = false; });
   track.addEventListener("ended", finish);
-  Promise.all([art.ready, opening.ready, street.ready]).then(() => {
+  function inspectionTime() {
+    const fraction = Math.min(.999, Math.max(0,Number(search.get("at") ?? .5) || 0));
+    return inspectPhase.start+(inspectPhase.end-inspectPhase.start)*fraction;
+  }
+
+  function seedInspection() {
+    shotEffects.reset();
+    perfect = window.ChumaPerfect.create();
+    shotHistory = window.ChumaPerfect.create();
+    perfect.advance(inspectionTime());
+    for (const event of perfect.takeEvents()) {
+      if (event.type==="shoot" && !["rocket","rifle"].includes(event.weapon) || event.type==="door603-impact") {
+        recordShot({...event,markOnly:true});
+      }
+    }
+  }
+
+  function showInspection() {
+    seedInspection();
+    setStatus("inspect");
+    const picker = document.createElement("select");
+    picker.setAttribute("aria-label","Сцена");
+    picker.style.cssText = "position:absolute;top:8px;left:8px;z-index:5;opacity:.38";
+    for (const {id} of previewPhases) picker.add(new Option(id,id,id===inspectPhase.id,id===inspectPhase.id));
+    picker.addEventListener("change",() => {
+      search.set("chumaScene",picker.value);
+      location.search = search.toString();
+    });
+    const show = document.createElement("button");
+    show.textContent = "▶";
+    show.setAttribute("aria-label","Играть с этого места");
+    show.style.cssText = "position:absolute;top:8px;right:8px;z-index:5;opacity:.38";
+    const capture = document.createElement("button");
+    capture.textContent = "PNG";
+    capture.setAttribute("aria-label","Сохранить игровой кадр");
+    capture.style.cssText = "position:absolute;top:8px;right:44px;z-index:5;opacity:.38";
+    capture.addEventListener("click",() => {
+      paint();
+      const picture=document.createElement("canvas");
+      picture.width=width;
+      picture.height=height;
+      const copy=picture.getContext("2d");
+      copy.drawImage(world,0,0);
+      copy.drawImage(overlay,0,0);
+      const link=document.createElement("a");
+      link.href=picture.toDataURL("image/png");
+      link.download="chuma-" + inspectPhase.id + ".png";
+      link.click();
+    });
+    show.addEventListener("click",() => {
+      picker.remove();
+      show.remove();
+      capture.remove();
+      begin();
+    });
+    stage.append(picker,capture,show);
+  }
+  Promise.all([art.ready, opening.ready, street.ready, window.ChumaChapterBoss.ready, window.ChumaKobaStreet.ready,
+    window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready]).then(() => {
+    if (inspectPhase) showInspection();
     paint();
     launch.disabled = false;
   }).catch(reason => {

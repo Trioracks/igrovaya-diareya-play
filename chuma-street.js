@@ -101,8 +101,9 @@
       }
       if (truck) {
         const phase = reducedMotion ? 1 : Math.floor(truck.age*11.4)%truckFrames.length;
-        drawn.push({ ...truck, image:truckFrames[phase], width:truckWidth, height:truckWidth*24/44,
-          sideX:-1, sideZ:0, shade:.98 });
+        const width = truck.width ?? truckWidth;
+        drawn.push({ ...truck, image:truckFrames[phase], width, height:width*24/44,
+          sideX:truck.sideX ?? -1, sideZ:truck.sideZ ?? 0, shade:truck.shade ?? .98 });
       }
     }
 

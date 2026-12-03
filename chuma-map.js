@@ -36,7 +36,10 @@
     }
 
     function intact(first, last) {
-      if (material === 'plaster') {
+      if (material === 'hallPlaster') {
+        panel(first, last, y, 1.32, 'hallPaint', shade);
+        panel(first, last, Math.max(y, 1.32), top);
+      } else if (material === 'plaster') {
         panel(first, last, y, y + 0.1, 'wood', 0.63 * shade);
         panel(first, last, y + 0.1, y + 1.03, 'paint', 0.92 * shade);
         panel(first, last, y + 1.03, y + 1.09, 'paint', 0.65 * shade);
@@ -49,7 +52,12 @@
     let cursor = start;
     for (const [left, right, head = 2.25, sill = 0] of openings) {
       intact(cursor, left);
-      panel(left, right, y, y + sill);
+      if (material === 'hallPlaster' && sill) {
+        panel(left, right, y, Math.min(1.32, y + sill), 'hallPaint');
+        panel(left, right, 1.32, y + sill);
+      } else {
+        panel(left, right, y, y + sill);
+      }
       panel(left, right, y + head, top);
       cursor = right;
     }
@@ -94,6 +102,15 @@
     box(x, y - 0.045, z, width, 0.06, depth, 'lamp');
   }
 
+  function hallFixture(x, y, z, width, depth) {
+    box(x - .055, y, z - .048, width + .11, .070, depth + .096, 'metal', .54);
+    box(x, y - .012, z, width, .039, depth, 'lamp', .68);
+    for (let strip = 0; strip < 3; strip++) {
+      box(x + .044, y - .025, z + .039 + strip * depth / 3, width - .088, .022, depth / 3 - .045,
+        'diffuser', strip === 1 ? 1.04 : .96);
+    }
+  }
+
   function crate(x, y, z, w, h, d, shade = 1) {
     box(x, y, z, w, h, d, 'box', shade);
     box(x + w * 0.42, y + h, z + 0.015, w * 0.13, 0.013, d - 0.03, 'wood', 1.15);
@@ -129,10 +146,17 @@
     targets.push(target);
   }
 
-  // The courtyard and vestibule share the ground level with the far side of the block.
-  floor(-25, 74, -17, 91, -0.035, 'road', 0.72);
+  const hallWest = -3.30, hallEast = 2.76, hallTop = 2.93;
+  const officeEast = 6.93, officeBack = 4.12;
+  // Keep the courtyard surface outside the lowered entrance and office floors.
+  floor(-25, 74, -17, -1, -.035, 'road', .72);
+  floor(-25, hallWest, -1, officeBack, -.035, 'road', .72);
+  floor(officeEast, 74, -1, officeBack, -.035, 'road', .72);
+  floor(-25, 74, officeBack, 91, -.035, 'road', .72);
   floor(-27, 24, -10.62, -5.34, -.022, 'road', .90);
-  floor(-27, 24, -5.30, 0, 0, 'paving', .89);
+  floor(-27, 24, -5.30, -1, 0, 'paving', .89);
+  floor(-27, hallWest, -1, 0, 0, 'paving', .89);
+  floor(officeEast, 24, -1, 0, 0, 'paving', .89);
   floor(-29, 24, -14.55, -10.64, 0, 'paving', .84);
   for (const z of [-10.65, -5.43]) {
     box(-27, -.021, z, 51, .11, .13, 'concrete', .90);
@@ -172,7 +196,26 @@
     box(x - .14, 0, billboard.z - .16, .43, .17, .50, 'concrete', .74);
   }
   floor(-1.6, 1.6, -1.65, -1, 0.32, 'paving', .89);
-  floor(-1.58, 1.58, -1, 3.2, 0.32, 'tile', 0.82);
+  const hallSteps = { start:1.34, end:2.29, base:-.10, top:.32, count:3 };
+  const officeFloor = hallSteps.base;
+  const streetWindow = { x:officeEast, near:.25, far:2.86, bottom:.92, top:2.47 };
+  const windowStrike = { x:streetWindow.x, y:1.72, z:1.76 };
+  const lobbyWindow = { near:1.49, far:3.14, bottom:1.04, top:2.48 };
+  const pane = (x, { near, far, bottom, top }) =>
+    [[x,bottom,near], [x,bottom,far], [x,top,far], [x,top,near]];
+  floor(hallWest, hallEast, -1, -.56, .32, 'hallFloor', .88);
+  floor(hallWest, hallEast, -.56, hallSteps.start, hallSteps.base, 'hallFloor', .91);
+  box(hallWest, hallSteps.base, -.60, hallEast - hallWest, .42, .04, 'hallRiser', .89);
+  for (let i = 0; i < hallSteps.count; i++) {
+    const depth = (hallSteps.end - hallSteps.start) / hallSteps.count;
+    const height = (hallSteps.top - hallSteps.base) / hallSteps.count;
+    const y = hallSteps.base + height * (i + 1);
+    const z = hallSteps.start + i * depth;
+    box(hallWest, y - height, z, hallEast - hallWest, height, depth, 'hallRiser', .88);
+    floor(hallWest, hallEast, z, z + depth, y+.003, 'hallFloor', .98);
+    box(hallWest, y - .023, z - .018, hallEast - hallWest, .025, .049, 'hallRiser', 1.19);
+  }
+  floor(hallWest, hallEast, hallSteps.end, 3.2, .32, 'hallFloor', 1.04);
   box(-1.6, 0, -2.35, 3.2, 0.16, 0.7, 'paving');
   box(-1.6, 0, -1.65, 3.2, 0.32, 0.65, 'paving');
   const groundWindows = [[-4.77, -3.09], [3.23, 4.93], [6.43, 7.94]];
@@ -182,7 +225,7 @@
   box(-8.3, 0, -1.018, 6.7, .08, .14, 'paving', .73);
   box(1.6, 0, -1.018, 7.6, .08, .14, 'paving', .73);
   for (const [left, right] of groundWindows) {
-    if (left !== 3.23) box(left, 1.34, -.989, right - left, 1.33, .055, 'windowGlow', .87);
+    box(left, 1.34, -.989, right - left, 1.33, .055, 'windowGlow', .87);
     box(left - .12, 1.26, -1.15, right - left + .24, .12, .29, 'paving', .78);
     box(left - .105, 1.34, -1.04, .135, 1.39, .12, 'wood', .73);
     box(right - .015, 1.34, -1.04, .12, 1.39, .12, 'wood', .73);
@@ -199,64 +242,104 @@
   }
   box(-1.32, 2.80, -1.66, 2.65, 0.17, .81, 'paving', .79);
   fixture(-.23, 2.763, -1.42, .47, .18);
-  wall('x', -1.58, -1, 3.2, 0.32, 2.93, 'plaster');
-  wall('x', 1.58, -1, 2.92, .32, 2.93, 'plaster', [[.20,1.57,2.23], [1.84,2.83,1.98,1.04]], .85);
-  wall('z', 2.92, 1.58, 1.76, .32, 2.93, 'plaster', [], .85);
-  wall('x', 1.76, 2.92, 3.2, .32, 2.93, 'plaster', [], .85);
-  frame('x', 1.58, .20, 1.57, .32, 2.23);
-  frame('x', 1.58, 1.84, 2.83, 1.36, .94, 'wood');
-  box(1.43, 1.34, 1.79, .32, .073, 1.10, 'wood', .92);
-  box(1.54, 1.36, 2.298, .083, .92, .042, 'wood', .82);
-  sign('КОНСЬЕРЖКА', 1.565, 2.64, .89, 1.16, .15, -pi/2, 'notice');
+  wall('x', hallWest, -1, 6.32, hallSteps.base, hallTop, 'hallPlaster', [], .82);
+  wall('x', hallEast, -1, officeBack, officeFloor, hallTop, 'hallPlaster', [
+    [-.09,1.31,2.43], [lobbyWindow.near,lobbyWindow.far,lobbyWindow.top-officeFloor,lobbyWindow.bottom-officeFloor],
+  ], .94);
+  frame('x', hallEast, -.09, 1.31, officeFloor, 2.43);
+  frame('x', hallEast, lobbyWindow.near, lobbyWindow.far, lobbyWindow.bottom, lobbyWindow.top-lobbyWindow.bottom);
+  box(hallEast-.18, lobbyWindow.bottom-.069, lobbyWindow.near-.08, .38, .076, 1.81, 'wood', 1.11);
+  sign('КОНСЬЕРЖКА', hallEast-.025, 2.55, .61, 1.21, .19, -pi/2, 'notice');
+  box(hallEast+.035, officeFloor+.02, -.14, .045, 2.36, .10, 'wood', .80);
+  box(hallEast+.068, 1.09, -.113, .043, .115, .16, 'metal', .97);
 
-  // The door is on the right on entry and on the left when coming back down the stairs.
-  floor(1.58, 5.19, -.99, 2.92, .32, 'tile', .84);
-  floor(1.76, 5.19, 2.92, 3.18, .32, 'tile', .84);
-  floor(1.58, 1.76, 2.92, 3.2, .32, 'tile', .82);
-  ceiling(1.58, 5.19, -.99, 3.2, 2.93, 'plaster', .78);
-  wall('x', 5.18, -.99, 3.18, .32, 2.93, 'plaster', [], .83);
-  wall('z', 3.17, 1.76, 5.18, .32, 2.93, 'plaster', [], .86);
-  box(3.20, 1.28, -.99, 1.76, .073, .30, 'wood', .89);
-  for (const x of [3.23,4.90]) box(x, 1.36, -.969, .052, 1.29, .080, 'wood', .84);
-  fixture(3.24, 2.84, 1.07, .50, .26);
-  table(2.42, .32, 1.99, 1.62, .87, .64, 'wood');
-  box(2.58, 1.197, 2.003, .42, .031, .25, 'screen', .83);
-  box(2.61, 1.224, 2.018, .19, .035, .12, 'wood', .83);
-  box(3.48, 1.191, 2.374, .227, .106, .138, 'dark', .73);
-  box(3.61, 1.276, 2.42, .106, .042, .054, 'metal', .87);
-  table(2.96, .32, 2.67, .53, .47, .46, 'wood');
-  box(2.96, .72, 3.072, .53, .62, .081, 'wood', .81);
-  box(5.123, 1.84, 1.55, .082, .090, 1.28, 'wood', .88);
-  for (const [z, cloth] of [[1.75,'burgundy'],[2.12,'green'],[2.51,'taxiVinyl']]) {
-    box(5.065, 1.856, z, .084, .083, .045, 'metal', .88);
-    box(4.986, .98, z - .126, .16, .835, .245, cloth, .90, [.015,.010,.035,.038]);
-    box(4.94, 1.13, z - .16, .15, .55, .11, cloth, .81);
-    box(4.954, 1.19, z + .071, .14, .53, .09, cloth, .75);
-    box(4.968, 1.28, z - .044, .017, .384, .028, 'dark', .73);
+  floor(hallWest, -1.58, 3.2, 6.32, .32, 'hallFloor', .76);
+  ceiling(hallWest, -1.58, 3.2, 6.32, 2.64, 'hallCeiling', .78);
+  wall('z', 6.32, hallWest, -1.58, .32, 2.77, 'hallPlaster', [], .68);
+  for (const z of [3.52,4.97]) {
+    box(hallWest+.02, .32, z, .065, 2.07, .77, 'wood', .76);
+    frame('x', hallWest+.03, z, z+.77, .32, 2.07);
+    box(hallWest+.091, 1.30, z+.60, .03, .038, .13, 'metal', 1.07);
+    hallFixture(-2.87, 2.59, z+.38, .74, .34);
   }
-  ceiling(-1.58, 1.58, -1, 3.2, 2.93, 'plaster', 0.82);
+
+  floor(hallEast, officeEast, -.99, officeBack, officeFloor, 'hallFloor', .94);
+  ceiling(hallEast, officeEast, -.99, officeBack, hallTop, 'hallCeiling', .92);
+  wall('z', -.877, hallEast, officeEast, officeFloor, hallTop, 'hallPlaster', [], .83);
+  wall('z', officeBack, hallEast, officeEast, officeFloor, hallTop, 'hallPlaster', [], .86);
+  wall('x', officeEast, -.99, officeBack, officeFloor, hallTop, 'hallPlaster',
+    [[streetWindow.near,streetWindow.far,streetWindow.top-officeFloor,streetWindow.bottom-officeFloor]], .87);
+  frame('x', officeEast, streetWindow.near, streetWindow.far, streetWindow.bottom, streetWindow.top-streetWindow.bottom);
+  box(officeEast-.16, streetWindow.bottom-.065, streetWindow.near-.085, .35, .080, 2.78, 'wood', 1);
+  hallFixture(4.03, 2.862, 2.53, 1.48, .72);
+
+  const deskTop = officeFloor + .94;
+  table(3.13, officeFloor, 3.25, 3.23, .94, .74, 'foyerWood');
+  box(3.265, deskTop, 3.472, .79, .110, .46, 'crtPlastic', .96);
+  box(3.319, deskTop+.110, 3.55, .68, .505, .39, 'crtPlastic', 1.15);
+  box(3.358, deskTop+.148, 3.529, .609, .425, .048, 'dark', .93);
+  box(3.403, deskTop+.190, 3.522, .51, .318, .023, 'glass', .84);
+  box(3.32, deskTop+.034, 3.456, .49, .027, .016, 'metal', 1.04);
+  for (const x of [3.17,5.63]) {
+    box(x, officeFloor+.065, 3.28, .68, .75, .68, 'foyerWood', .84);
+    for (let row = 0; row < 3; row++) {
+      const y = officeFloor+.085 + row * .236;
+      box(x+.025, y, 3.244, .63, .21, .044, 'foyerWood', 1.15);
+      box(x+.238, y+.112, 3.22, .21, .032, .043, 'metal', 1.35);
+    }
+  }
+  box(4.45, 1.40, 4.003, 1.72, .87, .11, 'dark', .75);
+  for (let row = 0; row <= 3; row++) box(4.45, 1.40 + row * .278, 3.89, 1.72, .036, .17, 'foyerWood', 1.15);
+  for (let column = 0; column <= 6; column++) box(4.45 + column * .28, 1.40, 3.89, .040, .87, .17, 'foyerWood', 1.11);
+  sign('ДЕКАБРЬ', 3.76, 1.82, officeBack, .49, .62, pi, 'calendar');
+  box(6.23, officeFloor, 3.29, .55, 1.48, .63, 'metal', .88);
+  for (let row = 0; row < 4; row++) {
+    const y = officeFloor+.041 + row * .349;
+    box(6.265, y, 3.266, .48, .316, .053, 'metal', 1.04);
+    box(6.42, y+.183, 3.249, .18, .052, .024, 'box', 1.10);
+  }
+  box(3.94, officeFloor+.36, 2.74, .60, .10, .50, 'taxiVinyl', .87);
+  box(3.91, officeFloor+.39, 2.70, .66, .72, .10, 'taxiVinyl', .94);
+  box(4.18, officeFloor+.055, 2.95, .10, .31, .10, 'metal', .82);
+  box(3.87, officeFloor+.017, 2.92, .74, .055, .13, 'metal', .78);
+  const cup = [[5.785,3.635],[5.824,3.598],[5.892,3.598],[5.931,3.635],
+    [5.931,3.702],[5.892,3.738],[5.824,3.738],[5.785,3.702]];
+  for (let i = 0; i < cup.length; i++) {
+    const [x,z] = cup[i];
+    const [nextX,nextZ] = cup[(i+1)%cup.length];
+    face([[x,deskTop,z],[nextX,deskTop,nextZ],[nextX,deskTop+.14,nextZ],[x,deskTop+.14,z]],
+      'crtPlastic', .99 + i % 4 * .071);
+  }
+  face(cup.map(([x,z]) => [x,deskTop+.139,z]), 'dark', .94);
+  for (const y of [deskTop+.042,deskTop+.116]) box(5.912,y,3.648,.066,.020,.027,'crtPlastic',1.18);
+  box(5.965,deskTop+.060,3.648,.020,.064,.027,'crtPlastic',1.18);
+
+  floor(officeEast, 14.4, -4.7, 9.1, .02, 'road', .70);
+  wall('x', 13.91, -4.7, 9.1, .02, 9.7, 'dark', [], .67);
+  for (const z of [-3.24,-1.47,.34,2.14,3.94,5.74,7.54]) {
+    for (const y of [2.95,4.88,6.83]) {
+      box(13.85, y, z, .08, .84, .83, 'skyline', .75);
+      box(13.82, y+.12, z+.09, .04, .60, .63, 'glass', .70);
+    }
+  }
+  ceiling(hallWest, hallEast, -1, 3.2, hallTop, 'hallCeiling', .92);
   const liftDoor = { x: 0, y: .32, z: 3.20 };
   const liftReader = { x: .764, y: 1.55, z: 3.102 };
-  const stairDoor = { x: .925, y: .324, z: 3.177, w: .755, h: 2.144, d: .058, material: 'vestibuleDoor' };
+  const stairDoor = { x: .925, y: .324, z: 3.177, w: .755, h: 2.144, d: .058, material: 'wood' };
   const stair = { x: .902, width: .856, start: 3.43, end: 6.35, base: .32, top: 3, count: 14 };
-  wall('z', liftDoor.z, -1.58, 1.76, .32, 2.93, 'plaster', [[-.612,.612,2.32], [.911,1.696,2.16]]);
-  frame('z', liftDoor.z, -.612, .612, .32, 2.32, 'burgundy');
+  wall('z', liftDoor.z, -1.58, hallEast, .32, hallTop, 'hallPlaster', [[-.612,.612,2.32], [.911,1.696,2.16]]);
+  wall('z', liftDoor.z, hallWest, -1.58, 2.64, hallTop, 'hallPlaster', [], .78);
+  frame('z', liftDoor.z, -.612, .612, .32, 2.32, 'metal');
+  box(-.627, 2.64, 3.102, 1.254, .22, .13, 'liftRed', .82);
+  box(-.217, 2.694, 3.085, .434, .107, .026, 'liftLamp', .95);
   frame('z', stairDoor.z + .02, .911, 1.696, .32, 2.16, 'metal');
-  sign('ЛИФТ', 0, 2.813, liftDoor.z, .59, .156, pi, 'plaque');
   sign('ЛЕСТНИЦА', 1.303, 2.665, stairDoor.z, .77, .163, pi, 'notice');
   box(liftReader.x - .066, 1.34, 3.122, .132, .254, .074, 'dark', .94);
   box(liftReader.x - .060, 1.507, 3.108, .120, .050, .018, 'metal', 1.21);
   box(liftReader.x - .059, 1.381, 3.108, .118, .031, .019, 'metal', 1.26);
   floor(stair.x, stair.x + stair.width, 3.2, stair.start, stair.base, 'concrete', .88);
-  fixture(-.27, 2.825, 2.44, .48, .19);
-  fixture(-0.27, 2.86, 0.65, 0.54);
-  for (let column = 0; column < 3; column += 1) {
-    for (let row = 0; row < 2; row += 1) {
-      const pos = -0.45 + column * 0.32;
-      box(1.42, 1.46 + row * 0.24, pos, 0.16, 0.225, 0.29, 'metal', 0.59 + column * 0.12);
-      box(1.406, 1.59 + row * 0.24, pos + 0.06, 0.016, 0.025, 0.16, 'dark');
-    }
-  }
+  hallFixture(-.61, 2.86, 2.34, 1.22, .58);
+  hallFixture(-.56, 2.86, .36, 1.40, .76);
   for (const x of [-6.4, 3.6]) {
     box(x, 0, -4, 1.95, 0.38, 0.53, 'concrete', 0.64);
     box(x + 0.09, 0.38, -3.96, 1.77, 0.09, 0.46, 'wood');
@@ -868,10 +951,12 @@
     corpse: { x: 1.31, y: .709, z: 3.68 },
     liftSeam: { x: liftDoor.x, y: liftDoor.y + 1.1, z: liftDoor.z - .028 },
     lift: subject(liftReader.x, liftReader.y - .047, liftReader.z - .027, .125, .17),
-    liftDoor, liftReader, stairDoor, stair,
+    liftDoor, liftReader, stairDoor, stair, hallSteps, hallEast, officeFloor, officeEast,
     key: subject(3.06, 1.205, 2.23, .23, .102),
-    pistol: subject(3.35, 1.207, 2.19, .37, .168),
-    window: [[3.285,1.36,-1.018], [4.88,1.36,-1.018], [4.88,2.64,-1.018], [3.285,2.64,-1.018]],
+    pistol: subject(4.65, deskTop+.017, 3.46, .37, .168),
+    streetWindow, windowStrike,
+    window: pane(officeEast, streetWindow),
+    officeGlass: pane(hallEast, lobbyWindow),
   };
   const introArrival = [
     [0, 1.10, -.255, -6.86, -1.55, -.085, taxiZone],
