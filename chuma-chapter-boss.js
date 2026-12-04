@@ -9,13 +9,18 @@
   const facadeHit = {x:125.34,y:18.05,z:12.17};
   const koba = {x:128.59,y:floor+.013,z:17.25};
   const kitchenStart = {x:127.05,y:17.25,z:12.25,yaw:west,pitch:0};
-  const kitchenFire = {x:126.37,y:17.26,z:12.27,yaw:west,pitch:.016};
+  const kitchenFire = {x:126.22,y:17.26,z:12.53,yaw:west,pitch:.016};
   const corridor = {x:132.56,y:17.20,z:12.13,yaw:west,pitch:0};
   const door603 = {x:131.43,y:16.76,z:15.5};
   const kobaEntry = {x:130.39,y:17.24,z:15.55,yaw:-.61,pitch:-.07};
   const finalFire = {x:126.34,y:17.30,z:16.61,yaw:west,pitch:.028};
   const highFive = {x:127.89,y:17.27,z:16.55,yaw:.78,pitch:-.10};
   const clamp = n => Math.min(1,Math.max(0,n));
+  const airframeWidth=240, airframeHeight=88;
+  const airframeSize={width:10.45,height:3.98};
+  const panelSites=[[47,40],[93,68],[155,16],[220,66],[118,79],[226,57],[108,27],[183,69]];
+  const tornPanels=[3,0,5,2,7,4,1,6];
+  let airframeArt;
   const hovers = {
     B01:[[110.2,17.50,19.1],[114.4,17.48,12.88]],
     B02:[[114.4,17.48,12.88],[114.7,17.46,12.82]],
@@ -80,8 +85,19 @@
     return {x:at.x+cos*x+sin*sp*y,y:at.y-cp*y,z:at.z-sin*x+cos*sp*y};
   }
 
+  function screenPoint(camera,at) {
+    const sine=Math.sin(camera.yaw), cosine=Math.cos(camera.yaw);
+    const pitchSine=Math.sin(camera.pitch), pitchCosine=Math.cos(camera.pitch);
+    const x=at.x-camera.x,y=at.y-camera.y,z=at.z-camera.z;
+    const forward=x*sine+z*cosine;
+    const depth=forward*pitchCosine+y*pitchSine;
+    if (depth<=.08) return null;
+    const scale=108/(depth*Math.tan(camera.fov*Math.PI/360));
+    return {x:192+(x*cosine-z*sine)*scale,y:108-(y*pitchCosine-forward*pitchSine)*scale};
+  }
+
   function scene(s,sprites,art) {
-    const {id,chapter,progress:p,time,shotAge} = s;
+    const {id,chapter,progress:p,time,automaticShotAge} = s;
     const doorKick=chapter.door603KickProgress ?? .74;
     const geometryState=id==="B06" ? {...s,actionAge:Math.max(0,p-doorKick)*2.65} : s;
     const {boxes,subjects} = globalThis.ChumaChapterApartments.geometry(geometryState,sprites,art);
@@ -90,7 +106,7 @@
     const death=chapter.helicopterDeathProgress ?? .47;
     const fiveContact=chapter.highFiveProgress ?? .72;
     const caught=chapter.rpgCatchProgress ?? .63;
-    const mount={x:helicopter.x+.28,y:helicopter.y-.30,z:helicopter.z+1.79};
+    const mount=airframePoint(helicopter,time,126,54);
     let camera,aim,rocketPickup,screenBlood=0;
     let outgoing=0;
     let incoming=0;
@@ -102,20 +118,16 @@
         camera=worldCamera(eye(kitchenStart,kitchenFire,approach),mix(64,54,approach),.26*(1-approach));
         look(camera,helicopter,.91*ease((p-.19)/.39));
         camera.pitch-=.082*ease((p-.29)/.35);
+        if (p>.55) aim=aimAt(helicopter,1.8,.85);
         break;
       }
       case "B02":
       case "B03": {
         const strafe=id==="B03" ? .094*Math.sin(p*8) : 0;
-        camera=worldCamera({...kitchenFire,z:kitchenFire.z+strafe},54);
+        camera=worldCamera({...kitchenFire,z:kitchenFire.z+strafe},52);
         look(camera,helicopter,.94);
         camera.pitch-=id==="B02" ? mix(.078,.034,ease(p)) : .034;
         aim=aimAt(helicopter,1.8,.85);
-        outgoing=burstAmount(shotAge);
-        if (id==="B03") {
-          incoming=Math.max(pulse(p,.32,.115),pulse(p,.63,.115),pulse(p,.87,.10));
-          camera.roll=.026*incoming*Math.sin(time*31);
-        }
         break;
       }
       case "B04": {
@@ -148,9 +160,7 @@
         camera.yaw+=glance*1.24;
         camera.roll=.019*glance*Math.sin(time*10);
         target=point(window601,{x:131.83,y:16.96,z:18.12},sweep);
-        incoming=Math.max(pulse(p,.28,.13),pulse(p,.57,.17),pulse(p,.82,.16));
         if (p<.43 || p>.81) aim=aimAt(helicopter,2.1,.94);
-        outgoing=burstAmount(shotAge);
         break;
       }
       case "B06": {
@@ -228,30 +238,41 @@
         return null;
     }
 
+    if (/^B0[1-5]$/.test(id)) {
+      const lastCounter=s.counterTrail?.at(-1);
+      if (lastCounter) camera.roll+=.026*pulse(lastCounter.age,.15,.13)*Math.sin(time*39);
+      if (s.weapon==="rotary" && (s.automaticReload==null || s.automaticReload<.052)) outgoing=burstAmount(automaticShotAge);
+      if (id==="B04" && p<.44) aim=aimAt(helicopter,1.8,.85);
+    }
+
     addCity(boxes,subjects,time);
     if (chapter.helicopterDead) {
       const age=id==="B09" ? Math.max(0,p-death)*2.9 : (1-death)*2.9+(id==="B10" ? p*2 : 2+p*2.4);
       const wreckOrigin=hover("B09",death);
-      wreck(boxes,subjects,wreckOrigin,age);
+      wreck(boxes,subjects,wreckOrigin,age,s.airframeHits);
     } else {
       const damage=1-clamp((s.bossHp ?? chapter.bossHp ?? 100)/100);
-      drawHelicopter(boxes,subjects,helicopter,time,damage);
+      drawHelicopter(boxes,subjects,helicopter,time,damage,bossAirframe(s.airframeHits ?? 0));
       if (id==="B01" && p>.48) dropBombs(boxes,subjects,(p-.48)*2.0);
       else if (id==="B02" && p<.25) dropBombs(boxes,subjects,1.04+p*2.1);
       if (outgoing>.02) {
-        const from=facing(camera,.77,.11+(s.barrel ?? 1)*.12,-.26);
-        const goal={x:helicopter.x+.18,y:helicopter.y-.01,z:helicopter.z-.31};
-        const travel=clamp(shotAge/.09);
-        tracer(subjects,point(from,goal,Math.max(0,travel-.27)),point(from,goal,travel),.095);
-        spark(subjects,{x:helicopter.x+.42,y:helicopter.y-.10,z:helicopter.z-.28},.58+.29*outgoing,time);
+        const aimPoint=aim ? screenPoint(camera,{...aim,y:aim.y+aim.height*.58}) : null;
+        const muzzle=globalThis.ChumaChapterWeapons.rotaryMuzzle(s,camera,aimPoint);
+        const from=screenOffset(camera,screenCenter(camera,.92),muzzle.x-192,muzzle.y-108);
+        const site=panelSites[(s.automaticTarget ?? 0)%panelSites.length];
+        const goal=s.automaticTarget==null ? {x:131.35,y:16.88,z:17.57} : airframePoint(helicopter,time,...site);
+        const travel=automaticShotAge/globalThis.ChumaPerfect.automaticTiming.flight;
+        if (travel<1.34) tracer(subjects,point(from,goal,clamp(travel-.34)),point(from,goal,clamp(travel)),.066);
       }
       if (incoming>.025) {
         spark(subjects,mount,.89*incoming,time);
         returnFire(boxes,subjects,mount,target,time,incoming,id,p);
       }
+      airframeImpacts(subjects,s.airframeTrail ?? [],time);
+      counterStrikes(boxes,subjects,s.counterTrail ?? [],camera,time);
     }
-    if (id==="B02" && chapter.kitchenGlassBroken) {
-      windowShards(subjects,Math.max(0,p-(chapter.glassBreakProgress ?? .23))*1.38);
+    if (s.bossGlassAge>=0 && s.bossGlassAge<.79) {
+      windowShards(subjects,s.bossGlassAge);
     }
     return {camera,boxes,subjects,aim,rocketPickup,screenBlood};
   }
@@ -314,12 +335,12 @@
     "А":[14,17,17,31,17,17,17],"Б":[31,16,16,30,17,17,30],
     "С":[15,16,16,16,16,16,15],"О":[14,17,17,17,17,17,14],
     "К":[17,18,20,24,20,18,17],"Т":[31,4,4,4,4,4,4],
-    "Р":[30,17,17,30,16,16,16],
+    "Р":[30,17,17,30,16,16,16],"И":[17,17,19,21,25,17,17],
   };
-  function lettering(ctx,text,x,y,color) {
+  function lettering(ctx,text,x,y,color,stroke=1) {
     for (const symbol of text) {
       alphabet[symbol].forEach((bits,row)=>{
-        for (let col=0;col<5;col++) if (bits & (16>>col)) pixels(ctx,color,x+col,y+row,1,1);
+        for (let col=0;col<5;col++) if (bits & (16>>col)) pixels(ctx,color,x+col,y+row,stroke,stroke);
       });
       x+=6;
     }
@@ -452,15 +473,58 @@
       {yaw:angle,hingeX:a.x+sideX,hingeZ:a.z+sideZ});
   }
 
-  function drawHelicopter(boxes,subjects,at,time,damage,body) {
-    const bank=.089*Math.sin(time*1.1);
-    const strafe=Math.sin(time*1.03)*.12;
-    sprite(subjects,body ?? fuselage(damage>.28,Math.sin(time*9)>.3),at.x,at.y-1.32,at.z,10.45,3.98,
+  function bankAt(time) { return .089*Math.sin(time*1.1); }
+  function strafeAt(time) { return Math.sin(time*1.03)*.12; }
+
+  function airframePoint(at,time,x,y,motion) {
+    const along=(x/airframeWidth-.5)*airframeSize.width;
+    const up=(1-y/airframeHeight)*airframeSize.height;
+    const bank=motion?.bank ?? bankAt(time);
+    const strafe=motion?.strafe ?? strafeAt(time);
+    return {x:at.x+.20+strafe*along+bank*up,y:at.y-1.32+Math.sqrt(1-bank**2)*up,z:at.z+along};
+  }
+
+  function loadAirframe() {
+    const image=new Image();
+    image.src="assets/chuma-boss-helicopter.png";
+    return image.decode().then(()=>{ airframeArt=image; });
+  }
+
+  function bossAirframe(hits) {
+    if (!airframeArt) return fuselage(hits>15,false);
+    const damage=Math.min(tornPanels.length,Math.floor((hits+1)/5));
+    return picture("boss-airframe-"+damage,airframeWidth,airframeHeight,ctx=>{
+      ctx.drawImage(airframeArt,0,0,airframeWidth,airframeHeight);
+      ctx.save();
+      ctx.translate(73,34);
+      ctx.scale(1.06,1.29);
+      lettering(ctx,"СОБАКИ",9,0,"#e5c7a6",1.31);
+      lettering(ctx,"АБСТРАКТА",0,9,"#e5c7a6",1.31);
+      ctx.restore();
+      for (let i=0;i<damage;i++) {
+        const [x,y]=panelSites[tornPanels[i]];
+        const span=3+i%3;
+        polygon(ctx,"#201c1a",[[x-span,y],[x-3,y-3],[x+2,y-2],[x+span,y+1],[x+2,y+4],[x-2,y+3]]);
+        pixels(ctx,"#91664e",x-1,y+3,4,1);
+        pixels(ctx,"#b48f66",x+1,y+2,2,1);
+      }
+      if (damage>0) {
+        ctx.globalCompositeOperation="destination-out";
+        polygon(ctx,"#000",[[218,72],[222,67],[229,68],[240,64],[240,88],[215,88]]);
+        if (damage>=6) polygon(ctx,"#000",[[112,77],[124,76],[129,80],[132,87],[137,88],[109,88]]);
+      }
+    });
+  }
+
+  function drawHelicopter(boxes,subjects,at,time,damage,body,friendly=false,motion) {
+    const bank=motion?.bank ?? bankAt(time);
+    const strafe=motion?.strafe ?? strafeAt(time);
+    sprite(subjects,body ?? bossAirframe(0),at.x,at.y-1.32,at.z,airframeSize.width,airframeSize.height,
       {sideX:strafe,sideZ:1,shade:1.26,rise:{x:bank,y:Math.sqrt(1-bank**2),z:0}});
-    const hub={x:at.x-.14,y:at.y+2.34,z:at.z+.75};
+    const hub=friendly ? {x:at.x-.14,y:at.y+2.34,z:at.z+.75} : airframePoint(at,time,153,-1,motion);
     box(boxes,hub.x-.12,hub.y-.23,hub.z-.12,.24,.31,.24,"metal",1.3);
     box(boxes,hub.x-.23,hub.y-.065,hub.z-.23,.46,.12,.46,"cabSteel",1.4);
-    const spin=time*26;
+    const spin=motion?.spin ?? time*26;
     for (let i=0;i<4;i++) {
       const heading=spin+i*Math.PI/2;
       const tail=Math.sin(heading), straight=Math.cos(heading);
@@ -471,11 +535,11 @@
         [b.x-tail*.48,b.y-.02,b.z+straight*.48],[a.x-tail*.12,a.y-.02,a.z+straight*.12]],"dark",1.03);
       beam(boxes,point(a,b,.92),b,.135,"hallPaint",1.35);
     }
-    const tail={x:at.x+.04,y:at.y+1.79,z:at.z-4.03};
+    const tail=friendly ? {x:at.x+.04,y:at.y+1.79,z:at.z-4.03} : airframePoint(at,time,13,13,motion);
     box(boxes,tail.x-.08,tail.y-.10,tail.z-.10,.20,.20,.20,"metal",1.26);
     sprite(subjects,rotorTail(Math.floor(time*43)%4),tail.x+.12,tail.y-.57,tail.z,.96,1.14,
       {sideX:0,sideZ:1,shade:1.20});
-    if (damage>.18) smoke(subjects,{x:at.x+.2,y:at.y+1.72,z:at.z-.06},time,1.26+damage,.48+damage);
+    if (damage>.18) smoke(subjects,airframePoint(at,time,141,16,motion),time,1.26+damage,.48+damage);
   }
 
   function rotorTail(frame) {
@@ -731,6 +795,78 @@
     }
   }
 
+  function brokenPanel(site) {
+    return picture("torn-panel-"+site,16,13,ctx=>{
+      const [x,y]=panelSites[site];
+      paintParts(ctx,[["#302726","0,5 4,0 13,1 16,6 11,13 3,11"],
+        ["#a37d64","1,5 5,0 13,1 11,4 5,3 3,7"]]);
+      ctx.globalCompositeOperation="source-atop";
+      ctx.drawImage(bossAirframe(0),x-5,y-3,10,7,0,1,16,12);
+      ctx.globalCompositeOperation="source-over";
+      paintParts(ctx,[["#e0c3a0","1,5 4,0 13,1 11,3 5,2 3,6"],
+        ["#b08e70","12,4 15,5 13,9 11,10"],["#160f13",9,11,3,1]]);
+    });
+  }
+
+  function airframeImpacts(subjects,events,time) {
+    for (const {id,p,at,index,age:hitAge} of events) {
+      const site=index%panelSites.length;
+      const origin=airframePoint(hover(id,p),at,...panelSites[site]);
+      if (hitAge<0) continue;
+      if (hitAge<.12) spark(subjects,origin,(.60+index%4*.074)*(1-hitAge/.16),time+index);
+      const random=rand(index*23);
+      for (let i=0;i<3;i++) {
+        if (hitAge>.90 && i>0) break;
+        const plate=i===0 && index%5===3;
+        const side=plate ? Math.sign(panelSites[site][0]-airframeWidth/2) : i===0 ? -1 : 1;
+        const scatter=random();
+        const direction=side*(plate ? 4.2+scatter*1.8 : 1+scatter*2.2);
+        const width=plate ? .77+random()*.25 : i===0 ? .29+random()*.23 : .09+random()*.11;
+        const tumble=plate ? hitAge*1.95*side : index*1.793+i+hitAge*(5.2+i*3.1);
+        const x=origin.x+hitAge*(plate ? 2.71 : 1.22+i*.55);
+        const lift=random();
+        const y=origin.y+hitAge*(plate ? 3.2+lift*.95 : 1.25+lift*1.7)-hitAge*hitAge*5.7;
+        const z=origin.z+hitAge*direction;
+        sprite(subjects,brokenPanel(site),x,y,z,width,width*.78,
+          {sideX:Math.sin(tumble),sideZ:Math.cos(tumble),tiltX:tumble*.65,shade:plate ? 1.42 : 1.26});
+      }
+    }
+  }
+
+  function counterTarget(id,index) {
+    if (index===0) return window601;
+    if (id==="B05") {
+      const {door603}=globalThis.ChumaChapterApartments;
+      const z=[13.91,14.48,15.25,15.66,16.76][index-10] ?? door603.z;
+      const onDoor=Math.abs(z-door603.z)<door603.width/2;
+      return {x:door603.x+(onDoor ? .093 : .116),y:16.84+.27*Math.sin(index*3.2),z,onDoor};
+    }
+    const side=index%2===0 ? -1 : 1;
+    return {x:125.47,y:16.48+(index%4)*.43,z:window601.z+side*(1.08+index%3*.17)};
+  }
+
+  function counterStrikes(boxes,subjects,events,camera,time) {
+    for (const {id,p,at,index,age} of events) {
+      const source=airframePoint(hover(id,p),at,126,54);
+      const hit=counterTarget(id,index);
+      if (age<.28) {
+        spark(subjects,source,(.64+.24*Math.sin(age*153)**2)*(1-age/.38),time);
+        tracerVolley(subjects,source,hit,age+index*.13,Math.max(.22,1-age/.27));
+      }
+      const impactAge=age-.11;
+      if (impactAge<0 || impactAge>.55) continue;
+      // These hit points belong to the window frame or room wall, so the dust stays in the room.
+      const near={...hit,x:hit.x+Math.sign(camera.x-hit.x)*(id==="B05" ? .025 : .15)};
+      if (impactAge<.10) spark(subjects,near,(1-impactAge/.11)*.65,time+index);
+      fragments(boxes,near,impactAge,index===0 ? 6 : 8,.63,index===0 || hit.onDoor ? "wood" : "hallOldPlaster");
+      for (let i=0;i<3;i++) {
+        const size=.14+impactAge*(.84+i*.29);
+        sprite(subjects,smokePuff(i),near.x+impactAge*(.75+i*.32),near.y+impactAge*(.35+i*.21),
+          near.z+(i-1)*(.13+impactAge*.23),size,size,{shade:1.4-impactAge*.87});
+      }
+    }
+  }
+
   function returnFire(boxes,subjects,from,to,time,force,id,p) {
     const wall=id==="B03" ? {...to,x:to.x+.12,z:to.z+.67*Math.sin(p*15)} : to;
     tracerVolley(subjects,from,wall,time+.1,force);
@@ -885,7 +1021,7 @@
     });
   }
 
-  function wreck(boxes,subjects,origin,age) {
+  function wreck(boxes,subjects,origin,age,hits=0) {
     impact(boxes,subjects,origin,age,4.14,true);
     const land=Math.sqrt((origin.y-.54-1.04)/2.24);
     const movingAge=Math.min(land,age);
@@ -898,8 +1034,9 @@
       return;
     }
     const roll=age*1.8;
-    sprite(subjects,wreckPlate(),fall.x,fall.y-1.06,fall.z,4.2,2.44,{sideX:Math.sin(roll),sideZ:Math.cos(roll),
-      tiltX:Math.min(Math.PI/2,roll*.7),shade:1.53});
+    const airframe=airframeArt ? bossAirframe(Math.max(35,hits)) : wreckPlate();
+    sprite(subjects,airframe,fall.x,fall.y-1.06,fall.z,airframeSize.width,airframeSize.height,
+      {sideX:Math.sin(roll),sideZ:Math.cos(roll),tiltX:Math.min(Math.PI/2,roll*.7),shade:.88});
     sprite(subjects,flame(Math.floor(age*11)%4),fall.x+.23,fall.y-.33,fall.z-.34,2.45,2.8,{shade:1.38});
     if (age>=land) {
       smoke(subjects,fall,age,1.92,.96);
@@ -1080,8 +1217,8 @@
     return {...aimAt(wrist,.22,.24),contact:palm};
   }
 
-  const ready=loadKoba();
-  const flight={airframe:()=>fuselage(false,false),helicopter:drawHelicopter,kobaPose:index=>kobaFrames?.[index]?.image,
+  const ready=Promise.all([loadKoba(),loadAirframe()]);
+  const flight={airframe:()=>bossAirframe(28),helicopter:drawHelicopter,kobaPose:index=>kobaFrames?.[index]?.image,
     impact,rocket,tracer,spark,smoke,smokePuff,flame};
   globalThis.ChumaChapterBoss={scene,exterior,ready,flight,portrait:()=>kobaPortrait};
 })();

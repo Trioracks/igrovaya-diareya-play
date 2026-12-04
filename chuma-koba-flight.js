@@ -12,6 +12,8 @@
   const aperture={x:117.80,y:.04,z:37.50};
   const roof={x:108.42,y:11.92,z:47.55};
   const ladderLength=10.19, rungSpacing=.56, halfSpan=.491;
+  const riderFrame={width:232,height:202,worldWidth:2.13,worldHeight:1.88};
+  const ladderCarbine={x:24,y:23,width:138,height:43,muzzleX:26,muzzleY:37};
   const clamp=n=>Math.min(1,Math.max(0,n));
   const point=(x,y,z)=>({x,y,z});
   const interpolate=(a,b,t)=>point(mix(a.x,b.x,t),mix(a.y,b.y,t),mix(a.z,b.z,t));
@@ -78,6 +80,16 @@
 
   function rider(time,heli=aircraft(time)) {
     return offset(ladderCenter(heli,time,riderDepth(time)),.51,.01,-.015);
+  }
+
+  function riderFoot(heli,time) {
+    const step=Math.round((riderDepth(time)+1.54)/rungSpacing);
+    return offset(rungPoint(heli,time,step*rungSpacing,.41),.26,.011,-.065);
+  }
+
+  function carbineMuzzle(foot) {
+    return offset(foot,.025,riderFrame.worldHeight*(1-ladderCarbine.muzzleY/riderFrame.height),
+      riderFrame.worldWidth*(ladderCarbine.muzzleX/riderFrame.width-.5));
   }
 
   function firingEye(time,heli=aircraft(time)) {
@@ -147,7 +159,7 @@
   const launcher=offset(roof,.13,1.42,.65);
   const missEnd=offset(firingEye(107.76),4.15,.84,-8.4);
   const interceptEnd=interpolate(launcher,offset(firingEye(interceptShot),-.28,-.16,2.1),.70);
-  const shotOrigin=offset(firingEye(critical),-.37,-.20,-.26);
+  const shotOrigin=carbineMuzzle(riderFoot(aircraft(critical),critical));
 
   function inbound(time) {
     if (time<firstLaunch) return null;
@@ -160,7 +172,9 @@
 
   function defenseView(time,heli) {
     const bulletAge=clamp((time-critical)/(hitAt-critical));
-    const bulletAt=interpolate(shotOrigin,roofHead,bulletAge);
+    const currentMuzzle=carbineMuzzle(riderFoot(heli,time));
+    const bulletOrigin=interpolate(currentMuzzle,shotOrigin,wave(time,critical+.125,critical+.18));
+    const bulletAt=interpolate(bulletOrigin,roofHead,bulletAge);
     if (time>=cutIn && time<cutOut) {
       let camera;
       if (time<critical+.125) {
@@ -177,7 +191,7 @@
           -1.55,-.15,mix(43,54,fall));
         look(camera,offset(roof,0,mix(1.50,.29,fall),.06));
       }
-      return {camera,external:true,aim:null,bulletAt};
+      return {camera,external:true,aim:null,bulletAt,bulletOrigin};
     }
     const rocket=inbound(time);
     const firstTurn=wave(time,starts.S09,firstLaunch-.035);
@@ -246,6 +260,8 @@
   }
 
   function rifleSide() {
+    const shared=globalThis.ChumaKobaViewmodels?.rifleSide();
+    if (shared) return shared;
     return bitmap("rifle",100,28,ctx=>artParts(ctx,[
       ["#1d181f","0,18 8,14 17,11 23,10 24,7 30,5 31,8 70,7 71,4 75,4 76,7 96,7 98,6 100,6 100,12 78,13 61,15 50,16 45,22 37,23 33,18 21,19 14,23 9,27 2,26"],
       ["#675047","2,20 10,15 21,12 34,12 38,15 34,18 20,18 14,21 7,25 3,24"],
@@ -274,6 +290,11 @@
     loadSheet("assets/chuma-goblin-poses.png",2172,724),loadSheet("assets/chuma-roof-wolf.png",2172,724),
     loadSheet("assets/chuma-headless-runners.png",2195,716)]).then(([actions,goblin,wolf,runners])=>{
     actorAssets={actions,goblin,wolf,runners};
+    const corpses=globalThis.ChumaCorpse;
+    if (corpses) {
+      fallingWolf=corpses.create(texturedWolf(1),{profile:"wolfFalling",thicknessScale:1.55});
+      roofCorpse=corpses.create(texturedWolf(2),{profile:"wolf",thicknessScale:1.58});
+    }
   }) : Promise.resolve();
 
   function friendlyHelicopter() {
@@ -345,19 +366,24 @@
   function hangingPose(shooting) {
     const source=actorAssets.actions;
     if (!source) return fx.kobaPose(0);
-    return bitmap(shooting ? "koba-ladder-shoot" : "koba-ladder-climb",232,202,ctx=>{
+    return bitmap(shooting ? "koba-ladder-shoot" : "koba-ladder-climb",riderFrame.width,riderFrame.height,ctx=>{
       if (!shooting) {
         ctx.drawImage(source,1030,527,430,486,17,0,179,202);
       } else {
         ctx.drawImage(source,1036,714,425,298,23,80,176,122);
         ctx.drawImage(source,1036,26,425,245,23,0,176,101);
-        ctx.save();
-        ctx.translate(155,57);
-        ctx.scale(-1,1);
-        ctx.drawImage(rifleSide(),0,-22,136,30);
-        ctx.restore();
-        ctx.drawImage(source,1132,120,59,39,63,38,25,16);
-        ctx.drawImage(source,1245,106,43,34,111,32,18,14);
+        const {x,y,width,height}=ladderCarbine;
+        const grips=globalThis.ChumaKobaViewmodels?.rifleGrips();
+        if (grips) {
+          ctx.clearRect(55,34,29,21);
+          ctx.clearRect(110,33,19,16);
+          ctx.drawImage(grips.sleeve,62,46,41,13);
+        }
+        ctx.drawImage(rifleSide(),x,y,width,height);
+        if (grips) {
+          ctx.drawImage(grips.support,46,37,24,24);
+          ctx.drawImage(grips.rear,102,40,23,24);
+        }
       }
       const hip=shooting ? [112,95] : [104,97];
       artParts(ctx,[
@@ -458,10 +484,10 @@
       const shoot=time>=cutIn && time<critical+.125;
       const image=hangingPose(shoot);
       if (!image) return;
-      const feet=offset(toeRight,.26,.011,-.065);
-      sprite(subjects,image,feet.x,feet.y,feet.z,2.13,1.88,
+      const feet=riderFoot(heli,time);
+      sprite(subjects,image,feet.x,feet.y,feet.z,riderFrame.worldWidth,riderFrame.worldHeight,
         {sideX:0,sideZ:1,flip:!shoot,shade:1.15});
-      if (shoot && time>=critical) fx.spark(subjects,offset(shotOrigin,-.34,.04,-.13),.65,time);
+      if (shoot && time>=critical) fx.spark(subjects,carbineMuzzle(feet),.55,time);
       if (!shoot) {
         const rifle=rifleSide();
         sprite(subjects,rifle,feet.x+.14,feet.y+.62,feet.z-.21,.84,.234,
@@ -832,8 +858,7 @@
     const image=detailed ? texturedWolf(stage) : wolfImage(art,age>=0,age<.14);
     const at=offset(roof,-.54*fall,.016,.28*fall);
     const [, ,width,height]=wolfPoses[stage];
-    if (stage===1 && detailed && globalThis.ChumaCorpse) {
-      fallingWolf??=globalThis.ChumaCorpse.create(image,{profile:"wolfFalling",thicknessScale:1.55});
+    if (stage===1 && fallingWolf) {
       const tilt=mix(.07,1.43,fall);
       const along=Math.sin(tilt);
       fallingWolf.draw(subjects,{...at,groundY:roof.y+.032,sideX:.18,sideZ:.98,
@@ -842,8 +867,7 @@
     } else if (stage<2) {
       sprite(subjects,image,at.x,at.y,at.z,detailed ? width*wolfPhysical : 1.52,detailed ? height*wolfPhysical : 1.93,
         {sideX:.18,sideZ:.98,shade:1.19,tiltX:-fall*.96});
-    } else if (detailed && globalThis.ChumaCorpse) {
-      roofCorpse??=globalThis.ChumaCorpse.create(image,{profile:"wolf",thicknessScale:1.58});
+    } else if (roofCorpse) {
       const pose={...offset(at,-.21,0,.03),groundY:roof.y+.032,sideX:.18,sideZ:.98,rise:{x:-.98,y:0,z:.18},
         width:width*wolfPhysical,height:height*wolfPhysical,shade:1.14};
       roofCorpse.draw(subjects,pose);
@@ -865,7 +889,7 @@
     }
   }
 
-  function bullet(subjects,at,time) {
+  function bullet(subjects,origin,at,time) {
     const image=bitmap("airborne-bullet",14,40,ctx=>artParts(ctx,[
       ["#482e29","7,0 11,4 14,12 14,27 11,36 8,40 4,38 1,31 0,13 3,5"],
       ["#a86741","7,1 9,5 12,13 12,26 10,34 7,37 4,34 2,26 2,14 4,6"],
@@ -873,9 +897,9 @@
       ["#f1cb94",5,15,2,14],["#503735",2,30,9,3],["#d1975a",4,32,5,1],
     ]));
     const t=clamp((time-critical)/(hitAt-critical));
-    const back=interpolate(shotOrigin,roofHead,t-.049),tip=offset(at,-.05,0,0);
+    const back=interpolate(origin,roofHead,Math.max(0,t-.049)),tip=offset(at,-.05,0,0);
     fx.tracer(subjects,back,tip,.11,image);
-    fx.tracer(subjects,interpolate(shotOrigin,roofHead,t-.131),back,.030);
+    if (t>.049) fx.tracer(subjects,interpolate(origin,roofHead,Math.max(0,t-.131)),back,.030);
   }
 
   function missile(boxes,subjects,flight,time) {
@@ -978,7 +1002,7 @@
     const t=roadTime(s);
     const heli=aircraft(t);
     const {boxes,subjects}=boss.exterior(t);
-    let camera,aim,external=false,ladderHold=false,rifleLowered=false,bulletAt;
+    let camera,aim,external=false,ladderHold=false,rifleLowered=false,bulletAt,bulletOrigin;
     const lowering=wave(t,100.77,101.25);
     if (s.id==="S08") {
       const early=t<102.035;
@@ -995,7 +1019,7 @@
       drawKamikazes(boxes,subjects,art,t);
     } else if (s.id==="S09") {
       const plan=defenseView(t,heli);
-      ({camera,aim,external,bulletAt}=plan);
+      ({camera,aim,external,bulletAt,bulletOrigin}=plan);
     } else {
       camera=farewell(t,heli);
       external=true;
@@ -1005,7 +1029,7 @@
     boxes.push(...streetGeometry());
     streetFires(subjects,t);
     drawLadder(boxes,heli,t,lowering);
-    fx.helicopter(boxes,subjects,heli,t,0,friendlyHelicopter());
+    fx.helicopter(boxes,subjects,heli,t,0,friendlyHelicopter(),true);
     if (s.id==="S08" || s.id==="S09") drawWolf(subjects,boxes,art,t);
     if (s.id==="S09") {
       const flight=inbound(t);
@@ -1016,7 +1040,7 @@
         fx.tracer(subjects,interpolate(from,interceptEnd,Math.max(0,travel-.31)),interpolate(from,interceptEnd,travel),.041);
       }
       if (t>=intercept && t<109.78) fx.impact(boxes,subjects,interceptEnd,t-intercept,2.38,true);
-      if (t>=critical && t<hitAt) bullet(subjects,bulletAt,t);
+      if (t>=critical && t<hitAt) bullet(subjects,bulletOrigin,bulletAt,t);
     }
     if (s.id==="S10") groundFire(subjects,t,heli);
     camera.external=external;
@@ -1024,6 +1048,7 @@
       camera.ladderGrip=supportAnchors(camera,heli,t);
       if (s.id==="S08" && t>=101.54 && t<102.035) camera.kobaPose="ladderFeet";
       else if (ladderHold) camera.kobaPose="ladder";
+      else if (s.id==="S08" && t>=102.035 && t<102.39) camera.rifleRaise=wave(t,102.035,102.39);
       else if (rifleLowered) camera.kobaPose="lowered";
       else if (s.id==="S09" && t>=109.92 && t<cutIn) camera.kobaPose="sights";
       if (t>=102.23) visibleHarness(boxes,heli,t,camera);

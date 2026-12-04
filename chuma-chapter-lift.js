@@ -292,11 +292,13 @@
       }
     } else if (id==="L05") {
       const land=clamp(p/.193);
-      const deathAge=chapter.liftDemonDead ? actionAge-.64 : -Infinity;
+      const deathAge=chapter.liftDemonDead ? s.activeGoblinFight ? s.encounterDefeatAge*1.7+.05 : actionAge-.64 : -Infinity;
       const fall=ease((deathAge-.11)/.48);
-      const lunge=ease((p-.24)/.11)*(1-ease((p-.37)/.16));
-      const x=center+mix(.06,.08,land)-.16*lunge;
-      const z=threshold-.84+.64*land-.165*lunge;
+      const strike=s.demonAttackAge;
+      const lunge=s.activeGoblinFight ? 1-ease(strike/.29) : ease((p-.24)/.11)*(1-ease((p-.37)/.16));
+      const sidestep=chapter.passedLiftDemon ? ease(s.encounterPassAge/.25) : 0;
+      const x=center+mix(.06,.08,land)-.16*lunge-.68*sidestep;
+      const z=threshold-.84+.64*land-.165*lunge-.22*sidestep;
       const h=y+2.42*(1-land**2);
       camera.fov=mix(49,62,ease(p/.24));
       camera.pitch=mix(.62,-.19,ease(p/.28))-.38*fall;
@@ -318,7 +320,8 @@
         if (fall>.22) sprites.demonCorpse.draw(subjects,{...pose,groundShadow:false});
         else subjects.push({...pose,image:fall>.28 ? sprites.falling : sprites.kneel});
       } else {
-        const frame=shotAge<.14 ? sprites.hurt : lunge>.64 ? sprites.swipe : p>.19 && p<.38 ? sprites.windup
+        const windup=s.activeGoblinFight ? s.activeAim : p>.19 && p<.38;
+        const frame=shotAge<.14 ? sprites.hurt : lunge>.64 ? sprites.swipe : windup ? sprites.windup
           : land<.89 ? sprites.falling : sprites.demon;
         sprite(subjects,frame,x,h+.014,z,sprites.demonSize.width,sprites.demonSize.height,
           {shade:shotAge<.13 ? 1.16 : 1.05,primary:true,tiltX:shotAge<.14 ? -.12 : .12*lunge});
@@ -346,6 +349,7 @@
       const rattle=Math.sin(actionAge*64)*release*(1-release);
       const settled=Number.isFinite(actionAge) ? rattle : 0;
       camera.z+=.47*release+2.07*step;
+      if (chapter.passedLiftDemon) camera.x+=.51*Math.sin(Math.PI*step);
       camera.y+=.035*Math.sin(step*4*Math.PI)*Math.sin(step*Math.PI);
       camera.roll=stop*.133*(1-step)+.031*settled;
       camera.fov=52;
@@ -354,6 +358,10 @@
     }
     if (chapter.liftDemonDead && id!=="L05") {
       drawLiftBody(subjects,y,sprites);
+    }
+    if (chapter.passedLiftDemon && id!=="L05") {
+      sprite(subjects,crash ? sprites.kneel : sprites.demon,center-.60,y+.014,threshold-.42,
+        sprites.demonSize.width,sprites.demonSize.height,{shade:1.04});
     }
     if (id==="L01" && map) {
       const door=map.foyer.liftDoor;

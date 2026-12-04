@@ -4,11 +4,16 @@
 
   const magazineSize = 12;
   const reloadDuration = .78;
+  const pistolReloadDuration = .48;
+  const pistolShotGap = .14;
   const shotgunTiming = Object.freeze({start:.12,lock:.28,end:.50});
   const automaticBarrels = 3;
+  const automaticMagazine = 26;
+  const automaticTiming = Object.freeze({interval:.114, flight:.065, lower:.34, sound:.38, load:.62, end:1.06});
   const koba = root.ChumaKobaCues ?? (typeof module!=="undefined" && module.exports
     ? require("./chuma-koba-cues.js") : null);
   const doorTiming = Object.freeze({ stall:.39, open:.91, startWalk:1.01, exit:1.89 });
+  const stairFight = Object.freeze({windup:.30,strike:.43,firstShot:.53,secondShot:.64,death:.68,landed:.865});
   const interactionTiming = Object.freeze({
     pistol: { contact:.26, duration:.79 },
     "card-pickup": { contact:.24, duration:.58 },
@@ -82,8 +87,10 @@
     railScene("F04F",57.12,60.16,{action:"reload",at:.40,marks:[
       [.15,{},"run"], [.56,{equip:"pistol",ammo:12},"reload"], [.95,{floor:5},"step"],
     ]}),
-    railScene("F05A",60.16,62.98,{action:"shoot",at:.33,marks:[
-      [.33,{},"shoot"], [.42,{},"shoot"], [.51,{floor5DemonDead:true},"demon-death"],
+    railScene("F05A",60.16,62.98,{action:"shoot",at:stairFight.firstShot,marks:[
+      [.11,{},"step"], [.24,{},"step"], [stairFight.strike,{},"demon-strike"],
+      [stairFight.firstShot,{},"shoot"], [stairFight.secondShot,{},"shoot"],
+      [stairFight.death,{floor5DemonDead:true},"demon-death"],
     ]}),
     railScene("F06A",62.98,66.71,{action:"shoot",at:.68,marks:[
       [.20,{},"run"], [.53,{floor:6},"step"], [.70,{},"shotgun-threat"], [.75,{},"shoot"], [.79,{},"shoot"],
@@ -111,27 +118,18 @@
     ]}),
     railScene("A601F",80.43,82.08),
     railScene("A601G",82.08,83.96,{action:"pickup",at:.24,marks:[
-      [.44,{minigunPicked:true,equip:"rotary",ammo:70},"pickup"],
+      [.44,{minigunPicked:true,equip:"rotary",ammo:automaticMagazine},"pickup"],
     ]}),
     railScene("B01",83.96,86.55,{marks:[
-      [.35,{helicopterEngaged:true},"rotor"], [.73,{},"heli-burst"],
+      [.35,{helicopterEngaged:true},"rotor"],
     ]}),
-    railScene("B02",86.55,87.99,{action:"shoot",at:.23,marks:[
-      [.23,{glassBreakProgress:.23,kitchenGlassBroken:true,bossHp:93},"glass-break"],
-      [.23,{},"shoot"], [.355,{},"shoot"], [.49,{},"shoot"],
-    ]}),
-    railScene("B03",87.99,92.31,{action:"shoot",at:.18,marks:[
-      [.18,{bossHp:81},"shoot"], [.235,{},"shoot"], [.29,{},"shoot"], [.30,{},"heli-burst"],
-      [.49,{bossHp:68},"shoot"], [.545,{},"shoot"], [.59,{},"shoot"], [.61,{},"heli-burst"],
-      [.75,{bossHp:53},"shoot"], [.805,{},"shoot"], [.85,{},"shoot"], [.88,{},"heli-burst"],
-    ]}),
+    railScene("B02",86.55,87.99),
+    railScene("B03",87.99,92.31),
     railScene("B04",92.31,95.03,{marks:[
       [.11,{},"rocket"], [.43,{missileImpactProgress:.43,missileHitFacade:true,apartment601PartiallyDestroyed:true},"stair-blast"],
     ]}),
-    railScene("B05",95.03,99.51,{action:"shoot",at:.17,marks:[
-      [.17,{bossHp:48},"shoot"], [.218,{},"shoot"], [.39,{bossHp:38},"shoot"], [.438,{},"shoot"],
-      [.54,{},"heli-burst"], [.57,{},"door603-impact"], [.69,{},"heli-burst"],
-      [.79,{bossHp:26},"shoot"], [.838,{},"shoot"], [.89,{},"heli-burst"],
+    railScene("B05",95.03,99.51,{marks:[
+      [.57,{},"door603-impact"],
     ]}),
     railScene("B06",99.51,102.10,{action:"kick",at:.65,marks:[
       [.18,{},"jump"], [.37,{},"heli-burst"], [.55,{},"step"], [.74,{apartment603Open:true},"entrance-break"],
@@ -154,15 +152,112 @@
     ...phase, rail: !phase.scripted, required:phase.scripted?.length ?? 0,
   }));
 
-  function create(scale = 1, initialScore = 0) {
+  const fight = phases.filter(phase => /^B0[1-5]$/.test(phase.id));
+  function combatMark(musicAt, type, delta={}) {
+    const at=koba.toStory(musicAt);
+    const phase=fight.find(entry=>entry.start<=at && at<entry.end);
+    phase?.marks.push([at,delta,type]);
+    return phase;
+  }
+
+  for (const [index,at] of [52.39,52.96,53.42,53.90,54.38,54.87,55.38,55.94,56.52,57.73,58.17,58.70,59.22,59.69,60.18].entries()) {
+    combatMark(at,"heli-counter",{index});
+    combatMark(at+.11,index===0 ? "heli-window" : "heli-wall",{index});
+  }
+  const fightEnd=koba.toMusic(fight.at(-1).end);
+  for (let at=52.53, left=automaticMagazine; at<fightEnd;) {
+    const time=koba.toStory(at);
+    const covering=fight.find(phase=>phase.id==="B05");
+    const facing=(time-covering.start)/(covering.end-covering.start);
+    const hit=facing<.43 || facing>.80;
+    combatMark(at,"rotary-rail-shot",{hit});
+    if (hit) combatMark(at+automaticTiming.flight,"heli-metal");
+    left--;
+    if (left>0) {
+      at+=automaticTiming.interval;
+      continue;
+    }
+    combatMark(at,"rotary-lower");
+    combatMark(at+automaticTiming.sound,"rotary-reload");
+    combatMark(at+automaticTiming.load,"rotary-loaded");
+    at+=automaticTiming.end;
+    left=automaticMagazine;
+  }
+  fight.forEach(phase=>phase.marks.sort((a,b)=>a[0]-b[0]));
+
+  // The time of a missed attack is on the music clock. A shot interrupts the
+  // current encounter, and its later attack window disappears.
+  const goblinFights = {
+    foyerKick: {windows:[[5.65,6.28,"kick"]], recover:6.49},
+    demonFight: {windows:[[11.74,12.36,"shoot"],[12.38,13.09,"shoot"]], fireFrom:11.92, shots:4, stray:1},
+    L05: {windows:[[22.68,23.20,"shoot"],[23.22,23.83,"shoot"]], fireFrom:22.95, shots:3,
+      dead:"liftDemonDead", escaped:"passedLiftDemon"},
+    F03B: {windows:[[27.88,28.37,"shoot"],[28.39,28.96,"shoot"]], fireFrom:28.05, shots:4, stray:1,
+      dead:"hallDemonDead", escaped:"passedHallDemon"},
+    F04E: {windows:[[34.51,35.04,"shoot"],[35.06,35.65,"shoot"]], dead:"floor4ExtinguisherBlown", escaped:"passedFloor4Demon"},
+    F05A: {windows:[[37.98,38.55,"shoot"],[38.57,39.00,"shoot"]], fireFrom:38.13, shots:3,
+      dead:"floor5DemonDead", escaped:"passedFloor5Demon"},
+    F06A: {windows:[[40.18,40.71,"dodge"],[40.76,41.64,"shoot",41.54]], shots:2, dead:"floor6PigDead"},
+    A601B: {windows:[[45.04,45.55,"shoot"],[45.57,46.13,"shoot"]], fireFrom:45.13,
+      dead:"aptDemonDead", escaped:"passedApartmentDemon"},
+  };
+  const pistolReloadSpots={
+    F04F:{open:36.23,close:37.59,needed:goblinFights.F05A.shots},
+    F06A:{open:39.48,close:40.13,needed:goblinFights.F06A.shots},
+  };
+  const goblinWindows = Object.entries(goblinFights).flatMap(([id,fight])=>fight.windows.map(
+    ([open,beat,kind,close=beat-.035],index)=>Object.freeze({id,kind,index,at:koba.toStory(beat),
+      open:koba.toStory(open),close:koba.toStory(close),risk:true}),
+  ));
+  const controls = {
+    S01: [["jump","Прыгнуть"]],
+    S02: [["cockpit-impact","Ударить ногами"],["crowbar-pickup","Подобрать монтировку"]],
+    S03: [["street-crater","Уклониться от взрыва",true],["blade-step","Шагнуть на лопасть"]],
+    S04: [["jump","Прыгнуть в люк"]],
+    S05: [["crowbar-hit","Ударить паука",true],["crowbar-hit","Ударить второго паука",true,1]],
+    S06: [["rifle-pickup","Подобрать карабин"]],
+    S07: [["shoot","Стрелять в глаз",true,0,.26,-.245]],
+    S08: [["rope-grab","Схватить лестницу"],["shoot","Первая цепь",true,0,.035,.21],
+      ["shoot","Вторая цепь",true,1,.035,.20],["shoot","Третья цепь",true,2,.035,.21]],
+    S09: [["shoot","Перехватить ракету",true,0,.035,.18],["shoot","Стрелять в волка",false,1,.12]],
+  };
+  const actionWindows=Object.freeze([...goblinWindows,...phases.flatMap(phase=>(controls[phase.id] ?? []).map(
+    ([event,label,risk=false,occurrence=0,lead=.035,impactOffset=0])=>{
+      const cue=event==="attack" ? phase.attackAt : event
+        ? phase.marks?.filter(mark=>mark[2]===event)[occurrence]?.[0]
+        : phase.scripted?.[0] ?? phase.automatic;
+      if (!Number.isFinite(cue)) throw new Error("Missing action cue for "+phase.id+": "+label);
+      const beat=koba.toMusic(cue);
+      const at=impactOffset ? koba.toStory(beat+impactOffset) : cue;
+      const close=beat-lead;
+      return Object.freeze({id:phase.id,label,risk,at,close:koba.toStory(close),
+        open:koba.toStory(close-.74)});
+    },
+  ))].sort((a,b)=>a.open-b.open));
+  const windowsByScene=new Map();
+  for (const window of actionWindows) {
+    if (!windowsByScene.has(window.id)) windowsByScene.set(window.id,[]);
+    windowsByScene.get(window.id).push(window);
+  }
+  const fightSounds=new Set(["shoot","demon-death","demon-strike","shotgun-threat","shotgun-pump","extinguisher-blast"]);
+
+  function create(scale = 1, initialScore = 0, { interactive=false, checkpoint } = {}) {
     let index = 0, hits = 0, time = phases[0].start * scale, actionAt = -Infinity;
-    let lastDamageAt = -Infinity, foyerKickAt = Infinity, pistolAt = Infinity;
+    let lastDamageAt = -Infinity, damageTaken = 0, foyerKickAt = Infinity, pistolAt = Infinity;
     let demonAttackAt = Infinity, demonDeathProgress = null;
-    let lastShotAt = -Infinity, shotSerial = 0, shotHits = 0;
+    let activeGoblinFight=false, livePlayer=false, neighborStrikeAt=-Infinity, neighborShoveAt=-Infinity;
+    let foyerDemonBurst=false, boarFireAt=-Infinity, boarDodgeAt=-Infinity, boarDefeatedAt=-Infinity;
+    let encounterDefeatedAt=-Infinity, encounterPassedAt=-Infinity, hallDefeatedAt=-Infinity;
+    let lastShotAt = -Infinity, shotSerial = 0, shotHits = 0, lastShotStrayed=false;
+    let pistolReloadFrom=-Infinity, pistolReloadUntil=-Infinity;
     let emptyClicks = 0, reloadElapsed = null;
-    let health = 5, rounds = 0, score = initialScore, armed = false, card = false;
+    let health = 100, rounds = 0, score = initialScore, armed = false, card = false;
+    let lastTapAt=-Infinity, tapConfirmedRisk=false, tapCount=0, missedCount=0;
+    let kobaCheckpoint;
     let weapon = "pistol", equippedAt = -Infinity;
     let pickupItem = null, pickupAt = -Infinity, barrel = null;
+    let autoReloadAt=-Infinity, glassAt=-Infinity, airframeHits=0, automaticTarget=null;
+    const airframeTrail=[], counterTrail=[];
     const collect = (item,at) => { pickupItem=item; pickupAt=at; };
     const storedRounds = {};
     let liftUnlocked = false;
@@ -175,26 +270,51 @@
     const current = () => phases[index];
     const progressAt = (phase,seconds) => (seconds - phase.start) / (phase.end - phase.start);
     const taps=new Set();
-    const inputWindow=() => current().input?.find(mark => !taps.has(mark.at) && time < mark.at*scale && time >= (mark.at-.24)*scale);
+    const finishedFights=new Set();
+    const followups=[];
+    const failed=()=>health===0;
+    function inputWindow() {
+      const {id,input}=current();
+      if (!interactive) return input?.find(mark=>!taps.has(mark.at) && time<mark.at*scale && time>=(mark.at-.24)*scale);
+      if (time<pistolReloadUntil) return;
+      const offered=chapter.controllingKoba ? actionWindows : windowsByScene.get(id);
+      const mark=offered?.find(mark=>!finishedFights.has(mark.id) && !taps.has(mark.at)
+        && time>=mark.open*scale && time<mark.close*scale);
+      if (weapon!=="pistol" || !armed || chapter.floor6PigDead) return mark;
+      if (mark?.kind==="shoot" && rounds<(goblinFights[id].shots ?? 1)) {
+        return {...mark,kind:"reload"};
+      }
+      if (rounds===0 && !mark && time-lastShotAt>=.16*scale) {
+        return {id,kind:"reload",open:current().start,close:current().end};
+      }
+      const spot=pistolReloadSpots[id];
+      if (spot && rounds<spot.needed) {
+        const open=koba.toStory(spot.open), close=koba.toStory(spot.close);
+        if (time>=open*scale && time<close*scale) return {id,kind:"reload",open,close};
+      }
+      return mark;
+    }
     const held = () => false;
-    const pending = () => Boolean(inputWindow());
     const reloadReady = () => false;
     const complete = () => time >= phases.at(-1).end * scale;
     const emit = (type, at, id = current().id) => events.push({ type, time: at, id, weapon: type === "shoot" ? "pistol" : "hands" });
 
-    function takeDamage(at) {
+    function takeDamage(at,amount=25) {
       lastDamageAt = at;
-      health = Math.max(1, health-1);
+      const remaining=Math.max(interactive ? 0 : 25,health-amount);
+      damageTaken=health-remaining;
+      health=remaining;
       emit("foyer-hurt", at);
     }
 
-    function advanceTo(phase, to) {
+    function advanceTo(phase, to, branch=false) {
       const from = time;
       time = to;
       if (phase.rail) {
-        advanceRail(phase, from, to);
+        advanceRail(phase, from, to, branch);
         return;
       }
+      if (branch) return;
       const soundAt = phase.sound?.[0] * scale;
       if (from < soundAt && to >= soundAt) emit(phase.sound[1],soundAt,phase.id + "-ambience");
       const timing = interactionTiming[phase.action];
@@ -218,12 +338,41 @@
       const strikeAt = phase.attackAt * scale;
       if (hits < phase.required && from < strikeAt && to >= strikeAt) {
         demonAttackAt = strikeAt;
-        takeDamage(strikeAt);
+        if (!interactive) takeDamage(strikeAt);
       }
     }
 
     function applyWorldChange(phase, at, delta, sound) {
+      if (sound==="rotary-rail-shot") {
+        fireRail(phase,at,delta.hit);
+        automaticTarget=delta.hit ? airframeHits : null;
+        return;
+      }
+      if (sound==="heli-metal") {
+        airframeTrail.push({id:phase.id,p:progressAt(phase,at/scale),at,index:airframeHits++});
+        chapter.bossHp=Math.max(22,100-airframeHits*1.52);
+        emit("heli-metal",at,phase.id);
+        return;
+      }
+      if (sound==="rotary-lower") { autoReloadAt=at; return; }
+      if (sound==="rotary-loaded") { rounds=automaticMagazine; return; }
+      if (sound==="heli-counter") {
+        counterTrail.push({id:phase.id,p:progressAt(phase,at/scale),at,index:delta.index});
+        emit("heli-burst",at,phase.id);
+        return;
+      }
+      if (sound==="heli-window" || sound==="heli-wall") {
+        if (sound==="heli-window") { glassAt=at; chapter.kitchenGlassBroken=true; }
+        emit(sound,at,phase.id);
+        return;
+      }
       const {equip,ammo,...world}=delta;
+      if (world.controllingKoba && !chapter.controllingKoba) {
+        health=100;
+        lastDamageAt=-Infinity;
+        damageTaken=0;
+        kobaCheckpoint=Object.freeze({score,tapCount,missedCount});
+      }
       Object.assign(chapter, world);
       if (equip) {
         if (weapon!==equip) {
@@ -241,21 +390,25 @@
       if (sound === "shoot") fireRail(phase, at);
       else if (sound === "demon-strike") {
         demonAttackAt = at;
-        takeDamage(at);
+        if (phase.id==="F05A" || interactive) emit(sound,at,phase.id);
+        if (!interactive) takeDamage(at);
       } else if (sound==="shotgun-threat") {
         emit(sound,at,phase.id);
-        takeDamage(at);
+        if (!interactive) takeDamage(at);
       } else if (sound) emit(sound, at, phase.id);
     }
 
-    function advanceRail(phase, from, to) {
+    function advanceRail(phase, from, to, branch) {
       const crossed = at => from < at && at <= to;
       const soundAt = phase.sound?.[0] * scale;
       if (crossed(soundAt)) emit(phase.sound[1],soundAt,phase.id);
       const start = phase.automatic * scale;
-      if (crossed(start)) actionAt = start;
+      const playerReload=livePlayer && phase.id==="F04F";
+      if (!branch && !playerReload && crossed(start)) actionAt = start;
       for (const [seconds, delta, sound, action] of phase.marks ?? []) {
         const at = seconds * scale;
+        if (branch && fightSounds.has(sound)) continue;
+        if (playerReload && sound==="reload") continue;
         if (crossed(at) || phase.id==="B11" && at===from && !chapter.controllingKoba) {
           if (action || phase.id.startsWith("S") && ["rifle-bolt","rope-grab","cockpit-impact"].includes(sound)) {
             actionAt=at;
@@ -266,16 +419,21 @@
       }
     }
 
-    function fireRail(phase, at) {
+    function fireRail(phase, at, hit=true, sceneState, stray=false) {
       if (rounds===0) {
         emit("dry-fire",at,phase.id);
         return;
       }
       rounds--;
       lastShotAt = at;
-      shotHits++;
-      score += 100;
-      const event={type:"shoot",time:at,id:phase.id,weapon,hit:true,serial:++shotSerial};
+      lastShotStrayed=stray;
+      if (hit) {
+        shotHits++;
+        score += 100;
+      }
+      const event={type:"shoot",time:at,id:phase.id,weapon,hit,serial:++shotSerial};
+      if (sceneState) event.sceneState=sceneState;
+      if (stray) event.stray=true;
       if (weapon==="rotary") {
         barrel=barrel===null ? 0 : (barrel+1)%automaticBarrels;
         event.barrel=barrel;
@@ -283,21 +441,155 @@
       events.push(event);
     }
 
-    function advance(next) {
-      if (!Number.isFinite(next) || next < time) return;
+    function advancePhase(phase,to,branch=false) {
+      while (!branch && phase.scripted && hits < phase.required && phase.scripted[hits] * scale <= to) {
+        advanceTo(phase, phase.scripted[hits] * scale);
+        if (phase.action === "shoot") shoot(phase, true);
+        else applyAction(phase);
+      }
+      advanceTo(phase,to,branch);
+    }
+
+    function fireEncounterShot(phase,{at,stray,last}) {
+      const {id}=phase;
+      const progress=progressAt(phase,at/scale);
+      const effectState=snapshot();
+      actionAt=at;
+      fireRail(phase,at,!stray,effectState,stray);
+      if (id==="demonFight" && !stray) {
+        hits++;
+        demonWounds.push({at,progress});
+      }
+      if (!last) return;
+      encounterDefeatedAt=at;
+      if (id==="demonFight") {
+        demonDeathProgress=progress;
+      } else {
+        chapter[goblinFights[id].dead]=true;
+        if (id==="F05A") chapter.floor5DefeatProgress=progress;
+      }
+      if (id==="F06A") boarDefeatedAt=at;
+      if (id==="F03B") hallDefeatedAt=at;
+      if (id==="F04E") {
+        chapter.stairDoorOpen=true;
+        emit("extinguisher-blast",at);
+      } else {
+        emit("demon-death",at);
+      }
+    }
+
+    function queueEncounterShots(phase,at) {
+      const {id}=phase;
+      const fight=goblinFights[id];
+      const count=fight.shots ?? 1;
+      const start=Math.max(koba.toMusic(at/scale),fight.fireFrom ?? -Infinity);
+      const end=koba.toMusic(phase.end-(id==="demonFight" ? .62 : 0))-.025;
+      const gap=count===1 ? 0 : Math.min(pistolShotGap,(end-start)/(count-1));
+      finishedFights.add(id);
+      for (let shot=0;shot<count;shot++) {
+        const cue={id,at:shot===0 && start===koba.toMusic(at/scale) ? at : koba.toStory(start+gap*shot)*scale,
+          type:"encounter-shot",stray:shot===fight.stray,last:shot===count-1};
+        if (cue.at===at) fireEncounterShot(phase,cue);
+        else followups.push(cue);
+        if (weapon==="shotgun") followups.push({at:cue.at+shotgunTiming.start*scale,type:"shotgun-pump",id});
+      }
+    }
+
+    function startPistolReload(at) {
+      pistolReloadFrom=at;
+      pistolReloadUntil=koba.toStory(koba.toMusic(at/scale)+pistolReloadDuration)*scale;
+      emit("reload",at);
+    }
+
+    function resolveWindow(phase,mark,at) {
+      const pressed=taps.has(mark.at);
+      if (mark.kind==="kick") {
+        if (pressed) applyAction(phase);
+        else {
+          neighborStrikeAt=at;
+          takeDamage(at);
+        }
+      }
+      if (mark.kind==="dodge") {
+        boarFireAt=at;
+        emit("shotgun-threat",at);
+        if (!pressed) takeDamage(at,50);
+      }
+      if (pressed) return;
+      missedCount++;
+      if (!mark.kind) {
+        if (mark.risk) takeDamage(at);
+        return;
+      }
+      if (mark.kind!=="shoot") return;
+      if (phase.id==="F06A") {
+        boarFireAt=at;
+        emit("shotgun-threat",at);
+        takeDamage(at,health);
+        return;
+      }
+      demonAttackAt=at;
+      const last=mark.index===goblinFights[phase.id].windows.length-1;
+      if (phase.id==="demonFight" && last) {
+        demonDeathProgress=progressAt(phase,at/scale);
+        actionAt=at;
+        foyerDemonBurst=true;
+        emit("demon-burst",at);
+      } else {
+        emit("demon-strike",at);
+        if (last) {
+          chapter[goblinFights[phase.id].escaped]=true;
+          encounterPassedAt=at;
+          if (phase.id==="F04E") {
+            chapter.stairDoorOpen=true;
+            actionAt=at;
+            emit("entrance-break",at);
+          }
+        }
+      }
+      takeDamage(at);
+    }
+
+    function advanceWindows(phase,to,branch,assist) {
+      const events=interactive && !assist
+        ? (windowsByScene.get(phase.id) ?? []).map(mark=>({at:mark.at*scale,mark})) : [];
+      if (branch && phase.id==="foyerKick") {
+        events.push({at:koba.toStory(goblinFights.foyerKick.recover)*scale,type:"shove"});
+      }
+      for (const cue of followups) if (cue.id===phase.id) events.push(cue);
+      if (pistolReloadUntil>time && pistolReloadUntil<=to) events.push({at:pistolReloadUntil,type:"pistol-loaded"});
+      events.sort((a,b)=>a.at-b.at);
+      for (const cue of events) {
+        if (cue.at<=time || cue.at>to) continue;
+        advancePhase(phase,cue.at,branch);
+        if (cue.mark && !finishedFights.has(phase.id)) resolveWindow(phase,cue.mark,cue.at);
+        if (cue.type==="shove" && Number.isFinite(neighborStrikeAt) && !hits) {
+          neighborShoveAt=cue.at;
+          applyAction(phase,"shove");
+        }
+        if (cue.type==="shotgun-pump") emit(cue.type,cue.at);
+        if (cue.type==="encounter-shot") fireEncounterShot(phase,cue);
+        if (cue.type==="pistol-loaded" && weapon==="pistol") rounds=magazineSize;
+        if (failed()) return;
+      }
+      advancePhase(phase,to,branch);
+    }
+
+    function advance(next, { assist=false } = {}) {
+      if (!Number.isFinite(next) || next < time || failed()) return;
+      livePlayer=interactive && !assist;
       while (true) {
         const phase = current();
         const to = Math.min(next, phase.end * scale);
-        while (phase.scripted && hits < phase.required && phase.scripted[hits] * scale <= to) {
-          advanceTo(phase, phase.scripted[hits] * scale);
-          if (phase.action === "shoot") shoot(phase, true);
-          else applyAction(phase);
-        }
-        advanceTo(phase, to);
+        activeGoblinFight=livePlayer && Boolean(goblinFights[phase.id]);
+        advanceWindows(phase,to,activeGoblinFight,assist);
+        if (failed()) return;
         if (to < phase.end * scale || index === phases.length - 1) return;
         index++;
         hits = 0;
         actionAt = -Infinity;
+        encounterDefeatedAt=-Infinity;
+        encounterPassedAt=-Infinity;
         chapter.kobaAction=null;
       }
     }
@@ -309,6 +601,7 @@
     function shoot(phase, hit) {
       rounds--;
       lastShotAt = time;
+      lastShotStrayed=false;
       if (hit) {
         hits++;
         shotHits++;
@@ -325,20 +618,30 @@
     }
 
     function tap(at) {
-      if (!Number.isFinite(at) || at<time) return false;
+      if (!Number.isFinite(at) || at<time || failed()) return false;
       advance(at);
       const mark=inputWindow();
-      if (!mark) return false;
+      if (!mark || failed()) return false;
+      if (mark.kind==="reload") {
+        startPistolReload(time);
+        return true;
+      }
       taps.add(mark.at);
+      if (mark.kind==="dodge") boarDodgeAt=mark.at*scale;
       score+=25;
+      tapCount++;
+      lastTapAt=time;
+      tapConfirmedRisk=Boolean(mark.risk);
+      if (interactive) emit("tap-confirm",time);
+      if (mark.kind==="shoot") queueEncounterShots(current(),time);
       return true;
     }
 
-    function applyAction(phase) {
+    function applyAction(phase,action=phase.action) {
       hits++;
       actionAt = time;
       if (phase.id === "foyerKick") foyerKickAt = time;
-      if (!interactionTiming[phase.action]) emit(phase.action, actionAt);
+      if (!interactionTiming[action]) emit(action, actionAt);
     }
 
     function reload(at) {
@@ -356,34 +659,66 @@
 
     function snapshot() {
       const phase = current();
+      const musicTime=koba.toMusic(time/scale);
+      const musicAge=at=>musicTime-koba.toMusic(at/scale);
+      const reloadAge=musicAge(autoReloadAt);
+      const pistolReloading=time<pistolReloadUntil;
+      const prompt=inputWindow();
+      const activeAim=activeGoblinFight && prompt?.id===phase.id && prompt.kind==="shoot";
+      const recentTrail=(entries,max,limit)=>entries.slice(-limit).map(entry=>({...entry,age:musicAge(entry.at)}))
+        .filter(entry=>entry.age<max);
       return {
-        id: phase.id, time, musicTime:koba.toMusic(time/scale)*scale, progress: progressAt(phase,time / scale),
+        id: phase.id, time, musicTime:musicTime*scale, progress: progressAt(phase,time / scale),
         demonAttackAge: demonAttackAt === Infinity ? Infinity : (time - demonAttackAt) / scale,
         demonStrikeProgress: phase.attackAt === undefined ? null : progressAt(phase,phase.attackAt),
         demonDeathProgress,
+        foyerDemonBurst,activeGoblinFight,activeAim,
+        neighborStrikeAge:(time-neighborStrikeAt)/scale,neighborShoveAge:(time-neighborShoveAt)/scale,
+        boarFireAge:musicAge(boarFireAt),boarDodgeAge:musicAge(boarDodgeAt),
+        boarDefeatAge:musicAge(boarDefeatedAt),
+        hallDefeatAge:musicAge(hallDefeatedAt),
+        encounterDefeatAge:musicAge(encounterDefeatedAt),encounterPassAge:musicAge(encounterPassedAt),
         demonWounds: phase.id === "demonFight" ? demonWounds.map(wound => ({
           progress:wound.progress, age:(time-wound.at) / scale,
         })) : [],
         remaining: phase.end - time / scale,
         foyerKickAge: (time - foyerKickAt) / scale,
         pistolPickupAge: time < pistolAt ? Infinity : (time - pistolAt) / scale,
-        shotAge: (time - lastShotAt) / scale, barrel,
+        shotAge: (time - lastShotAt) / scale, barrel, lastShotStrayed,
+        automaticReload:weapon==="rotary" && reloadAge<automaticTiming.end ? reloadAge : null,
+        automaticShotAge:weapon==="rotary" ? musicAge(lastShotAt) : Infinity,automaticTarget,
+        airframeHits,airframeTrail:recentTrail(airframeTrail,1.10,11),counterTrail:recentTrail(counterTrail,.70,3),
+        bossGlassAge:musicAge(glassAt),
         pickupItem, pickupAge:(time-pickupAt)/scale,
-        action: phase.id.startsWith("S") ? chapter.kobaAction : phase.action, actionAge: (time - actionAt) / scale,
-        damageAge: (time - lastDamageAt) / scale, hits, required: phase.required,
-        pending: pending(), held: held(), complete: complete(), label:inputWindow()?.label ?? phase.label, scripted:Boolean(phase.scripted),
-        emptyClicks, reloadReady:reloadReady(), reloading:reloadElapsed !== null,
-        reloadProgress:reloadElapsed === null ? 0 : reloadElapsed / reloadDuration,
+        action: phase.id.startsWith("S") ? chapter.kobaAction
+          : livePlayer && phase.id==="F04F" ? null
+          : phase.id==="foyerKick" && Number.isFinite(neighborShoveAt) ? "shove"
+          : phase.id==="F04E" && chapter.passedFloor4Demon ? "kick" : phase.action,
+        actionAge: (time - actionAt) / scale,
+        damageAge:musicAge(lastDamageAt), damageTaken, hits, required: phase.required,
+        pending:Boolean(prompt), held:held(), complete:complete(), failed:failed(), scripted:Boolean(phase.scripted),
+        label:prompt?.label ?? phase.label,
+        tapRemaining:prompt?.close===undefined ? 0
+          : (koba.toMusic(prompt.close)-musicTime)/(koba.toMusic(prompt.close)-koba.toMusic(prompt.open)),
+        tapRisk:Boolean(prompt?.risk),tapCount,missedCount,tapAge:musicAge(lastTapAt),tapConfirmedRisk,kobaCheckpoint,
+        emptyClicks, reloadReady:prompt?.kind==="reload" || reloadReady(), reloading:pistolReloading || reloadElapsed !== null,
+        reloadProgress:pistolReloading ? musicAge(pistolReloadFrom)/pistolReloadDuration
+          : reloadElapsed === null ? 0 : reloadElapsed / reloadDuration,
         health, rounds, score, shotHits, armed, card, liftUnlocked,weapon,
         equipAge:(time-equippedAt)/scale,hero:chapter.controllingKoba ? "koba" : "goblin",
         chapter:phase.rail ? { ...chapter } : null,
       };
     }
 
+    if (checkpoint) {
+      advance(koba.toStory(koba.handover)*scale,{assist:true});
+      ({score,tapCount,missedCount}=checkpoint);
+      kobaCheckpoint=checkpoint;
+    }
     return { advance, tap, fire, reload, advanceReload, snapshot, takeEvents: () => events.splice(0) };
   }
 
-  const api = { phases, create, reloadDuration, interactionTiming, doorTiming, shotgunTiming };
+  const api = { phases, actionWindows, create, reloadDuration, interactionTiming, doorTiming, stairFight, shotgunTiming, automaticTiming };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ChumaPerfect = api;
 })(globalThis);

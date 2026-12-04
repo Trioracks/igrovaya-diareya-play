@@ -6,7 +6,9 @@
   const overlay = document.querySelector("#overlay");
   const ctx = overlay.getContext("2d");
   const track = document.querySelector("#track");
+  const tapeStop = window.GameTapeStop.create(track,{reverseSource:"assets/chuma-track-reverse.wav"});
   const launch = document.querySelector("#launch");
+  const watch = document.querySelector("#watch");
   const pauseButton = document.querySelector("#pause");
   const resumeButton = document.querySelector("#resume");
   const replay = document.querySelector("#replay");
@@ -16,6 +18,9 @@
   const launchPanel = document.querySelector("#launch-panel");
   const pausePanel = document.querySelector("#pause-panel");
   const resultPanel = document.querySelector("#result-panel");
+  const defeatPanel = document.querySelector("#defeat-panel");
+  const continueButton = document.querySelector("#continue-run");
+  const exitButton = document.querySelector("#exit-run");
   const error = document.querySelector("#error");
   const map = window.ChumaMap;
   const level = window.ChumaLevel;
@@ -28,10 +33,11 @@
   const previewEnd = storyPhases.find(phase => phase.id === "enterLift").end;
   const reviewedId = "S10";
   const reviewing = search.has("review");
-  const performanceLog = reviewing ? {frames:[],render:[],last:0,slow:null} : null;
+  const performanceLog = reviewing ? {frames:[],render:[],scenes:new Map(),last:0,slow:null} : null;
   const reviewedEnd = storyPhases.find(phase => phase.id === reviewedId).end;
   const previewPhases = reviewing ? storyPhases : storyPhases.filter(phase => phase.end<=reviewedEnd);
   const inspectPhase = !openingPreview && previewPhases.find(phase => phase.id === search.get("chumaScene"));
+  let interactive=Boolean(inspectPhase && search.get("play")==="1");
   const { width, height } = overlay;
   let view, art, opening, street, streetAudio, shotEffects, run, perfect, animation, trigger;
   let shotHistory;
@@ -40,6 +46,7 @@
   const repeatShotInterval = 145;
   let lastShotFrame = -Infinity, lastFreeShot = 0;
   let waiting = false, starting = false, inputHold = false, windowShattered = false;
+  let defeat;
 
   function displayError(message) {
     error.textContent = message;
@@ -51,6 +58,7 @@
     launchPanel.hidden = status !== "ready";
     pausePanel.hidden = status !== "paused";
     resultPanel.hidden = status !== "result";
+    defeatPanel.hidden = status !== "defeat";
     pauseButton.hidden = status !== "running";
     if (status !== "running") tapHint.hidden = true;
   }
@@ -118,6 +126,10 @@
     { file: "chuma-sfx-monster-death.wav", gain: .54 },
     { file: "chuma-sfx-extinguisher.wav", gain: .67 },
     { file: "chuma-sfx-rotary-heavy.wav", gain: .56 },
+    { file: "chuma-sfx-heli-metal.wav", gain: .29 },
+    { file: "chuma-sfx-heli-wall.wav", gain: .48 },
+    { file: "chuma-sfx-rotary-reload.wav", gain: .63 },
+    { file: "chuma-sfx-blood-wash.wav", gain: .61 },
   ].map(cue => {
     const sound = new Audio("assets/" + cue.file);
     sound.preload = "auto";
@@ -139,7 +151,9 @@
         const output=context.createGain();
         output.gain.value=.87;
         input.connect(output).connect(context.destination);
-        for (const media of [track,...trackCues]) context.createMediaElementSource(media).connect(input);
+        for (const media of [track,tapeStop.reverse,...trackCues].filter(Boolean)) {
+          context.createMediaElementSource(media).connect(input);
+        }
         mixer={context,input,output};
       }
     }
@@ -152,19 +166,22 @@
     mixer.output.connect(destination);
     return {stream:destination.stream,stop:() => mixer.output.disconnect(destination)};
   };
+  if (reviewing) window.ChumaReviewFrame=reviewFrame;
   const sounds = { kick: 0, pickup: 1, reload: 1, damage: 2, door: 3, rocket: 4, rotary: 43, shoot: 6,
     taxi: 9, "taxi-door": 10, burst: 11, shotgun: 39, "shotgun-pump":40, "billboard-impact": 12, "taxi-blast": 13, intercom: 1,
     "entrance-break": 3, "entrance-lift": 10, "granny-wall": 11, punch: 0, "foyer-hurt": 14,
     "elevator-pull": 10, "elevator-locked": 15, "elevator-unlock": 10,
     "lift-check":15, pistol:16, "card-pickup":1, "card-use":1, panel:1, pry:3,
     "demon-death":41, "extinguisher-blast":42, "dry-fire":18, "lift-start":10, "floor-tick":1,
-    "ceiling-impact":11, "lift-fall":12, "demon-land":0, "lift-strain":10, jump:19, "stair-blast":20,
+    "ceiling-impact":11, "lift-fall":12, "demon-land":0, "demon-strike":28, "demon-burst":20, shove:0,
+    "lift-strain":10, jump:19, "stair-blast":20,
     "shotgun-threat":21,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
     step:26,run:27,"koba-step":26,"koba-run":27,"koba-wind":28,"rocket-pass":28,"cockpit-impact":29,
     "crowbar-pickup":30,"rifle-pickup":30,"crowbar-hit":31,rifle:32,"rifle-bolt":33,
     "rope-drop":34,"rope-grab":34,"koba-point":34,"koba-look":28,"spider-drop":35,"big-spider":35,
     "sewer-demon":17,"kamikaze-scream":36,"koba-land":37,"sewer-land":37,"blade-step":37,
-    "street-crater":38,"manhole-blast":38,"chain-blast":38,"spider-strike":37,"door603-impact":24 };
+    "street-crater":38,"manhole-blast":38,"chain-blast":38,"spider-strike":37,"door603-impact":24,
+    "heli-metal":44,"heli-wall":45,"heli-window":29,"rotary-reload":46,"blood-wash":47,"tap-confirm":1 };
   const minX = Math.min(...map.regions.map(region => region.x));
   const minZ = Math.min(...map.regions.map(region => region.z));
   const maxX = Math.max(...map.regions.map(region => region.x + region.w));
@@ -219,9 +236,13 @@
         if(quiet.volume>channel.volume) continue;
         quiet.pause();
       }
-      channel.currentTime = 0;
-      channel.play().catch(() => {});
+      playCue(channel);
     }
+  }
+
+  function playCue(channel) {
+    channel.currentTime=0;
+    channel.play().catch(()=>{});
   }
 
   function paintMap(camera) {
@@ -463,7 +484,7 @@
     ctx.textAlign="center";
     ctx.textBaseline="top";
     ctx.fillStyle="#eddaad";
-    ctx.fillText("СОБАКА АБСТРАКТА",192,10);
+    ctx.fillText("СОБАКИ АБСТРАКТА",192,10);
     ctx.fillStyle="#5c3030";
     ctx.fillRect(122,24,140,3);
     ctx.fillStyle="#d54a35";
@@ -478,11 +499,15 @@
   }
 
   const fighterCues=new Set(["demonFight","L05","F03B","F05A","F06A","A601B"]);
+  const strayAim=aim=>{
+    const x=aim?.x ?? width/2;
+    return {x:x+(x<width/2 ? 68 : -68),y:(aim?.y ?? 94)-13};
+  };
 
   function recordShot(event) {
     if (!shotHistory) return;
     shotHistory.advance(event.time-.00001);
-    const state=shotHistory.snapshot();
+    const state=event.sceneState ?? shotHistory.snapshot();
     const {camera,boxes,aim,actor}=storyScene(state);
     if (event.type==="door603-impact") {
       const door=window.ChumaChapterApartments.door603;
@@ -497,7 +522,7 @@
     }
     const hit=aim ? {...aim,y:aim.y+(aim.height??0)*.58} : null;
     const target=hit ? view.project(hit.x,hit.y,hit.z,camera) : null;
-    shotEffects.shot(camera,target,boxes,event,{
+    shotEffects.shot(camera,event.stray ? strayAim(target) : target,boxes,event,{
       actor:event.hit && fighterCues.has(state.id) ? actor ?? hit : null,
     });
     shotHistory.takeEvents();
@@ -505,23 +530,35 @@
 
   function paintPerfect() {
     const s = perfect.snapshot();
+    if (defeat) s.damageAge+=defeat.age;
     if (inputHold) s.shotAge = Math.max(s.shotAge, (performance.now()-lastShotFrame)/1000);
     stage.dataset.cue = s.id;
+    stage.dataset.hero = s.hero;
+    stage.dataset.health = s.health;
+    if (reviewing) {
+      stage.dataset.rounds=s.rounds;
+      stage.dataset.reload=s.reloading ? "loading" : s.reloadReady ? "ready" : "";
+    }
     const scene=storyScene(s);
     const { camera, boxes, subjects } = scene;
-    if(scene.bladeFoot) {
-      const foot=scene.bladeFoot;
-      camera.bladeFoot=view.project(foot.x,foot.y,foot.z,camera);
-    }
     if (reducedMotion.matches) camera.roll = 0;
-    else if (s.demonAttackAge < .48) {
-      const flinch = (1 - s.demonAttackAge / .48) ** 2;
+    else if (s.damageAge < .48 && (interactive || s.demonAttackAge < .48) && !scene.external) {
+      const flinch = (1 - s.damageAge / .48) ** 2;
       camera.yaw += .13 * flinch;
       camera.pitch -= .095 * flinch;
       camera.roll = (camera.roll ?? 0) + .047 * flinch;
     }
-    const filter = !s.chapter && s.damageAge < .78 ? "grayscale(" + (1-clamp(s.damageAge/.78)) + ")" : "";
-    for (const canvas of [world,overlay]) if (canvas.style.filter !== filter) canvas.style.filter = filter;
+    if (scene.crowbarGrip) {
+      const {x,y,z}=scene.crowbarGrip;
+      camera.pickupGrip=view.project(x,y,z,camera);
+    }
+    if (scene.cabFeet) {
+      camera.cabFeet=scene.cabFeet.map(({x,y,z})=>view.project(x,y,z,camera));
+      camera.cabKick=scene.cabKick;
+    }
+    const filter = !interactive && !s.chapter && s.damageAge < .78
+      ? "grayscale(" + (1-clamp(s.damageAge/.78)) + ")" : "";
+    if (world.style.filter !== filter) world.style.filter = filter;
     if (foyerPhases.has(s.id) || s.id === "cardReader") {
       const songScale = run.timeline[4].start / level.prologue.landAt;
       streetLayer(s.time/songScale,s.foyerKickAge,camera,subjects);
@@ -529,12 +566,20 @@
     } else {
       streetAudio.update(camera,null);
     }
+    if (defeat) {
+      if (!defeat.motion) {
+        const floor=shotEffects.groundBelow(camera,boxes) ?? (camera.zone==="KOBA_FLIGHT" ? 0 : undefined);
+        defeat.motion=window.ChumaDefeat.create(camera,floor,reducedMotion.matches);
+      }
+      defeat.motion.move(camera,defeat.age);
+      if (reviewing) stage.dataset.fallAge=defeat.age.toFixed(3);
+    }
     const marker = scene.aim;
     const aim = marker ? view.project(marker.x, marker.y + (marker.height ?? 0)*.58, marker.z, camera) : null;
     if (scene.pickup) {
-      const {muzzle,stock,grip}=scene.pickup;
+      const {muzzle,grip}=scene.pickup;
       const project=({x,y,z})=>view.project(x,y,z,camera);
-      camera.riflePickup={muzzle:project(muzzle),stock:project(stock),grip:project(grip)};
+      camera.riflePickup={muzzle:project(muzzle),grip:project(grip)};
       camera.pickupGrip=camera.riflePickup.grip;
     }
     if (scene.shotgunPickup) {
@@ -553,7 +598,7 @@
       camera.rocketPickup={muzzle:project(muzzle),grip:project(grip)};
     }
     const kick = !aim && lastFreeShot ? clamp(1 - s.shotAge / .13) : 0;
-    const crosshair = aim || s.armed ? {
+    const crosshair = s.failed ? {x:192,y:94} : s.lastShotStrayed && s.shotAge<.13 ? strayAim(aim) : aim || s.armed ? {
       x:Math.round(Math.max(19,Math.min(width-20,aim?.x ?? width/2 + kick * ((lastFreeShot*11)%13 - 6)))),
       y:Math.round(Math.max(17,Math.min(154,aim?.y ?? 94 - kick * (3+lastFreeShot%5)))),
     } : null;
@@ -562,29 +607,29 @@
     shotEffects.subjects(camera,s.time,subjects,boxes);
     view.draw(camera,subjects,boxes,true);
     ctx.clearRect(0,0,width,height);
-    const showing = stage.dataset.state === "running" && s.pending && !scene.external;
+    if (!reducedMotion.matches) window.ChumaDefeat.paintHitGlitch(ctx,world,s.damageAge);
+    const showing = interactive && stage.dataset.state === "running" && s.pending && !scene.external;
     tapHint.hidden = !showing;
     if (showing) {
-      const control = s.action === "shoot" ? "TAP" : coarsePointer.matches ? "Тап" : "Tab";
-      const reloadHint = s.action === "shoot" && s.reloadReady;
-      const label = reloadHint ? "Перезарядить · " + (coarsePointer.matches ? "Тап" : "Tab")
-        : s.label ? s.label + " · " + control : s.required > 1 ? control + " " + s.hits + "/" + s.required : control;
-      if (tapLabel.textContent !== label) tapLabel.textContent = label;
-      const longHint = s.label || reloadHint;
-      tapHint.dataset.action = longHint ? s.id : "";
+      if (tapLabel.textContent !== "TAP") tapLabel.textContent = "TAP";
+      tapHint.dataset.action = "";
       tapHint.dataset.status = "";
-      const middle = longHint ? .34 : .18;
-      const x = Math.max(middle, Math.min(1-middle,(aim?.x ?? width/2)/width));
-      const y = Math.max(.18,Math.min(.70,((aim?.y ?? height*.53)-25)/height));
-      tapHint.style.left = Math.round(x*1000)/10 + "%";
-      tapHint.style.top = Math.round(y*1000)/10 + "%";
+      tapHint.dataset.window = "tap";
+      tapHint.style.left = "50%";
+      tapHint.style.top = "46%";
     }
-    if (!scene.external) {
+    if (!scene.external && !s.failed) {
       opening.drawPerfectWeapon(ctx,s,s.shotAge < .34 ? crosshair : aim,camera,reducedMotion.matches,map,scene.screenBlood ?? 0,art);
       if (s.weapon!=="rifle") shotEffects.drawShells(ctx,s.time);
+    }
+    if (!scene.external || s.failed) {
       const portrait=s.hero==="koba" ? window.ChumaChapterBoss.portrait() : art.portrait(s.hero);
       opening.drawPerfectHud(ctx,s,crosshair,portrait);
-      drawBossMeter(s.chapter);
+      if (!s.failed) drawBossMeter(s.chapter);
+    }
+    if (defeat) {
+      window.ChumaDefeat.paintBlood(ctx,defeat.age,defeat.motion.landAt);
+      return;
     }
     if (scene.notice) {
       drawLockedLift();
@@ -608,6 +653,9 @@
       return;
     }
     const state = run.snapshot();
+    stage.dataset.cue = state.intro ? "intro" : "route";
+    stage.dataset.hero = state.hero;
+    stage.dataset.health = state.health[state.hero]*20;
     const openingVisible = state.time < level.openingDuration || openingPreview && state.time === level.openingDuration;
     if (openingVisible !== (stage.dataset.opening === "true")) stage.dataset.opening = String(openingVisible);
     const camera = level.cameraAt(map, run.timeline, state.time, reducedMotion.matches, run.state.opened, state.intro?.pressed);
@@ -618,7 +666,7 @@
       camera.pitch -= .085 * turn;
     }
     const filter = state.grayscale > 0 ? "grayscale(" + Math.round(state.grayscale * 32) / 32 + ")" : "";
-    for (const canvas of [world, overlay]) if (canvas.style.filter !== filter) canvas.style.filter = filter;
+    if (world.style.filter !== filter) world.style.filter = filter;
     const introTime = state.intro?.time ?? -Infinity;
     const timer = level.prologue;
     const taxiBlast = introTime >= timer.taxiCrashAt;
@@ -633,6 +681,7 @@
     streetLayer(introTime,-Infinity,camera,subjects);
     view.draw(camera, subjects, movingBoxes(state.time, state.intro), openingVisible);
     ctx.clearRect(0, 0, width, height);
+    if (!reducedMotion.matches) window.ChumaDefeat.paintHitGlitch(ctx,world,injuryAge);
     const target = subjects.find(subject => subject.primary);
     const focus = target ?? (state.intro ? null : map.targets[state.cue.index]);
     const aim = focus ? view.project(focus.x, focus.y + focus.height * .53, focus.z, camera) : null;
@@ -651,6 +700,7 @@
         : liftStatus === "trying" ? "Тянем…" : hintAction ? hintAction + " · " + control : control;
       if (tapLabel.textContent !== label) tapLabel.textContent = label;
       tapHint.dataset.status = liftStatus ?? "";
+      delete tapHint.dataset.window;
       tapHint.dataset.action = hintAction ? prompt : "";
       if (hintAnchor) {
         const margin = hintAction ? .32 : .18;
@@ -714,35 +764,75 @@
     stopTrigger();
     stopReloadClock();
     cancelAnimationFrame(animation);
-    track.pause();
     streetAudio.pause();
+    const failed=perfect?.snapshot();
+    if (failed?.failed) {
+      if (!defeat) startDefeat(failed);
+      return;
+    }
+    track.pause();
     if (!perfect) run.advance(openingPreview ? level.openingDuration : run.timeline.at(-1).end);
     else if (track.ended && previewPhases.at(-1).id==="S10") perfect.advance(previewPhases.at(-1).end);
     soundEvents();
     paint();
-    const finalCue=perfect?.snapshot().id;
+    const result=perfect?.snapshot();
+    const finalCue=result?.id;
     const stageTitle={L07:"Лифт пройден",F04E:"Лестница открыта",F06C:"Шестой этаж",A601G:"На кухне",B11:"Эстафета у Кобы",S10:"Уровень пройден"};
     document.querySelector("#next-level").hidden = openingPreview || finalCue !== "S10";
     document.querySelector("#result").textContent = openingPreview ? "Подъезд пройден"
       : stageTitle[finalCue] ?? (run.state.result === "victory" ? "Пир окончен" : "Фрагмент пройден");
-    document.querySelector("#score").textContent = "Очки: " + (perfect?.snapshot().score ?? run.state.score);
+    document.querySelector("#score").textContent = interactive && result
+      ? `Очки ${result.score} · Вовремя ${result.tapCount} · Пропущено ${result.missedCount}`
+      : "Очки: " + (result?.score ?? run.state.score);
     if(performanceLog?.frames.length) {
       const report=values=>{
+        if (!values.length) return null;
         const sorted=values.slice().sort((a,b)=>a-b);
         const p95=sorted[Math.floor((sorted.length-1)*.95)];
         return {count:sorted.length,mean:values.reduce((sum,n)=>sum+n,0)/values.length,p95,max:sorted.at(-1)};
       };
+      const byCue=Object.fromEntries(Array.from(performanceLog.scenes,([cue,stats])=>
+        [cue,{interval:report(stats.frames),render:report(stats.render)}]));
       stage.dataset.frameStats=JSON.stringify({interval:report(performanceLog.frames),render:report(performanceLog.render),
-        slowest:performanceLog.slow});
+        slowest:performanceLog.slow,byCue});
     }
     setStatus("result");
     replay.focus({ preventScroll: true });
   }
 
+  function startDefeat(result) {
+    let previous=performance.now();
+    defeat={hero:result.hero,checkpoint:result.kobaCheckpoint,age:0};
+    setStatus("dying");
+    soundEvents();
+    tapeStop.play();
+    paint();
+    const {landAt,bloodAt,end}=defeat.motion;
+    function fall(now) {
+      if (stage.dataset.state!=="dying") return;
+      const elapsed=Math.max(0,Math.min(.09,(now-previous)/1000));
+      const age=Math.min(end,defeat.age+elapsed);
+      previous=now;
+      if (defeat.age<bloodAt && age>=bloodAt) playCue(trackCues[sounds["blood-wash"]]);
+      if (defeat.age<landAt && age>=landAt) playCue(trackCues[sounds["koba-land"]]);
+      defeat.age=age;
+      paint();
+      if (age<end) {
+        animation=requestAnimationFrame(fall);
+      } else {
+        stage.querySelector("#defeat-score").textContent=result.score;
+        setStatus("defeat");
+        continueButton.focus({preventScroll:true});
+      }
+    }
+    animation=requestAnimationFrame(fall);
+  }
+
   function tick() {
     const start=performanceLog ? performance.now() : 0;
+    const interval=performanceLog?.last ? start-performanceLog.last : 0;
     if(performanceLog) {
-      if(performanceLog.last) performanceLog.frames.push(start-performanceLog.last);
+      if (interval) performanceLog.frames.push(interval);
       performanceLog.last=start;
     }
     const scale = run.timeline[4].start / level.prologue.landAt;
@@ -753,7 +843,7 @@
       run.advance(Math.min(time, storyStart));
       if (run.state.entrancePressedAt !== null && time >= storyStart) {
         soundEvents();
-        perfect = window.ChumaPerfect.create(scale, run.state.score);
+        perfect = window.ChumaPerfect.create(scale, run.state.score, {interactive});
         shotHistory = window.ChumaPerfect.create(scale);
       }
     }
@@ -765,7 +855,7 @@
       // Keep the decoded position. The story is already clamped at the input gate.
     }
     const story = perfect?.snapshot();
-    if (story?.complete || perfect && time>=limit && previewPhases.at(-1).id!=="S10") {
+    if (story?.failed || story?.complete || perfect && time>=limit && previewPhases.at(-1).id!=="S10") {
       finish();
       return;
     }
@@ -773,15 +863,20 @@
     paint();
     if(performanceLog) {
       const render=performance.now()-start;
+      const cue=stage.dataset.cue ?? "intro";
+      if (!performanceLog.scenes.has(cue)) performanceLog.scenes.set(cue,{frames:[],render:[]});
+      const stats=performanceLog.scenes.get(cue);
+      if (interval) stats.frames.push(interval);
+      stats.render.push(render);
       performanceLog.render.push(render);
       if(!performanceLog.slow || render>performanceLog.slow.duration) {
-        performanceLog.slow={duration:render,cue:stage.dataset.cue ?? "intro",time:track.currentTime};
+        performanceLog.slow={duration:render,cue,time:track.currentTime};
       }
     }
     if (!inputHold && !track.ended && stage.dataset.state === "running") animation = requestAnimationFrame(tick);
   }
 
-  async function begin() {
+  async function begin({continueRun=false}={}) {
     if (starting) return;
     starting = true;
     const previousState=stage.dataset.state;
@@ -796,8 +891,13 @@
       }
       if (restart) {
         inputHold = false;
+        const checkpoint=continueRun && defeat?.hero==="koba" ? defeat.checkpoint : undefined;
+        defeat=undefined;
+        tapeStop.cancel();
+        delete stage.dataset.fallAge;
         stopTrigger();
         stopReloadClock();
+        for (const channel of trackCues) channel.pause();
         pendingShots.length = 0;
         lastShotFrame = -Infinity;
         lastFreeShot = 0;
@@ -805,10 +905,16 @@
         if(performanceLog) {
           performanceLog.frames.length=0;
           performanceLog.render.length=0;
+          performanceLog.scenes.clear();
           performanceLog.slow=null;
         }
         run = level.createRun(level.duration, { autoEntrance:true });
-        if (inspectPhase) {
+        if (checkpoint) {
+          const scale=run.timeline[4].start/level.prologue.landAt;
+          const from=music.toStory(music.handover)*scale;
+          seedStory(from,scale,checkpoint);
+          track.currentTime=music.handover*scale;
+        } else if (inspectPhase && !continueRun) {
           if(previousState!=="inspect") seedInspection();
           track.currentTime = music.toMusic(inspectionTime());
         } else {
@@ -825,6 +931,7 @@
       clock.reset(track.currentTime, performance.now() / 1000);
       if(performanceLog) performanceLog.last=0;
       setStatus("running");
+      overlay.focus({preventScroll:true});
       startReloadClock();
       animation = requestAnimationFrame(tick);
     } catch (reason) {
@@ -850,7 +957,7 @@
   }
 
   function act(repeat = false, reloadRequested = false) {
-    if (stage.dataset.state !== "running") return false;
+    if (stage.dataset.state !== "running" || (perfect && !interactive)) return false;
     const time = inputHold ? routeTime() : perfect ? music.toStory(songTime())
       : track.currentTime < run.timeline[4].start ? track.currentTime : songTime();
     const before = perfect?.snapshot();
@@ -869,6 +976,10 @@
     }
     if (!applied) return false;
     const after = perfect?.snapshot();
+    if (after?.failed) {
+      finish();
+      return false;
+    }
     const fired = after && (after.rounds < before.rounds || after.emptyClicks > before.emptyClicks);
     soundEvents();
     if (after?.reloading) {
@@ -944,10 +1055,22 @@
   }
 
   paint();
-  launch.addEventListener("click", begin);
+  launch.addEventListener("click", () => { interactive=!openingPreview && !inspectPhase; begin(); });
+  watch.addEventListener("click", () => { interactive=false; begin(); });
   pauseButton.addEventListener("click", pause);
   resumeButton.addEventListener("click", begin);
   replay.addEventListener("click", begin);
+  tapHint.addEventListener("click", () => {
+    if (tapHint.dataset.window==="tap") act();
+  });
+  function selectDefeatOption(button) {
+    continueButton.dataset.selected=String(button===continueButton);
+    exitButton.dataset.selected=String(button===exitButton);
+  }
+  continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
+  exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
+  continueButton.addEventListener("click",()=>begin({continueRun:true}));
+  exitButton.addEventListener("click",()=>location.assign("index.html"));
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();
@@ -955,11 +1078,21 @@
   });
   function canTapStoryOrReload() {
     const s = perfect.snapshot();
-    return s.pending || s.armed && s.rounds === 0 && !s.reloading;
+    return interactive && s.pending;
   }
 
   document.addEventListener("keydown", event => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (stage.dataset.state==="defeat") {
+      if (event.code==="ArrowDown" || event.code==="ArrowUp") {
+        event.preventDefault();
+        (event.code==="ArrowDown" ? exitButton : continueButton).focus({preventScroll:true});
+      } else if (event.code==="Escape") {
+        event.preventDefault();
+        exitButton.click();
+      }
+      return;
+    }
     if (event.code === "Escape" && stage.dataset.state === "running") {
       event.preventDefault();
       pause();
@@ -993,16 +1126,29 @@
     return inspectPhase.start+(inspectPhase.end-inspectPhase.start)*fraction;
   }
 
-  function seedInspection() {
+  function seedStory(at,scale=1,checkpoint) {
     shotEffects.reset();
-    perfect = window.ChumaPerfect.create();
-    shotHistory = window.ChumaPerfect.create();
-    perfect.advance(inspectionTime());
+    perfect = window.ChumaPerfect.create(scale,0,{interactive,checkpoint});
+    shotHistory = window.ChumaPerfect.create(scale);
+    perfect.advance(at,{assist:interactive});
     for (const event of perfect.takeEvents()) {
       if (event.type==="shoot" && !["rocket","rifle"].includes(event.weapon) || event.type==="door603-impact") {
         recordShot({...event,markOnly:true});
       }
     }
+  }
+
+  function seedInspection() {
+    seedStory(inspectionTime());
+  }
+  function reviewFrame(picture=document.createElement("canvas")) {
+    paint();
+    if (picture.width!==width) picture.width=width;
+    if (picture.height!==height) picture.height=height;
+    const copy=picture.getContext("2d");
+    copy.drawImage(world,0,0);
+    copy.drawImage(overlay,0,0);
+    return picture;
   }
 
   function showInspection() {
@@ -1025,15 +1171,8 @@
     capture.setAttribute("aria-label","Сохранить игровой кадр");
     capture.style.cssText = "position:absolute;top:8px;right:44px;z-index:5;opacity:.38";
     capture.addEventListener("click",() => {
-      paint();
-      const picture=document.createElement("canvas");
-      picture.width=width;
-      picture.height=height;
-      const copy=picture.getContext("2d");
-      copy.drawImage(world,0,0);
-      copy.drawImage(overlay,0,0);
       const link=document.createElement("a");
-      link.href=picture.toDataURL("image/png");
+      link.href=reviewFrame().toDataURL("image/png");
       link.download="chuma-" + inspectPhase.id + ".png";
       link.click();
     });
@@ -1050,6 +1189,7 @@
     if (inspectPhase) showInspection();
     paint();
     launch.disabled = false;
+    watch.disabled = false;
   }).catch(reason => {
     console.error(reason);
     displayError("Не удалось загрузить графику вступления. Обнови страницу.");

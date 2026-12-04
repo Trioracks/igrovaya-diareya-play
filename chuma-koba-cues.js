@@ -7,6 +7,11 @@
   const authoredHandover=112.34;
   const authoredKobaStart=117.12;
   const taxiDeparture=2.42;
+  const cockpit=Object.freeze({glass:73.46,pilot:73.61});
+  const street=Object.freeze({
+    launch:78.63,hit:79.10,touchdown:79.58,board:79.71,farSide:80.79,
+    drainRocket:80.80,drainBlast:81.02,drainStage:81.16,drainJump:81.51,drainLand:82.46,
+  });
   // Authored scene time and its corresponding cue in the original recording.
   // Camera, actions, and sounds share this clock across the whole route.
   const offsets=[
@@ -71,20 +76,21 @@
       [71.43,"jump",{windowJumped:true},"Прыжок"],
     ]),
     stage("S02",72.51,76.11,[
-      [72.94,"koba-wind"],[73.59,"cockpit-impact",{pilotDown:true,firstWreckGlassBroken:true},"Удар"],
-      [74.31,"koba-land"],[74.88,"koba-step"],
+      [72.94,"koba-wind"],[cockpit.glass,"glass-break",{firstWreckGlassBroken:true}],
+      [cockpit.pilot,"cockpit-impact",{pilotDown:true},"Удар двумя ногами"],
+      [73.86,"koba-land"],[74.73,"koba-land"],[74.96,"koba-step"],
       [75.39,"crowbar-pickup",{crowbarPicked:true,equip:"crowbar"},"Монтировка"],
     ]),
-    stage("S03",76.11,81.87,[
+    stage("S03",76.11,street.drainStage,[
       [76.28,"heli-burst",{rightStrafed:true}],[76.92,"heli-burst",{leftStrafed:true}],
       [77.24,"rocket"],[77.55,"street-crater",{streetCrater:true}],
-      [78.30,"koba-look"],[78.63,"rocket",{goblinRocketLaunched:true}],
-      [79.10,"street-crater",{secondWreck:true}],[79.71,"blade-step",{bladeCrossed:true}],
-      [80.79,"koba-land",{farSideReached:true}],[81.24,"koba-run"],
+      [78.30,"koba-look"],[street.launch,"rocket",{goblinRocketLaunched:true}],
+      [street.hit,"street-crater",{secondWreck:true}],[street.touchdown,"street-crater"],
+      [street.board,"blade-step",{bladeCrossed:true}],[street.farSide,"koba-land",{farSideReached:true}],
+      [street.drainRocket,"rocket"],[80.92,"koba-run"],[street.drainBlast,"manhole-blast",{manholeOpen:true}],
     ]),
-    stage("S04",81.87,85.47,[
-      [82.39,"rocket"],[82.95,"manhole-blast",{manholeOpen:true}],
-      [83.67,"jump",{sewerEntered:true},"В люк"],[84.38,"sewer-land"],[85.11,"sewer-demon"],
+    stage("S04",street.drainStage,85.47,[
+      [street.drainJump,"jump",{sewerEntered:true},"В люк"],[street.drainLand,"sewer-land"],[85.11,"sewer-demon"],
     ]),
     stage("S05",85.47,90.87,[
       [85.73,"spider-drop"],[86.17,"spider-strike",{sewerDemonDead:true}],
@@ -95,7 +101,7 @@
     ]),
     stage("S06",90.87,95.91,[
       [90.94,"koba-run"],[91.75,"big-spider"],[93.07,"koba-run"],
-      [94.11,"rifle-pickup",{riflePicked:true,equip:"rifle",ammo:6},"Винтовка"],
+      [94.11,"rifle-pickup",{riflePicked:true,equip:"rifle",ammo:6},"Карабин"],
       [95.32,"big-spider",{spiderBlockedEntrance:true}],
     ]),
     stage("S07",95.91,100.23,[
@@ -124,7 +130,7 @@
     ]),
   ];
 
-  const api={handover,start,end,toStory,toMusic,phases};
+  const api={handover,start,end,toStory,toMusic,phases,cockpit,street};
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   else root.ChumaKobaCues=api;
 })(typeof globalThis==="undefined" ? window : globalThis);
