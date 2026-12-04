@@ -1,6 +1,7 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 require("./chuma-shot-effects.js");
+require("./chuma-defeat.js");
 
 globalThis.document = {
   createElement:()=>({getContext:()=>({fillRect(){}})}),
@@ -20,6 +21,23 @@ const draw = (system,boxes,time=2,eye=camera) => {
 };
 const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<.025,
   `expected ${expected}, got ${actual}`);
+
+test("the defeat camera reaches the visible landing surface and stays there", () => {
+  const origin={x:1,y:5,z:1,pitch:0,yaw:0};
+  const ground={x:0,y:-1,z:0,w:2,h:1,d:2,material:"tile"};
+  const landing={...ground,y:1.75,h:.25};
+  const floor=effects().groundBelow(origin,[ground,landing]);
+  close(floor,2);
+  const view={...origin};
+  const fall=globalThis.ChumaDefeat.create(origin,floor,false);
+  fall.move(view,fall.landAt/2);
+  assert.ok(view.y<origin.y && view.y>floor+.14);
+  fall.move(view,fall.end);
+  close(view.y,floor+.14);
+  assert.equal(view.x,origin.x);
+  assert.equal(view.z,origin.z);
+  assert.ok(view.roll>1);
+});
 
 test("a cropped sliding leaf carries the original paint coordinates into and out of the doorway", () => {
   const system=effects();

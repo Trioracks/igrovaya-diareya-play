@@ -169,14 +169,25 @@
   }
 
   function screenOrigin(info,s,camera,aim=null,pump=null) {
-    const age=s.shotAge>=0 ? s.shotAge : Infinity;
+    const age=s.weapon==="rotary" ? s.automaticShotAge ?? Infinity : s.shotAge>=0 ? s.shotAge : Infinity;
     const impulse=(1-ease(age/(s.weapon==="rotary" ? .11 : .17)))*info.kick;
     const motion=camera?.motion ?? 0;
     const phase=(s.time ?? 0)*10.2;
     const ax=aim ? clamp((aim.x-194)*.42,-27,34) : 0;
     const ay=aim ? clamp((aim.y-111)*.22,-12,9) : 0;
-    return point(Math.round(info.base.x+ax+Math.sin(phase)*motion*3*info.bob+impulse*.49-(pump?.lift ?? 0)*20),
-      Math.round(info.base.y+ay+Math.abs(Math.cos(phase))*motion*3*info.bob-impulse*.45+(pump?.lift ?? 0)*4));
+    const reload=s.automaticReload;
+    const timing=globalThis.ChumaPerfect.automaticTiming;
+    const lower=reload===null || reload===undefined ? 0 : ease(reload/timing.lower)*
+      (1-ease((reload-timing.load)/(timing.end-timing.load)));
+    return point(Math.round(info.base.x+ax+Math.sin(phase)*motion*3*info.bob+impulse*.49-(pump?.lift ?? 0)*20+lower*17),
+      Math.round(info.base.y+ay+Math.abs(Math.cos(phase))*motion*3*info.bob-impulse*.45+(pump?.lift ?? 0)*4+lower*100));
+  }
+
+  function rotaryMuzzle(s,camera,aim) {
+    const info=view.rotary;
+    const origin=screenOrigin(info,s,camera,aim);
+    const muzzle=info.muzzles[s.barrel ?? 0];
+    return point(origin.x+muzzle.x,origin.y+muzzle.y);
   }
 
   function launcherMuzzle(s,camera) {
@@ -206,7 +217,7 @@
     function draw(ctx,s,aim,camera) {
       const kind=s.weapon,info=view[kind];
       if (!atlas || !info) return false;
-      const age=s.shotAge>=0 ? s.shotAge : Infinity;
+      const age=kind==="rotary" ? s.automaticShotAge ?? Infinity : s.shotAge>=0 ? s.shotAge : Infinity;
       const time=s.time ?? 0;
       const shotgun=kind==="shotgun", automatic=kind==="rotary", rocket=kind==="rocket";
       const recent=age<(shotgun ? globalThis.ChumaPerfect.shotgunTiming.end : .32);
@@ -322,5 +333,5 @@
     return {ready,draw,reachRocket};
   }
 
-  globalThis.ChumaChapterWeapons={create,pickup,launcher,launcherMuzzle};
+  globalThis.ChumaChapterWeapons={create,pickup,launcher,launcherMuzzle,rotaryMuzzle};
 })();

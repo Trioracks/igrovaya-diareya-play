@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#090c09">
   <title>Чума во время пира · Игровая Диарея</title>
   <link rel="stylesheet" href="chuma.css">
+  <link rel="stylesheet" href="game-continue.css">
   <link rel="preload" as="image" href="assets/chuma-actors.png">
   <link rel="preload" as="image" href="assets/chuma-opening-tiles.png">
   <link rel="preload" as="image" href="assets/chuma-opening-poses.png">
@@ -14,6 +15,7 @@
   <link rel="preload" as="image" href="assets/chuma-foyer-concierge.png">
   <link rel="preload" as="image" href="assets/chuma-foyer-demon.png">
   <script defer src="game-core.js"></script>
+  <script defer src="game-tape-stop.js"></script>
   <script defer src="chuma-map.js"></script>
   <script defer src="chuma-level.js"></script>
   <script defer src="chuma-view.js"></script>
@@ -39,16 +41,18 @@
   <script defer src="chuma-koba-flight.js"></script>
   <script defer src="chuma-perfect-upper.js"></script>
   <script defer src="chuma-chapter-weapons.js"></script>
+  <script defer src="chuma-hud.js"></script>
+  <script defer src="chuma-defeat.js"></script>
   <script defer src="chuma-opening.js"></script>
   <script defer src="chuma-game.js"></script>
 </head>
 <body>
   <main class="stage" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
     <canvas id="world" width="384" height="216" aria-hidden="true"></canvas>
-    <canvas id="overlay" width="384" height="216" aria-label="Автоматический проход. Escape — пауза."></canvas>
-    <div class="tap-hint" id="tap-hint" role="status" hidden>
-      <span class="tap-hand" aria-hidden="true"></span><span id="tap-label">Tab</span>
-    </div>
+    <canvas id="overlay" width="384" height="216" tabindex="-1" aria-label="Игровая сцена. Нажми на экран или пробел при подсказке. Escape — пауза."></canvas>
+    <button class="tap-hint" id="tap-hint" type="button" hidden>
+      <span class="tap-hand" aria-hidden="true"></span><span id="tap-label">TAP</span>
+    </button>
     <button class="pause" id="pause" type="button" aria-label="Пауза" title="Пауза" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
     </button>
@@ -56,8 +60,11 @@
       <div class="panel">
         <p class="level">Уровень 2</p>
         <h1>Чума во время пира</h1>
-        <p class="instructions">Сцена идёт автоматически под музыку. Escape ставит её на паузу.</p>
-        <button id="launch" type="button" disabled>Запустить</button>
+        <p class="instructions">Когда появится TAP, нажми на экран, пробел или Tab.</p>
+        <div class="launch-actions">
+          <button id="launch" type="button" disabled>Играть</button>
+          <button id="watch" type="button" disabled>Смотреть</button>
+        </div>
         <a href="index.html">В главное меню</a>
         <p class="error" id="error" role="alert" hidden></p>
       </div>
@@ -75,6 +82,18 @@
         <p id="score"></p>
         <button id="replay" type="button">Ещё раз</button>
         <a href="index.html">В главное меню</a>
+      </div>
+    </section>
+    <section class="veil continue-screen" id="defeat-panel" aria-labelledby="defeat-title" hidden>
+      <div class="continue-menu">
+        <h2 id="defeat-title">Жизни закончились</h2>
+        <div class="continue-stats">
+          <p><span>Очки</span><strong id="defeat-score"></strong></p>
+        </div>
+        <div class="continue-options">
+          <button type="button" class="continue-option" id="continue-run">Continue</button>
+          <button type="button" class="continue-option" id="exit-run">Exit</button>
+        </div>
       </div>
     </section>
   </main>

@@ -194,28 +194,6 @@
     return panel;
   }
 
-  function buildArrivalPanel() {
-    const panel = canvas(384, 28);
-    const ctx = panel.getContext("2d");
-    ctx.fillStyle = "#403f40";
-    ctx.fillRect(0, 0, 384, 28);
-    ctx.fillStyle = "#a29e94";
-    ctx.fillRect(3, 1, 378, 1);
-    ctx.fillStyle = "#706b66";
-    ctx.fillRect(1, 2, 382, 24);
-    ctx.fillStyle = "#252628";
-    for (const [left, width] of [[6, 55], [171, 40], [334, 44]]) ctx.fillRect(left, 4, width, 21);
-    ctx.fillStyle = "#545052";
-    for (const [left, width] of [[65, 103], [213, 118]]) ctx.fillRect(left, 4, width, 21);
-    ctx.fillStyle = "#99928a";
-    ctx.fillRect(174, 0, 34, 1);
-    ctx.fillRect(172, 2, 2, 25);
-    ctx.fillRect(208, 2, 2, 25);
-    ctx.fillStyle = "#353335";
-    ctx.fillRect(173, 26, 36, 1);
-    return panel;
-  }
-
   function makeBillboard(portrait) {
     const screen = canvas(110, 53);
     const ctx = screen.getContext("2d");
@@ -284,7 +262,7 @@
   function create(view, level) {
     const timer = level.prologue;
     const foyer = globalThis.ChumaFoyer.create(timer);
-    const arrivalPanel = buildArrivalPanel();
+    const combatHud = globalThis.ChumaHud;
     const drones = [makeDrone(0), makeDrone(1)];
     const smoke = makeSmoke();
     let poses, panel, weapons, fists, handsOnScreen, liftHands, pistolGrip, screens, blast, perfectFoyer, wreckBoxes;
@@ -306,6 +284,7 @@
       asset("chuma-access-card.png", 1774, 887),
       heavy.ready,
       koba.ready,
+      combatHud.ready,
     ]).then(([tiles, sheet, atlas, villain, blink, explosion, conciergeSprites, demonSprites, hands, liftSheet,boar,boarMotion,cards]) => {
       poses = cutPoses(sheet);
       panel = buildPanel(tiles);
@@ -724,7 +703,15 @@
       const highFive = action==="high-five" && age<1.12;
       const vault = action==="jump" && age<.59;
       const railReload = action==="reload" && age<.78;
-      if (press) {
+      if (action==="shove" && age<.31) {
+        const reach=sweep(age/.11)*(1-sweep((age-.13)/.18));
+        const x=clamp(aim?.x ?? 194,145,246), y=clamp(aim?.y ?? 112,82,135);
+        ctx.save();
+        ctx.beginPath();ctx.rect(0,0,384,hudTop);ctx.clip();
+        drawLiftHand(ctx,lerp(78,x-34,reach),lerp(237,y,reach),-1,-.20,0,.81);
+        drawLiftHand(ctx,lerp(303,x+32,reach),lerp(235,y+5,reach),1,.19,0,.81);
+        ctx.restore();
+      } else if (press) {
         drawButtonPress(ctx,age,aim);
       } else if (interaction && age < interaction.duration) {
         drawInteraction(ctx, action, age, aim, interaction);
@@ -793,56 +780,41 @@
     }
 
     function drawPerfectHud(ctx, s, aim, portrait) {
-      const health = { goblin:s.health };
       const pickupNoticeAge=s.pickupAge;
       const pickupLabel={pistol:"ПОДОБРАН ПИСТОЛЕТ",card:"ПОДОБРАНА КАРТА",shotgun:"ПОДОБРАН ДРОБОВИК",
-        rotary:"ПОДОБРАН АВТОМАТ",rocket:"ПОДОБРАН ГРАНАТОМЁТ",crowbar:"ПОДОБРАНА МОНТИРОВКА",rifle:"ПОДОБРАНА ВИНТОВКА"}[s.pickupItem];
+        rotary:"ПОДОБРАН АВТОМАТ",rocket:"ПОДОБРАН ГРАНАТОМЁТ",crowbar:"ПОДОБРАНА МОНТИРОВКА",rifle:"ПОДОБРАН КАРАБИН"}[s.pickupItem];
       const impact = s.shotAge < .20;
       if (pickupNoticeAge>=0 && pickupNoticeAge<.32) {
         const flash=.36*(1-pickupNoticeAge/.32)**1.5;
         ctx.fillStyle = "rgba(255,215,73," + flash + ")";
         ctx.fillRect(0,0,384,hudTop);
       }
-      drawHud(ctx, { time:s.time, intro:{ time:s.time, armed:s.armed }, health, rounds:s.rounds,
-        combo:s.shotHits, active:s.pending, impact, damage:clamp(1-s.damageAge/.48,0,1) }, aim, portrait);
-      if (s.hero==="koba") {
-        ctx.save();
-        ctx.fillStyle="#f1d59d";
-        ctx.font="bold 8px monospace";
-        ctx.textAlign="center";
-        ctx.fillText("КОБА",192,hudTop-4);
-        ctx.restore();
-        if (s.weapon==="hands" || s.weapon==="crowbar") {
-          const icon=koba.icon(s.weapon);
-          ctx.fillStyle="#262223";
-          ctx.fillRect(335,193,40,18);
-          if (icon) ctx.drawImage(icon,s.weapon==="hands" ? 347 : 341,193,s.weapon==="hands" ? 16 : 29,18);
-        }
-      }
-      if (s.card) ctx.drawImage(perfectFoyer.sprites.card,305,196,23,14);
+      const age=Math.min(s.damageAge,s.musicTime-(s.hero==="koba" ? globalThis.ChumaKobaCues.handover : 0));
+      const icon=s.hero==="koba" && (s.weapon==="hands" || s.weapon==="crowbar") ? koba.icon(s.weapon) : null;
+      drawReticle(ctx,{intro:true,active:s.pending,impact,damage:clamp(1-s.damageAge/.48,0,1)},aim);
+      combatHud.draw(ctx,{hero:s.hero,health:s.health,age,damageAge:s.damageAge,damageTaken:s.damageTaken,rounds:s.rounds,combo:s.shotHits,armed:s.armed,
+        card:s.card ? perfectFoyer.sprites.card : null,fallback:portrait,tapAge:s.tapAge,tapRisk:s.tapConfirmedRisk,
+        icon:icon ? {image:icon,drawWidth:s.weapon==="hands" ? 16 : 29} : !s.armed ? fistIcon() : null});
       const picked=pickupLabel && pickupNoticeAge>=0 && pickupNoticeAge<1.10;
-      const empty=s.armed && s.weapon!=="rocket" && s.rounds===0 && s.action==="shoot" && !s.chapter?.helicopterDead;
-      if (picked || empty || s.reloading) {
-        const message = s.reloading ? "ПЕРЕЗАРЯДКА" : s.reloadReady ? "ТАП ДЛЯ ПЕРЕЗАРЯДКИ"
-          : empty ? "ПАТРОНЫ ЗАКОНЧИЛИСЬ" : pickupLabel;
+      if (!s.failed && picked) {
+        const message = pickupLabel;
         ctx.save();
         ctx.font = "bold 11px monospace";
         ctx.textBaseline = "top";
         const wide = snap(ctx.measureText(message).width) + 18;
-        const y=picked && !empty && !s.reloading ? s.pickupItem==="rocket" ? 33 : 9 : hudTop-20;
+        const y=s.pickupItem==="rocket" ? 33 : 9;
         ctx.fillStyle = "rgba(26,23,16,.91)";
         ctx.fillRect(192-wide/2,y,wide,16);
-        ctx.fillStyle = empty && !s.reloading ? "#eb8c69" : "#f4d369";
+        ctx.fillStyle = "#f4d369";
         ctx.textAlign = "center";
         ctx.fillText(message,192,y+3);
         ctx.restore();
       }
     }
 
-    function drawHud(ctx, state, aim, portrait) {
-      if (!panel) return;
+    function drawReticle(ctx,state,aim) {
       if (state.damage > 0) {
-        ctx.fillStyle = `rgba(152,36,22,${state.damage * .25})`;
+        ctx.fillStyle = `rgba(173,32,29,${state.damage * .35})`;
         ctx.fillRect(0, 0, 384, hudTop);
       }
       const dim = state.impact ? "#f6e5ab" : state.active ? "#f5b859" : "#afab87";
@@ -857,35 +829,21 @@
         ctx.fillRect(x, y - gap - 4, 1, 4);
         ctx.fillRect(x, y + gap + 1, 1, 4);
       }
+    }
+
+    function fistIcon() {
+      if (!poses) return null;
+      const image=poses[1][1];
+      return {image,width:snap(image.width*.61),height:snap(image.height*.61),drawWidth:21};
+    }
+
+    function drawHud(ctx, state, aim, portrait) {
+      if (!panel) return;
+      drawReticle(ctx,state,aim);
       if (state.intro) {
-        ctx.drawImage(arrivalPanel, 0, hudTop);
-        const face = portrait;
-        if (face) ctx.drawImage(face, 179, 188, 26, 28);
-        ctx.fillStyle = "#9a9794";
-        for (const [x, y, w, h] of [[11, 202, 10, 9], [20, 200, 15, 5], [34, 195, 7, 9], [40, 193, 13, 16]]) {
-          ctx.fillRect(x, y, w, h);
-        }
-        ctx.fillStyle = "#b1262d";
-        const [pinX, pinY] = state.intro.time < timer.taxiDoorCloseAt ? [13, 206]
-          : state.intro.time < timer.forcedDoorAt ? [23, 201] : state.intro.time < timer.climbAt ? [36, 197] : [46, 195];
-        ctx.fillRect(pinX, pinY, 4, 4);
-        ctx.fillStyle = "#f3d37e";
-        ctx.textBaseline = "top";
-        ctx.font = "bold 14px monospace";
-        ctx.fillText(`HP ${state.health.goblin}`, 72, 196);
-        ctx.fillText(`COMBO ${String(state.combo).padStart(2, "0")}`, 224, 196);
-        for (let i = 0; i < 4; i++) {
-          ctx.fillStyle = i < state.health.goblin - 1 ? "#edc764" : "#393434";
-          ctx.fillRect(116 + i * 11, 199, 7, 7);
-        }
-        if (state.intro.hasKey) foyer.drawKey(ctx, 303, 197);
-        if (state.intro.armed) {
-          ctx.fillStyle = "#f3d37e";
-          ctx.fillText(String(state.rounds).padStart(2, "0"), 344, 195);
-        } else if (poses) {
-          const fist = poses[1][1];
-          ctx.drawImage(fist, 0, 0, snap(fist.width * .61), snap(fist.height * .61), 346, 194, 21, 17);
-        }
+        combatHud.draw(ctx,{health:state.health.goblin*20,age:state.intro.time,rounds:state.rounds,combo:state.combo,
+          armed:state.intro.armed,fallback:portrait,icon:state.intro.armed ? null : fistIcon()});
+        if (state.intro.hasKey) foyer.drawKey(ctx,308,197);
         return;
       }
       ctx.drawImage(panel, 0, hudTop);

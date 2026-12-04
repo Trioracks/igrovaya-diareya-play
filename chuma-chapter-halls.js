@@ -439,12 +439,18 @@
     }
   }
 
+  function hallDemonPosition(s) {
+    const advance=s.activeGoblinFight ? 1-ease(s.demonAttackAge/.37) : 0;
+    const shift=s.chapter.passedHallDemon ? ease((s.encounterPassAge+.05)/.24) : 0;
+    const drop=s.id==="F03B" ? ease(Math.max(0,(s.progress-.22)*2.5)/.62) : 1;
+    return {x:135.68-.80*shift,y:landing+2.66*(1-drop),z:9.30-.36*advance,drop};
+  }
+
   function collapse(out,subjects,s,sprites) {
     const {id,progress:p,chapter,actionAge,shotAge}=s;
     if (!chapter.slabCollapsed) return;
     const age=id==="F03B" ? Math.max(0,(p-.22)*2.5) : 2;
-    const drop=ease(age/.62);
-    const x=135.68, z=9.30;
+    const {x,y,z,drop}=hallDemonPosition(s);
     slab(out,drop);
     rubble(out,135.02,landing,9.43,27,.41,73);
     rubble(out,137.01,landing,9.75,16,.27,44);
@@ -453,13 +459,17 @@
       sprite(subjects,plume(age,false),135.48,landing+.039,10.35,2.10,1.74,{shade:.99});
     }
     if (chapter.hallDemonDead) {
-      const fall=id==="F03B" ? ease((actionAge-.42)/.34) : 1;
-      fallen(subjects,sprites,x-.62,landing,z-.14,fall,.94,.342);
+      const liveFall=Number.isFinite(s.hallDefeatAge);
+      const fall=liveFall ? ease(s.hallDefeatAge/.26) : id==="F03B" ? ease((actionAge-.42)/.34) : 1;
+      const slide=liveFall ? fall : 1;
+      fallen(subjects,sprites,x-.62*slide,landing,z-.14*slide,fall,.94,.342);
       if (fall>.51) sprite(subjects,sprites.stain,hallLeft+.006,landing+.15,z-.42,1.02,1.59,
         {sideX:0,sideZ:1,shade:.81});
     } else {
-      const image=shotAge<.12 ? sprites.hurt : drop<.9 ? sprites.swipe : sprites.demon;
-      sprite(subjects,image,x,landing+2.66*(1-drop),z,sprites.demonSize.width,sprites.demonSize.height,{primary:true,shade:1.04});
+      const image=shotAge<.12 ? sprites.hurt
+        : drop<.9 || s.activeGoblinFight && s.demonAttackAge<.17 ? sprites.swipe
+        : s.activeAim ? sprites.windup : sprites.demon;
+      sprite(subjects,image,x,y,z,sprites.demonSize.width,sprites.demonSize.height,{primary:true,shade:1.04});
     }
   }
 
@@ -477,8 +487,12 @@
         airborne(out,extinguish.x,floor4+1.04,extinguish.z+.16,floor4,blastAge,21,"liftRed");
       }
     } else {
-      const frame=step>.85 ? sprites.demon : breakAge<.15 ? sprites.swipe : sprites.walk[Math.floor(step*9)%4];
-      sprite(subjects,frame,x,floor4,z,sprites.demonSize.width,sprites.demonSize.height,{shade:1.07});
+      const charge=s.activeGoblinFight ? 1-ease(s.demonAttackAge/.32) : 0;
+      const retreat=s.chapter.passedFloor4Demon ? ease((s.encounterPassAge+.03)/.25) : 0;
+      const frame=charge>.62 || breakAge<.15 ? sprites.swipe
+        : s.activeAim ? sprites.windup : step>.85 ? sprites.demon : sprites.walk[Math.floor(step*9)%4];
+      sprite(subjects,frame,x+.57*retreat-.34*charge,floor4,z+.44*charge,
+        sprites.demonSize.width,sprites.demonSize.height,{shade:1.07});
       if (breakAge<.68) airborne(out,center,floor4+1.25,threshold+.15,floor4,breakAge,18,"metal");
     }
   }
@@ -539,8 +553,9 @@
         const onset=ease((p-.11)/.11)*(1-ease((p-.26)/.25));
         camera.pitch+=.39*onset;
         camera.roll+=.040*Math.sin(p*53)*onset;
-        if (p>.42 && s.chapter.slabCollapsed && !s.chapter.hallDemonDead) {
-          aim={x:135.68,y:landing+.97,z:9.30,width:.28,height:.31};
+        if (p>(s.activeGoblinFight ? .24 : .42) && s.chapter.slabCollapsed && !s.chapter.hallDemonDead) {
+          const {x,y,z}=hallDemonPosition(s);
+          aim={x,y:(s.activeGoblinFight ? y : landing)+.97,z,width:.28,height:.31};
           look(camera,aim,ease((p-.39)/.17)*(1-ease((p-.84)/.16))*.81);
         }
         break;
@@ -590,7 +605,7 @@
         break;
       case "F04E":
         camera=between(points.sight,points.blast,ease(p/.60));
-        if (p<.40) aim=extinguish;
+        if (p<.40 || s.activeGoblinFight && !s.chapter.stairDoorOpen) aim=extinguish;
         if (s.chapter.floor4ExtinguisherBlown && Number.isFinite(a)) {
           const age=Math.max(0,a-.08);
           const impulse=1-ease(age/.45);

@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { create, phases, interactionTiming, doorTiming } = require("./chuma-perfect.js");
+const { create, phases, actionWindows, interactionTiming, doorTiming } = require("./chuma-perfect.js");
 const { createRun, prologue } = require("./chuma-level.js");
 const koba = require("./chuma-koba-cues.js");
 globalThis.ChumaPerfect = {doorTiming};
@@ -47,6 +47,226 @@ test("one large clock advance preserves the scripted event order", () => {
   assert.deepEqual(game.takeEvents(), []);
 });
 
+test("tap windows follow the song, accept one press and decide damage on contact", () => {
+  for (const scale of [1,.97]) {
+    const game=create(scale,0,{interactive:true});
+    const hazard=actionWindows.find(mark=>mark.risk);
+    game.advance(hazard.open*scale-.001);
+    assert.equal(game.tap(hazard.open*scale-.001),false);
+    assert.equal(game.tap(hazard.open*scale),true);
+    assert.equal(game.tap(hazard.open*scale+.001),false);
+    game.advance(hazard.at*scale);
+    assert.equal(game.snapshot().health,100);
+    assert.equal(game.snapshot().tapCount,1);
+    assert.equal(game.takeEvents().filter(event=>event.type==="tap-confirm").length,1);
+
+    const late=create(scale,0,{interactive:true});
+    assert.equal(late.tap(hazard.close*scale),false);
+    assert.equal(late.snapshot().health,100);
+    late.advance(hazard.at*scale);
+    assert.equal(late.snapshot().health,75);
+  }
+});
+
+test("four missed attacks end the run at zero before the camera or song can advance", () => {
+  const game=create(1,0,{interactive:true});
+  const risks=actionWindows.filter(mark=>mark.risk).slice(0,4);
+  risks.forEach((mark,index)=>{
+    game.advance(mark.at);
+    assert.equal(game.snapshot().health,75-index*25);
+  });
+  const final=game.snapshot();
+  assert.equal(final.failed,true);
+  assert.equal(final.complete,false);
+  assert.equal(final.id,risks.at(-1).id);
+  assert.equal(game.tap(risks.at(-1).at+.1),false);
+  game.advance(koba.toStory(koba.end));
+  assert.equal(game.snapshot().time,final.time);
+  assert.equal(game.takeEvents().filter(event=>event.type==="foyer-hurt").length,4);
+});
+
+const midpoint=mark=>(mark.open+mark.close)/2;
+function practice(id) {
+  const game=create(1,0,{interactive:true});
+  game.advance(phases.find(phase=>phase.id===id).start,{assist:true});
+  game.takeEvents();
+  return {game,windows:actionWindows.filter(mark=>mark.id===id)};
+}
+
+test("the missed kick triggers a rolling pin and a shove, with automatic pistol and card", () => {
+  const {game,windows}=practice("foyerKick");
+  game.advance(windows[0].at);
+  assert.equal(game.snapshot().health,75);
+  game.advance(phases.find(phase=>phase.id==="demonFight").start);
+  assert.equal(game.snapshot().weapon,"pistol");
+  assert.equal(game.snapshot().armed,true);
+  assert.ok(game.takeEvents().some(event=>event.type==="shove"));
+  const first=actionWindows.find(mark=>mark.id==="demonFight");
+  assert.equal(game.tap(midpoint(first)),true);
+  game.advance(phases.find(phase=>phase.id==="enterLift").start);
+  assert.equal(game.snapshot().card,true);
+  assert.equal(game.snapshot().liftUnlocked,true);
+  assert.equal(game.snapshot().health,75);
+});
+
+test("the foyer demon bursts and yields the card after both shots are missed", () => {
+  const {game,windows:[first,second]}=practice("demonFight");
+  game.advance(first.at);
+  assert.equal(game.snapshot().health,75);
+  game.advance(second.at);
+  assert.equal(game.snapshot().health,50);
+  assert.equal(game.snapshot().foyerDemonBurst,true);
+  game.advance(phases.find(phase=>phase.id==="enterLift").start);
+  assert.equal(game.snapshot().liftUnlocked,true);
+  assert.deepEqual(game.takeEvents().filter(event=>event.id==="demonFight").map(event=>event.type),
+    ["demon-strike","foyer-hurt","demon-burst","foyer-hurt"]);
+});
+
+for (const [id,dead,passed,shotCount] of [
+  ["L05","liftDemonDead","passedLiftDemon",3],
+  ["F03B","hallDemonDead","passedHallDemon",4],
+  ["F04E","floor4ExtinguisherBlown","passedFloor4Demon",1],
+  ["F05A","floor5DemonDead","passedFloor5Demon",3],
+  ["A601B","aptDemonDead","passedApartmentDemon",1],
+]) {
+  test(`${id} plays the entire burst after either tap and passes a living demon on two misses`, () => {
+    for (const hitsAt of [0,1,-1]) {
+      const {game,windows}=practice(id);
+      if (hitsAt>=0) assert.equal(game.tap(windows[hitsAt].close-.001),true);
+      if (hitsAt===0) assert.equal(game.tap(midpoint(windows[1])),false);
+      const end=phases.find(phase=>phase.id===id).end;
+      game.advance(end-.001);
+      const state=game.snapshot();
+      assert.equal(state.health,hitsAt===0 ? 100 : hitsAt===1 ? 75 : 50);
+      assert.equal(Boolean(state.chapter[dead]),hitsAt>=0);
+      assert.equal(Boolean(state.chapter[passed]),hitsAt<0);
+      if (id==="F04E") assert.equal(state.chapter.stairDoorOpen,true);
+      const events=game.takeEvents();
+      assert.equal(events.filter(event=>event.type==="demon-strike").length,hitsAt===0 ? 0 : hitsAt===1 ? 1 : 2);
+      const shots=events.filter(event=>event.type==="shoot");
+      assert.equal(shots.length,hitsAt>=0 ? shotCount : 0);
+      assert.equal(shots.filter(event=>event.stray && !event.hit).length,hitsAt>=0 && shotCount===4 ? 1 : 0);
+      if (hitsAt>=0 && shotCount>1) {
+        assert.ok(shots.every((shot,index)=>!index || koba.toMusic(shot.time)-koba.toMusic(shots[index-1].time)>.08));
+        assert.equal(events.find(event=>event.type==="demon-death")?.time,shots.at(-1).time);
+      }
+    }
+  });
+}
+
+test("the boar's opening shot deals 50, and a return shot unlocks automatic pickup", () => {
+  for (const dodge of [true,false]) {
+    const {game,windows:[first,second]}=practice("F06A");
+    if (dodge) assert.equal(game.tap(midpoint(first)),true);
+    game.advance(first.at);
+    assert.equal(game.snapshot().health,dodge ? 100 : 50);
+    assert.equal(game.snapshot().damageTaken,dodge ? 0 : 50);
+    assert.equal(game.tap(second.close-.001),true);
+    game.advance(phases.find(phase=>phase.id==="F06C").start);
+    assert.equal(game.snapshot().chapter.floor6PigDead,true);
+    assert.equal(game.snapshot().chapter.shotgunPicked,true);
+    assert.equal(game.snapshot().weapon,"shotgun");
+    const events=game.takeEvents();
+    assert.equal(events.filter(event=>event.type==="shotgun-threat").length,1);
+    assert.equal(events.filter(event=>event.type==="shoot" && event.id==="F06A").length,2);
+  }
+});
+
+test("the boar's second shot is fatal about a second later even after dodging", () => {
+  for (const dodge of [true,false]) {
+    const {game,windows:[first,second]}=practice("F06A");
+    if (dodge) assert.equal(game.tap(midpoint(first)),true);
+    game.advance(second.at-.001);
+    assert.equal(game.snapshot().failed,false);
+    assert.equal(game.tap(second.close),false);
+    game.advance(phases.find(phase=>phase.id==="F06C").start);
+    const state=game.snapshot();
+    assert.equal(state.time,second.at);
+    assert.equal(state.id,"F06A");
+    assert.equal(state.failed,true);
+    assert.equal(state.chapter.shotgunPicked,false);
+    const blasts=game.takeEvents().filter(event=>event.type==="shotgun-threat");
+    assert.deepEqual(blasts.map(event=>event.time),[first.at,second.at]);
+    assert.ok(Math.abs(koba.toMusic(second.at)-koba.toMusic(first.at)-1)<.1);
+  }
+});
+
+test("assist reaches the requested camera without awarding taps and Koba has his own health", () => {
+  const game=create(1,0,{interactive:true});
+  const goblinRisk=actionWindows.find(mark=>mark.risk);
+  game.advance(goblinRisk.at);
+  assert.equal(game.snapshot().health,75);
+  game.advance(koba.toStory(koba.handover),{assist:true});
+  assert.equal(game.snapshot().hero,"koba");
+  assert.equal(game.snapshot().health,100);
+  assert.equal(game.snapshot().tapCount,0);
+  const kobaRisk=actionWindows.find(mark=>mark.id==="S03" && mark.risk);
+  game.advance(kobaRisk.at);
+  assert.equal(game.snapshot().health,75);
+});
+
+test("a Koba continue starts at the vocal handover with the Goblin's completed progress", () => {
+  const game=create(1,0,{interactive:true});
+  const first=actionWindows[0];
+  assert.equal(game.tap((first.open+first.close)/2),true);
+  const handover=koba.toStory(koba.handover);
+  game.advance(handover,{assist:true});
+  const checkpoint=game.snapshot().kobaCheckpoint;
+  game.advance(koba.toStory(100));
+  assert.equal(game.snapshot().failed,true);
+
+  const retried=create(1,0,{interactive:true,checkpoint});
+  const state=retried.snapshot();
+  assert.equal(state.time,handover);
+  assert.equal(state.hero,"koba");
+  assert.equal(state.health,100);
+  assert.equal(state.weapon,"hands");
+  assert.equal(state.rounds,0);
+  assert.equal(state.score,checkpoint.score);
+  assert.equal(state.tapCount,1);
+  assert.equal(state.chapter.apartment601PartiallyDestroyed,true);
+  assert.equal(state.chapter.helicopterDead,true);
+  assert.equal(state.chapter.riflePicked,undefined);
+  assert.equal(state.failed,false);
+});
+
+test("the interactive route accepts every offered cue without shifting scripted rifle shots", () => {
+  const game=create(1,0,{interactive:true});
+  let accepted=0;
+  actionWindows.forEach((mark,index)=>{
+    assert.ok(mark.open<mark.close && mark.close<mark.at);
+    if(index) assert.ok(actionWindows[index-1].close<=mark.open);
+    if (mark.id==="F05A" && mark.index===0) {
+      const landing=koba.toStory(36.60);
+      game.advance(landing);
+      assert.equal(game.snapshot().rounds,0);
+      assert.equal(game.snapshot().reloadReady,true);
+      assert.equal(game.tap(landing),true);
+      assert.equal(game.snapshot().reloading,true);
+      assert.equal(game.snapshot().rounds,0);
+      game.advance(koba.toStory(37.09));
+      assert.equal(game.snapshot().rounds,12);
+      assert.equal(game.snapshot().reloading,false);
+    }
+    game.advance(midpoint(mark));
+    if (game.snapshot().pending && !game.snapshot().reloadReady) {
+      assert.equal(game.tap(midpoint(mark)),true,mark.id);
+      accepted++;
+    }
+  });
+  game.advance(koba.toStory(koba.end));
+  assert.equal(game.snapshot().complete,true);
+  assert.equal(game.snapshot().health,100);
+  assert.equal(game.snapshot().tapCount,accepted);
+  assert.equal(game.snapshot().missedCount,0);
+  const events=game.takeEvents();
+  assert.deepEqual(events.filter(event=>event.type==="shoot" && event.weapon==="rifle")
+    .map(event=>Math.round(koba.toMusic(event.time)*100)),[9663,10239,10383,10527,10851,11067]);
+  assert.deepEqual(events.filter(event=>event.type==="shoot" && event.id==="demonFight").map(event=>event.hit),
+    [true,false,true,true]);
+  assert.equal(events.filter(event=>event.type==="reload" && event.id==="F04F").length,1);
+});
+
 test("the sixth floor call, breach, damage, fall and automatic door opening play in order", () => {
   const game = create();
   const collect = [];
@@ -67,7 +287,7 @@ test("the sixth floor call, breach, damage, fall and automatic door opening play
   assert.equal(chapter.selectedFloor, 6);
   assert.equal(chapter.floor, 3);
   assert.ok(chapter.liftRoofBroken && chapter.liftDemonDead && chapter.liftDoorsOpen);
-  assert.equal(health, 3);
+  assert.equal(health, 50);
   const fight = collect.filter(event => event.id==="L05").map(event => event.type);
   assert.deepEqual(fight, ["demon-land","foyer-hurt","shoot","shoot","shoot","demon-death"]);
 });
@@ -161,17 +381,33 @@ test("One shotgun blast kills the apartment demon and each blast is followed by 
   assert.deepEqual(events.filter(event=>event.type==="extinguisher-blast").map(event=>event.id),["F04E","A601E"]);
 });
 
-test("The heavy automatic fires its three fixed barrels in order against the helicopter", () => {
+test("The heavy automatic fires continuously across helicopter phases and reloads only when empty", () => {
   const game=create();
-  const phase=phases.find(entry=>entry.id==="B05");
-  game.advance(phase.end-.01);
-  const shots=game.takeEvents().filter(event=>event.type==="shoot" && event.weapon==="rotary");
-  assert.equal(shots.length,18);
+  const stop=phases.find(entry=>entry.id==="B06").start;
+  game.advance(stop-.001);
+  const events=game.takeEvents();
+  const shots=events.filter(event=>event.type==="shoot" && event.weapon==="rotary");
+  const reloads=events.filter(event=>event.type==="rotary-reload");
+  assert.ok(reloads.length>=2);
+  assert.deepEqual([...new Set(shots.map(shot=>shot.id))],["B01","B02","B03","B04","B05"]);
   assert.deepEqual(shots.map(shot=>shot.barrel),shots.map((_,index)=>index%3));
   assert.equal(game.snapshot().barrel,shots.at(-1).barrel);
   for (let index=1;index<shots.length;index++) {
-    assert.ok(koba.toMusic(shots[index].time)-koba.toMusic(shots[index-1].time)>=.10);
+    const before=shots[index-1],after=shots[index];
+    const gap=koba.toMusic(after.time)-koba.toMusic(before.time);
+    assert.ok(gap>=.10);
+    if (gap>.16) assert.ok(reloads.some(reload=>reload.time>before.time && reload.time<after.time));
   }
+  for (const reload of reloads) {
+    const checking=create();
+    checking.advance(reload.time);
+    assert.equal(checking.snapshot().rounds,0);
+    assert.ok(checking.snapshot().automaticReload>0);
+  }
+  const hitSounds=events.filter(event=>event.type==="heli-metal");
+  assert.equal(hitSounds.length,shots.filter(shot=>shot.hit).length);
+  assert.ok(events.some(event=>event.type==="heli-window"));
+  assert.ok(events.some(event=>event.type==="heli-wall"));
 });
 
 test("one continuous transport reaches Koba and cannot destroy the boss before the rocket", () => {
@@ -236,6 +472,44 @@ test("the music clock hands off at the vocal cue and preserves the exact Koba sh
   assert.equal(final.chapter.escaped,true);
   assert.equal(final.rounds,0);
   assert.equal(final.complete,true);
+});
+
+test("the two-foot entry breaks the windshield before taking down the pilot", () => {
+  const game=create();
+  const advance=seconds=>game.advance(koba.toStory(seconds));
+  const {glass,pilot}=koba.cockpit;
+  advance(glass-.001);
+  assert.ok(!game.snapshot().chapter.firstWreckGlassBroken);
+  assert.ok(!game.snapshot().chapter.pilotDown);
+  advance((glass+pilot)/2);
+  assert.equal(game.snapshot().chapter.firstWreckGlassBroken,true);
+  assert.ok(!game.snapshot().chapter.pilotDown);
+  advance(pilot+.001);
+  assert.equal(game.snapshot().chapter.pilotDown,true);
+  advance(75.40);
+  assert.equal(game.snapshot().weapon,"crowbar");
+  assert.deepEqual(game.takeEvents()
+    .filter(event=>event.id==="S02" && ["glass-break","cockpit-impact","crowbar-pickup"].includes(event.type))
+    .map(event=>event.type),["glass-break","cockpit-impact","crowbar-pickup"]);
+});
+
+test("the downed helicopter lands before the crossing and the hatch blasts during the run", () => {
+  const game=create();
+  const {hit,touchdown,board,farSide,drainBlast,drainJump}=koba.street;
+  const advance=seconds=>game.advance(koba.toStory(seconds));
+  assert.ok(hit < touchdown && touchdown < board && board < farSide);
+  advance(farSide+.003);
+  const crossing=game.snapshot().chapter;
+  assert.equal(crossing.secondWreck,true);
+  assert.equal(crossing.bladeCrossed,true);
+  assert.equal(crossing.farSideReached,true);
+  assert.ok(!crossing.manholeOpen);
+  advance(drainBlast+.003);
+  assert.equal(game.snapshot().chapter.manholeOpen,true);
+  assert.ok(!game.snapshot().chapter.sewerEntered);
+  advance(drainJump+.003);
+  assert.equal(game.snapshot().chapter.sewerEntered,true);
+  assert.ok(drainBlast-farSide<.30 && drainJump-drainBlast<.55);
 });
 
 test("automatic intercom hands off the pressed entrance route", () => {

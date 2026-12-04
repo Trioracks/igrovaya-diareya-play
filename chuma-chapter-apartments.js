@@ -195,8 +195,14 @@
       box(out,facade-.014,y,left,.225,.070,config.width,"foyerWood",1.0);
       box(out,facade+.210,y+.009,left,.037,.039,config.width,"wood",1.24);
     }
-    box(out,facade+.085,low+.469,left,.140,.054,config.width,"foyerWood",.98);
-    box(out,facade+.085,low,config.z-.028,.140,config.height,.056,"foyerWood",.95);
+    if (broken) {
+      box(out,facade+.085,low+.469,left,.140,.049,.18,"wood",.98);
+      box(out,facade+.085,low+.469,right-.16,.140,.050,.16,"wood",.98);
+      box(out,facade+.085,low,config.z-.028,.14,.12,.056,"wood",1.06);
+    } else {
+      box(out,facade+.085,low+.469,left,.140,.054,config.width,"foyerWood",.98);
+      box(out,facade+.085,low,config.z-.028,.140,config.height,.056,"foyerWood",.95);
+    }
     box(out,facade-.032,low-.11,left-.094,.447,.085,config.width+.188,"hallRiser",1.18);
     radiator(out,facade+.172,left+.105,config.width-.21);
     if (glass && !broken) {
@@ -622,13 +628,22 @@
       {sideX:.19,sideZ:.98,shade:1.14});
   }
 
+  function apartmentDemonPosition(s,fall) {
+    const fight=s.id==="A601B";
+    const advance=fight ? .43*ease((s.progress-.11)/.34)*(1-fall*.55) : 0;
+    const charge=s.activeGoblinFight ? 1-ease(s.demonAttackAge/.32) : 0;
+    const retreat=s.chapter.passedApartmentDemon ? ease((s.encounterPassAge+.05)/.24) : 0;
+    return {x:demon.x+advance+.46*charge-.25*fall,
+      z:demon.z+.045*Math.sin(s.progress*15)*(advance/.47)-.93*retreat,charge};
+  }
+
   function drawDemon(subjects,s,sprites) {
     const fight = s.id==="A601B";
     const dead = s.chapter.aptDemonDead;
     const p = s.progress || 0;
-    const age = flagAge(s,"aptDemonDead");
+    const age = s.activeGoblinFight ? s.encounterDefeatAge : flagAge(s,"aptDemonDead");
     const hit = fight && (s.shotAge ?? Infinity)<.12;
-    const fall = !dead ? 0 : fight ? ease((Number.isFinite(age) ? age : 1)/.47) : 1;
+    const fall = !dead ? 0 : fight ? ease((Number.isFinite(age) ? age : 1)/(s.activeGoblinFight ? .28 : .47)) : 1;
     const sideX=.18,sideZ=.984;
     const pose = {x:demon.x+.18,y:demon.y,z:demon.z-.18,...sprites.demonSize,sideX,sideZ,shade:1.12,
       rise:{x:-.984,y:0,z:.18}};
@@ -640,10 +655,11 @@
       sprites.demonCorpse.draw(subjects,pose);
       return;
     }
-    const advance = fight ? .43*ease((p-.11)/.34)*(1-fall*.55) : 0;
-    const frame = fall>.08 ? sprites.falling : hit ? sprites.hurt
+    const {x,z,charge}=apartmentDemonPosition(s,fall);
+    const frame = fall>.08 ? sprites.falling : hit ? sprites.hurt : charge>.52 ? sprites.swipe
+      : s.activeAim ? sprites.windup
       : fight && p>.08 && p<.48 ? sprites.walk[Math.floor(p*14)%sprites.walk.length] : sprites.demon;
-    sprite(subjects,frame,demon.x+advance-.25*fall,demon.y,demon.z+.045*Math.sin(p*15)*(advance/.47),
+    sprite(subjects,frame,x,demon.y,z,
       sprites.demonSize.width,sprites.demonSize.height,
       {primary:!dead,shade:hit ? 1.24 : 1.08,rise:{x:-.984*fall,y:Math.sqrt(1-fall*fall),z:.18*fall}});
   }
@@ -828,9 +844,10 @@
       if (chapter.apt601Open && age<.32) camera.roll=.064*Math.sin(age*12)*(1-age/.32);
     } else if (id==="A601B") {
       camera=path([[0,entry],[.31,fight],[1,fight]],p);
-      const fall = chapter.aptDemonDead ? ease(flagAge(s,"aptDemonDead")/.45) : 0;
-      aim={x:demon.x+mix(.34,-.16,fall),y:floor+mix(.84,.32,fall),
-        z:demon.z,width:.47,height:.49};
+      const fall=chapter.aptDemonDead ? ease(s.activeGoblinFight ? s.encounterDefeatAge/.28 : flagAge(s,"aptDemonDead")/.45) : 0;
+      const target=s.activeGoblinFight ? apartmentDemonPosition(s,fall)
+        : {x:demon.x+mix(.34,-.16,fall),z:demon.z};
+      aim={x:target.x,y:floor+mix(.84,.32,fall),z:target.z,width:.47,height:.49};
       look(camera,aim,ease(p/.25)*(1-ease((p-.72)/.28))*.61);
     } else if (id==="A601C") {
       camera=path([[0,fight],[.21,cameraPoint(130.2,7.98,-1.48,-.07)],

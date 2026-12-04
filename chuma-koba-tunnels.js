@@ -763,7 +763,18 @@
       const h=1.84;
       sprite(subjects,pose?.image ?? art?.actor?.("koba",0)?.image,hero.x,hero.y,hero.z,
         pose ? h*pose.width/pose.height : .99,h,{sideX:1,sideZ:0,shade:1.12});
-      gun(out,[123.085,-2.047,37.428],-PI/2,-2.12);
+      const carbine=globalThis.ChumaKobaViewmodels?.rifleSide();
+      if (carbine) {
+        sprite(subjects,carbine,122.52,-2.24,37.365,1.17,.32,
+          {sideX:1,sideY:.056,sideZ:0,shade:1.14});
+        const grips=globalThis.ChumaKobaViewmodels.rifleGrips();
+        if (grips) {
+          sprite(subjects,grips.sleeve,122.51,-2.261,37.315,.46,.12,{sideX:1,sideY:.05,sideZ:0,shade:1.04});
+          sprite(subjects,grips.support,122.24,-2.215,37.30,.18,.144,{sideX:1,sideZ:0,shade:1.09});
+          sprite(subjects,grips.sleeve,122.66,-2.253,37.306,.37,.10,{sideX:1,sideY:.075,sideZ:0,shade:.91});
+          sprite(subjects,grips.rear,122.46,-2.218,37.285,.147,.148,{sideX:1,sideZ:0,shade:1.04});
+        }
+      } else gun(out,[123.085,-2.047,37.428],-PI/2,-2.12);
     }
     if (p<.167) {
       const camera=join(waypoint(121.99,36.03,.82,-.07),waypoint(121.72,36.10,.91,-.06),smooth((p-1/9)/.055));
@@ -823,10 +834,10 @@
       if (life>.285) stain(out,subjects,sprites,102.107,-2.77,22.94,.76,.81,true,0);
       if (life>.622) stain(out,subjects,sprites,110.81,-2.68,30.791,.93,.97,true,1);
       if (!shot && combat && life>.224 && life<.303) {
-        const spot=firstSpider(life).pose;
+        const spot=firstSpider(Math.min(life,.267)).pose;
         view.aim=aimRifle(spot,{height:.30});
       } else if (combat && life>.565 && life<.625) {
-        const spot=secondSpider(life).pose;
+        const spot=secondSpider(Math.min(life,.60)).pose;
         view.aim=aimRifle(spot,{height:.30});
       }
     }
@@ -843,9 +854,11 @@
         const rise={x:Math.cos(sway)*along,y:lean,z:Math.sin(sway)*along};
         const item={...rifleDrop,y:rifleDrop.y+.19*held};
         const width=1.58,height=.48;
+        const viewmodels=globalThis.ChumaKobaViewmodels;
         const atTexel=(x,y)=>{
-          const across=width*((3+90*x/174)/96-.5);
-          const up=height*(1-(2+25*(y-9)/48)/30);
+          const [u,v]=viewmodels.riflePickupUv(x,y);
+          const across=width*(u-.5);
+          const up=height*(1-v);
           return {x:item.x+across*side.x+up*rise.x,y:item.y+up*rise.y,z:item.z+across*side.z+up*rise.z};
         };
         if (s.weapon!=="rifle") {
@@ -853,8 +866,9 @@
             {sideX:side.x,sideZ:side.z,rise,shade:1.52});
           else gun(out,[item.x+.18,item.y,item.z-.64],sway,undefined,1.27);
         }
-        if (p>.585) {
-          view.pickup={muzzle:atTexel(1,26),stock:atTexel(174,26),grip:atTexel(143,42)};
+        const points=viewmodels?.riflePoints;
+        if (p>.585 && points) {
+          view.pickup={muzzle:atTexel(...points.muzzle),grip:atTexel(...points.grip)};
           view.aim=view.pickup.grip;
         }
       }

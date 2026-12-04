@@ -347,7 +347,10 @@
       let aim;
       if (deathPosition) {
         const body = fallenDemon(position);
-        if (s.actionAge >= demonLandAt) {
+        if (s.foyerDemonBurst) {
+          demonSpray(subjects,s.actionAge,{...position,y:position.y+1.04},camera.yaw);
+          demonSpray(subjects,s.actionAge-.047,{...position,y:position.y+.54},camera.yaw+Math.PI);
+        } else if (s.actionAge >= demonLandAt) {
           demonCorpse.draw(subjects, body);
         } else if (s.actionAge < .26) {
           const impact = s.actionAge < .112;
@@ -371,7 +374,7 @@
       } else {
         const walkTime = s.progress * demonFightLength;
         const walkFrame = Math.floor(walkTime/demonStepFrame) % sprites.walk.length;
-        const hurt = s.hits > 0 && s.actionAge < demonHitFrame;
+        const hurt = s.hits > 0 && !s.lastShotStrayed && s.actionAge < demonHitFrame;
         const recovering = s.hits > 0 && s.actionAge < demonHitFrame+.105;
         let image = sprites.walk[walkFrame];
         if (hurt) image = sprites.hurt;
@@ -415,7 +418,7 @@
         const now = cardPhase.start+s.progress*(cardPhase.end-cardPhase.start);
         const deathTime = demonPhase.start+(s.demonDeathProgress ?? 1)*demonFightLength;
         camera = leadToCard(s, card, center, now, deathTime);
-        demonCorpse.draw(subjects, fallenDemon(center));
+        if (!s.foyerDemonBurst) demonCorpse.draw(subjects, fallenDemon(center));
         aim = cardCenter(card,now-deathTime-.27);
         if (!s.card) drawDroppedCard(subjects, center, card, now-deathTime-.27);
       } else {
@@ -430,7 +433,8 @@
         const approach = s.progress / kickArrival;
         const wide = sweep(approach/.20) * (1-sweep((approach-.67)/.33));
         camera.fov = 64 + 13 * wide;
-        const image = approach < .54 ? sprites.standing : approach < .76 ? sprites.neighborReady
+        const image = s.neighborStrikeAge<.30 ? sprites.neighborSwing
+          : approach < .54 ? sprites.standing : approach < .76 ? sprites.neighborReady
           : approach < .934 ? sprites.neighborWindup : sprites.neighborSwing;
         subjects.push({ ...entrance, image, ...sprites.neighborSize, tiltX:-.16*sweep((approach-.77)/.23) });
         aim = { ...entrance, y:1.32 };
@@ -498,6 +502,14 @@
           subjects.push({ image:sprites.drops[i%sprites.drops.length], x:demon.x+Math.sin(i*2.4+phase*6)*radius,
             y:floorY+phase*(.31+s.progress*1.41), z:demon.z+Math.cos(i*2.4+phase*6)*radius, width:.074, height:.10 });
         }
+      }
+      if (kicking && !s.hits && s.neighborStrikeAge<.30) {
+        const recoil=sweep(s.neighborStrikeAge/.07)*(1-sweep((s.neighborStrikeAge-.09)/.21));
+        camera.z-=.18*recoil;
+        camera.x-=.12*recoil;
+      }
+      if (s.foyerDemonBurst && s.id==="demonFight") {
+        screenBlood=.73*sweep(1-s.actionAge/.57);
       }
       return { camera, boxes, subjects, aim, notice, screenBlood };
     }

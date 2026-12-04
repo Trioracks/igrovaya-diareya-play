@@ -332,57 +332,6 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   .level-title .level-title-text { animation: level-signal .58s steps(2, end) infinite; }
   @keyframes level-signal { 0%, 74% { opacity: 1; } 75%, 100% { opacity: .25; } }
 }
-.continue-screen {
-  background: #000;
-  color: #e1efc9;
-  font: normal clamp(8px, 2.3cqw, 23px)/1.5 "Press Start 2P", ui-monospace, monospace;
-  text-transform: uppercase;
-}
-.screen[data-state="loss-transition"] .continue-screen { animation: loss-blackout .45s ease-out both; }
-@keyframes loss-blackout { from { opacity: 0; } to { opacity: 1; } }
-.continue-menu { width: min(81%, 30em); text-align: center; }
-.continue-menu h2 { margin-bottom: .95em; color: #bbdc9e; font-size: clamp(10px, 3.2cqw, 32px); font-weight: normal; }
-.continue-stats {
-  max-width: 17em;
-  margin: 0 auto .75em;
-  padding: .5em 0;
-  border-block: 1px solid #29382c;
-}
-.continue-stats p { display: flex; justify-content: space-between; gap: .8em; padding: .28em .1em; }
-.continue-stats span { color: #89a67c; }
-.continue-stats strong { color: #d7edba; font-weight: normal; }
-.continue-options { display: grid; width: max-content; margin: auto; }
-.continue-option {
-  position: relative;
-  padding: .43em .65em .43em 1.55em;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #9db58b;
-  font: inherit;
-  text-align: left;
-  text-transform: inherit;
-}
-.continue-option[data-selected=true] { color: #e1ff9d; }
-.continue-option[data-selected=true]::before {
-  content: "";
-  position: absolute;
-  left: .28em;
-  top: 50%;
-  width: .56em;
-  height: .56em;
-  transform: translateY(-50%);
-  background: #c2ea85;
-  box-shadow: .14em .14em #395338;
-}
-.continue-option:focus-visible { outline: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .continue-option[data-selected=true] { animation: continue-blink .72s step-end infinite; }
-  @keyframes continue-blink { 0%, 63%, 100% { opacity: 1; } 64%, 99% { opacity: .37; } }
-}
-@media (prefers-reduced-motion: reduce) {
-  .screen[data-state="loss-transition"] .continue-screen { animation: none; }
-}
 .primary { background: var(--olive); border-color: var(--olive); color: #141712; }
 .primary:hover:not(:disabled) { background: #e0e296; }
 .dark { background: #0e1319e8; }

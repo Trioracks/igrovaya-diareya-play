@@ -2,6 +2,7 @@
   "use strict";
 
   const {box,face,sprite,look,ease,mix} = globalThis.ChumaChapterLift;
+  const fight = globalThis.ChumaPerfect.stairFight;
   const entry = Object.freeze({x:132.8,y:9.5,z:4.2,width:1.24,height:2.13});
   const exit = Object.freeze({...entry,y:15.7});
   const floor5 = 12.6;
@@ -234,24 +235,57 @@
     }
   }
 
+  function demonPosition(progress) {
+    const approach=ease((progress-.025)/(fight.windup-.025));
+    const charge=ease((progress-fight.windup)/(fight.strike-fight.windup));
+    const recoil=ease((progress-fight.firstShot)/(fight.death-fight.firstShot));
+    return {x:demon.x+.10*approach+.27*recoil,y:demon.y,
+      z:demon.z-.49*approach-.25*charge+.24*recoil};
+  }
+
+  function stairDemonPosition(s) {
+    const active=s.id==="F05A";
+    const progress=s.chapter.floor5DefeatProgress ?? (active ? s.progress
+      : s.chapter.floor5DemonDead || s.chapter.passedFloor5Demon ? fight.death : 0);
+    const position=demonPosition(Math.min(progress,fight.death));
+    const contact=active && s.activeGoblinFight ? 1-ease(s.demonAttackAge/.32) : 0;
+    const shift=s.chapter.passedFloor5Demon ? ease((s.encounterPassAge+.05)/.25) : 0;
+    return {...position,x:position.x-.53*shift,z:position.z-.31*contact};
+  }
+
   function stairDemon(subjects,sprites,s) {
     const dead = s.chapter.floor5DemonDead;
-    const fall = dead ? s.id==="F05A" ? ease((s.actionAge-.28)/.54) : 1 : 0;
-    if (fall>.28) {
-      sprite(subjects,sprites.stain,demon.x,demon.y+.006,demon.z-.19,1.20,.75,{sideX:1,sideZ:0,rise:{x:0,y:0,z:1}});
-      const tip=Math.PI/2*ease((fall-.19)/.81);
-      const turn=mix(-.09,-1.80,ease((fall-.45)/.55));
+    const progress=s.id==="F05A" ? s.progress : dead ? fight.landed : 0;
+    const live=s.id==="F05A" && s.activeGoblinFight;
+    const position=stairDemonPosition(s);
+    if (dead) {
+      const fall=live ? ease(s.encounterDefeatAge/.32) : ease((progress-fight.death)/(fight.landed-fight.death));
+      const tip=Math.PI/2*fall;
+      const turn=mix(-.09,-1.80,ease((fall-.23)/.77));
       const sideX=Math.cos(turn), sideZ=Math.sin(turn);
       const pose=sprites.demonCorpse.keepInside({
-        x:demon.x-.12,y:demon.y+.014,z:demon.z-.12,...sprites.demonSize,sideX,sideZ,
-        rise:{x:-sideZ*Math.sin(tip),y:Math.cos(tip),z:sideX*Math.sin(tip)},shade:.99,groundY:demon.y,
+        x:position.x-.12,y:position.y+.014,z:position.z-.12,...sprites.demonSize,sideX,sideZ,
+        rise:{x:-sideZ*Math.sin(tip),y:Math.cos(tip),z:sideX*Math.sin(tip)},shade:.99,groundY:position.y,
       },bodySpace);
-      sprites.demonCorpse.draw(subjects,pose);
+      if (fall>=.31) sprites.demonCorpse.draw(subjects,pose);
+      else subjects.push({...pose,image:sprites.falling});
+      if (fall>.55) {
+        sprite(subjects,sprites.stain,position.x,position.y+.006,position.z-.19,1.20,.75,{sideX:1,sideZ:0,rise:{x:0,y:0,z:1}});
+      }
       return;
     }
-    const frame=dead ? sprites.kneel : s.shotAge<.16 ? sprites.hurt : s.progress>.34 ? sprites.swipe : sprites.windup;
-    sprite(subjects,frame,demon.x-.07*fall,demon.y+.012,demon.z,sprites.demonSize.width,sprites.demonSize.height,
-      {primary:!dead,shade:1.04,tiltX:fall*.42});
+    const contact=live ? 1-ease(s.demonAttackAge/.32) : 0;
+    const frame=live ? contact>.55 ? sprites.swipe : s.activeAim ? sprites.windup
+      : progress>.035 && progress<fight.windup ? sprites.walk[Math.floor((progress-.035)*31)%sprites.walk.length] : sprites.demon
+      : s.shotAge<.16 && progress>=fight.firstShot ? sprites.hurt
+      : progress>=fight.strike-.023 && progress<fight.firstShot ? sprites.swipe
+      : progress>=fight.windup && progress<fight.strike ? sprites.windup
+      : progress>.035 && progress<fight.windup ? sprites.walk[Math.floor((progress-.035)*31)%sprites.walk.length]
+      : sprites.demon;
+    const swing=ease((progress-fight.windup)/(fight.strike-fight.windup))*
+      (1-ease((progress-fight.strike)/(fight.firstShot-fight.strike)));
+    sprite(subjects,frame,position.x,position.y+.012,position.z,sprites.demonSize.width,sprites.demonSize.height,
+      {primary:true,shade:1.04,tiltX:(live ? contact : swing)*.17});
   }
 
   function shotgunPose(s,fall=1) {
@@ -279,8 +313,10 @@
     const {id,actionAge,shotAge,chapter,progress}=s;
     const boar=sprites.boar;
     const dead = chapter.floor6PigDead;
-    const fall=dead ? id==="F06A" ? ease((progress-.80)/.155) : 1 : 0;
-    const approach=id==="F06A" ? ease((progress-.49)/.14) : 1;
+    const live=id==="F06A" && s.activeGoblinFight;
+    const fall=dead ? Number.isFinite(s.boarDefeatAge) ? ease(s.boarDefeatAge/.30)
+      : id==="F06A" ? ease((progress-.80)/.155) : 1 : 0;
+    const approach=id==="F06A" ? ease((progress-(live ? .35 : .49))/.14) : 1;
     const x=pig.x+.17*(1-approach)+.35*fall;
     const z=pig.z+.22*(1-approach)-.16*fall;
     if (fall>.31) {
@@ -293,9 +329,9 @@
         rise:{x:-sideZ*Math.sin(tip),y:Math.cos(tip),z:sideX*Math.sin(tip)},shade:1.02,groundY:pig.y},bodySpace);
       boar.corpse.draw(subjects,pose);
     } else {
-      const flash = actionAge>=.075 && actionAge<.185;
+      const flash=live ? s.boarFireAge<.13 : actionAge>=.075 && actionAge<.185;
       const pose=dead ? boar.fall : flash ? boar.fire : shotAge<.13 ? boar.hurt
-        : progress>.61 && progress<.76 ? boar.aim : progress>.50 && progress<.61
+        : (live ? progress>.46 : progress>.61 && progress<.76) ? boar.aim : progress>.50 && progress<.61
           ? boar.walk[Math.floor(approach*3)%boar.walk.length] : boar.ready;
       sprite(subjects,pose,x,pig.y+.011,z,boar.size.width,boar.size.height,{primary:!dead,shade:1.09,tiltX:-.68*fall});
     }
@@ -337,30 +373,42 @@
       stairDemon(subjects,sprites,{...s,progress:0});
     } else if (id==="F05A") {
       const arrival = approachLanding(climb(entry.y,1,approachFromHall),floor5,p/.25);
-      const depart = ease((p-.78)/.22);
+      const depart = ease((p-.875)/.125);
       const turnToStairs = cameraAt(upLane,floor5,2.96,Math.PI);
       camera = between(arrival,turnToStairs,depart);
-      aim = {x:demon.x,y:demon.y+1.04,z:demon.z,width:.46,height:.44};
+      const target=stairDemonPosition(s);
+      aim = {x:target.x,y:target.y+1.04,z:target.z,width:.46,height:.44};
       const engage = ease(p/.24)*(1-depart);
-      camera.fov += engage*5;
-      const corpseFocus={x:132.09,y:floor5+.24,z:3.42};
-      const survey=ease((p-.52)/.13);
-      if (chapter.floor5DemonDead) camera.z-=.44*survey*(1-depart);
-      look(camera,chapter.floor5DemonDead ? corpseFocus : aim,engage*.95);
+      camera.fov += engage*9;
+      const survey=s.activeGoblinFight ? ease(s.encounterDefeatAge/.30) : ease((p-fight.death)/.16);
+      const livingFocus={...target,y:floor5+1.50};
+      const corpseFocus={x:target.x-.10,y:floor5+mix(1.50,.24,survey),z:target.z-.12};
+      if (chapter.floor5DemonDead) {
+        camera.x+=.23*survey*(1-depart);
+        camera.z-=.44*survey*(1-depart);
+      }
+      look(camera,chapter.floor5DemonDead ? corpseFocus : livingFocus,engage*.95);
       stairDemon(subjects,sprites,s);
     } else {
       stairDemon(subjects,sprites,{...s,progress:0});
       stairPig(subjects,sprites,s);
       if (id==="F06A") {
-        const climbEnd = .53;
+        const climbEnd = s.activeGoblinFight ? .38 : .53;
         camera = p<climbEnd ? climb(floor5,p/climbEnd,2.96)
           : approachLanding(climb(floor5,1,2.96),exit.y,(p-climbEnd)/.14);
         aim = {x:pig.x,y:pig.y+1.14,z:pig.z,width:.48,height:.45};
         const engage = ease((p-climbEnd)/.15);
-        const down=ease((p-.81)/.16);
+        const down=s.activeGoblinFight ? ease(s.boarDefeatAge/.32) : ease((p-.81)/.16);
         const floorFocus={x:131.62,y:exit.y+.18,z:3.32};
         camera.fov += engage*6;
         camera.z-=.28*down;
+        if (s.activeGoblinFight) {
+          const age=s.boarDodgeAge;
+          const dodge=ease((age+.045)/.09)*(1-ease((age-.11)/.17));
+          camera.x+=.39*dodge;
+          camera.y-=.20*dodge;
+          camera.roll-=.13*dodge;
+        }
         look(camera,chapter.floor6PigDead ? {
           x:mix(aim.x,floorFocus.x,down),y:mix(aim.y,floorFocus.y,down),z:mix(aim.z,floorFocus.z,down),
         } : aim,engage);

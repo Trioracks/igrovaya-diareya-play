@@ -6,9 +6,9 @@
   const crossfadeMs = 72;
   const clamp = value => Math.max(0, Math.min(1, value));
 
-  function create(song) {
+  function create(song, {reverseSource="assets/track-tape-reverse.ogg"}={}) {
     // A native media element can read local audio when file:// blocks Web Audio capture.
-    const reverse = typeof root.Audio === "function" ? new root.Audio("assets/track-tape-reverse.ogg") : null;
+    const reverse = reverseSource && typeof root.Audio === "function" ? new root.Audio(reverseSource) : null;
     if (reverse) {
       reverse.preload = "auto";
       reverse.preservesPitch = false;
@@ -75,7 +75,7 @@
       return task.finished;
     }
 
-    return { play, cancel };
+    return { play, cancel, reverse };
   }
 
   root.GameTapeStop = { create };

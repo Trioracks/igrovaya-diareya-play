@@ -9,10 +9,15 @@
   const lerp = (a,b,t)=>pt(mix(a.x,b.x,t),mix(a.y,b.y,t));
   const floor = Math.round;
   const steel = ["#191723","#2d2932","#49444a","#67616a","#877b7e","#b1a095","#e1cabb"];
-  const walnut = ["#241b21","#382620","#523329","#694331","#8d5c3c","#ad7550","#d19c6e"];
-  const teal = ["#0b1722","#0e2b3d","#104558","#125e77","#1c7997","#2f99b5","#51afbe"];
+  const riflePoints = Object.freeze({muzzle:[2,18],grip:[109,36]});
+  const rifleSize = Object.freeze([174,56]);
+  const riflePickupLayout = Object.freeze({x:3,y:1,width:90,height:28,tileWidth:96,tileHeight:30});
+  const barPoints = Object.freeze({hook:[10,40],grip:[82,108],cuff:[112,129],forearm:[149,164]});
+  const crowbarGroundGrip = Object.freeze([.63,.285]);
+  let rifleGround, rifleReady, rifleRaised, rifleWorked, sleeveArt, rifleGrips, barGround, barHeld;
   const slate = ["#171521","#272631","#353741","#484b56","#525766","#646675","#757c86"];
-  const props=new Map(), pickups=new Map();
+  const denim = ["#101623","#172239","#203047","#293d5c","#354966","#415773","#506884"];
+  const pickups=new Map();
 
   function canvas(w,h,paint) {
     const tile=document.createElement("canvas");
@@ -49,138 +54,30 @@
     ctx.stroke();
   }
 
-  function texture(ctx,points,palette,area,count,seed) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(...points[0]);
-    for (const point of points.slice(1)) ctx.lineTo(...point);
-    ctx.closePath();
-    ctx.clip();
-    let value=seed;
-    const rand = ()=>{
-      value=(Math.imul(value,1664525)+1013904223)|0;
-      return (value>>>0)/4294967296;
-    };
-    const [x,y,w,h]=area;
-    for (let i=0;i<count;i++) {
-      const shade=rand();
-      pixel(ctx,palette[Math.min(palette.length-1,Math.floor(shade*palette.length))],x+rand()*w,y+rand()*h,
-        1+(i%7===0),1+(i%17===0));
-    }
-    ctx.restore();
-  }
-
-  function crowbarImage() {
-    if (props.has("crowbar")) return props.get("crowbar");
-    const tile=canvas(180,45,ctx=>{
-      const edge=[[2,36],[6,24],[13,13],[25,8],[40,9],[51,15],[61,18],[164,24],[177,29],
-        [178,36],[169,39],[51,33],[43,28],[35,22],[27,21],[20,25],[12,37],[7,40],[8,34]];
-      const inner=[[6,32],[11,22],[18,14],[29,11],[43,13],[56,20],[166,27],
-        [173,31],[170,35],[55,30],[45,26],[37,20],[27,18],[19,22]];
-      polygon(ctx,steel[0],edge);
-      polygon(ctx,steel[2],inner);
-      polygon(ctx,"#684b43",[[17,15],[28,11],[41,12],[53,18],[66,20],[163,26],[173,30],
-        [173,32],[61,25],[51,22],[40,17],[28,15],[18,18],[8,33],[11,23]]);
-      polygon(ctx,steel[4],[[7,29],[12,19],[22,12],[30,11],[43,13],[55,18],[67,20],
-        [164,26],[170,29],[158,28],[57,22],[45,18],[33,14],[23,14],[14,20]]);
-      polygon(ctx,steel[5],[[3,35],[8,27],[14,20],[17,20],[11,30],[8,34],[8,30]]);
-      polygon(ctx,"#a18c7c",[[154,27],[167,27],[175,31],[175,34],[165,34],[166,31]]);
-      polygon(ctx,steel[1],[[52,27],[66,27],[129,30],[174,34],[170,37],[123,35],[56,32]]);
-      texture(ctx,inner,["#3f3335","#825850","#63423c","#886959","#988175","#50424a"],[3,10,170,26],360,709);
-      for (const [x,y,w,h] of [[15,18,4,1],[27,12,8,1],[44,15,4,1],[60,21,6,1],[85,22,10,1],
-        [102,24,3,1],[131,26,6,1],[155,27,6,1],[170,31,5,1]]) {
-        pixel(ctx,steel[6],x,y,w,h);
-      }
-    });
-    props.set("crowbar",tile);
-    return tile;
-  }
-
-  function rifleImage(stage=0) {
-    const key="rifle"+stage;
-    if (props.has(key)) return props.get(key);
-    const tile=canvas(174,62,ctx=>{
-      const stock=[[19,25],[37,22],[62,21],[90,18],[109,16],[124,19],[137,17],[171,14],[174,15],
-        [174,50],[165,51],[144,47],[130,43],[120,44],[112,52],[98,49],[89,39],[63,36],[35,32],[18,30]];
-      const woodFace=[[23,23],[63,21],[87,19],[108,17],[119,20],[137,18],[171,16],[173,34],
-        [168,42],[145,40],[121,36],[105,37],[83,31],[43,29],[24,27]];
-      polygon(ctx,walnut[0],stock);
-      polygon(ctx,walnut[2],stock.slice(0,14).concat([[144,45],[117,41],[92,36],[31,30]]));
-      polygon(ctx,walnut[4],woodFace);
-      polygon(ctx,walnut[3],[[21,28],[46,27],[65,29],[85,28],[103,29],[123,28],[152,28],[173,30],
-        [173,41],[163,44],[138,40],[111,37],[100,39],[81,33],[42,32],[22,30]]);
-      polygon(ctx,walnut[5],[[22,24],[41,22],[64,22],[90,19],[108,17],[122,20],[147,18],[171,15],
-        [173,21],[148,22],[124,24],[103,22],[87,23],[53,24],[29,26]]);
-      texture(ctx,woodFace,[walnut[2],walnut[3],walnut[4],walnut[5],"#b87a50"],[18,16,155,28],870,6811);
-      for (const [start,y,end] of [[28,27,64],[49,23,85],[61,29,116],[92,33,119],[133,35,162],[143,39,171],[130,26,164]]) {
-        ribbon(ctx,"#4f2e2398",[pt(start,y),pt((start+end)/2,y-1),pt(end,y-1)],1);
-        ribbon(ctx,"#d4a36a93",[pt(start+4,y+1),pt((start+end)/2,y),pt(end-2,y)],1);
-      }
-      polygon(ctx,steel[0],[[0,24],[36,21],[59,20],[78,17],[103,15],[121,11],[136,13],[144,21],[144,29],
-        [136,36],[122,37],[115,32],[91,28],[62,27],[37,27],[0,28]]);
-      polygon(ctx,steel[2],[[1,24],[31,22],[61,20],[79,17],[106,15],[122,12],[135,14],[142,21],
-        [143,28],[135,33],[120,32],[114,29],[88,25],[63,25],[31,26],[1,27]]);
-      polygon(ctx,steel[3],[[1,24],[56,20],[77,18],[97,15],[120,13],[130,14],[136,17],[120,18],
-        [103,19],[89,20],[63,22],[30,24],[1,26]]);
-      polygon(ctx,steel[5],[[2,24],[35,22],[60,20],[83,18],[88,18],[84,20],[69,22],[34,23],[2,25]]);
-      polygon(ctx,steel[1],[[60,23],[89,21],[115,20],[133,18],[141,21],[142,25],[136,30],[120,29],[113,27],[92,24],[62,25]]);
-      for (const [x,top,w] of [[3,21,4],[32,19,4],[60,17,5],[81,15,6],[114,11,5]]) {
-        polygon(ctx,steel[2],[[x,top],[x+w,top-1],[x+w,top+9],[x,top+11]]);
-        pixel(ctx,steel[5],x,top+1,w,1);
-        pixel(ctx,steel[0],x+w-1,top+4,2,6);
-      }
-      polygon(ctx,steel[0],[[0,22],[2,20],[4,21],[5,26],[3,30],[0,28]]);
-      polygon(ctx,steel[4],[[1,22],[2,21],[3,22],[3,27],[2,29],[1,28]]);
-      pixel(ctx,steel[0],1,24,2,2);
-      polygon(ctx,steel[0],[[5,23],[5,15],[7,13],[11,13],[13,17],[13,22],[11,22],[11,17],[8,16],[7,18],[7,23]]);
-      pixel(ctx,steel[5],7,14,4,1);
-      polygon(ctx,steel[4],[[75,18],[78,12],[84,12],[86,15],[92,15],[94,18],[92,20],[84,19],[82,16],[80,18]]);
-      pixel(ctx,steel[0],82,13,3,4);
-      pixel(ctx,steel[6],76,14,2,1);
-      polygon(ctx,steel[0],[[112,36],[124,37],[132,40],[132,47],[128,52],[121,54],[114,51],[109,47],[109,41]]);
-      polygon(ctx,steel[5],[[112,41],[115,38],[123,39],[129,42],[130,46],[127,49],[121,51],[115,49],[112,46]]);
-      polygon(ctx,walnut[1],[[114,41],[122,40],[128,42],[128,46],[124,49],[118,49],[114,46]]);
-      polygon(ctx,steel[4],[[123,40],[124,44],[119,47],[117,46],[121,44],[121,40]]);
-      polygon(ctx,steel[3],[[168,14],[173,14],[174,16],[174,49],[170,50],[171,33]]);
-      for (let i=0;i<8;i++) pixel(ctx,steel[1],172,18+i*4,2);
-      const breech=[[86,17],[108,16],[122,14],[132,17],[133,24],[128,26],[110,26],[91,25]];
-      polygon(ctx,steel[4],breech);
-      texture(ctx,breech,[steel[1],steel[2],steel[3],steel[4],steel[5]],[86,14,48,13],160,1497);
-      polygon(ctx,steel[0],[[95,18],[107,16],[123,16],[128,18],[128,23],[122,24],[106,23],[94,22]]);
-      const travel=[0,5,13,10,3][stage] ?? 0;
-      polygon(ctx,steel[3],[[94+travel,19],[116+travel*.65,17],[125+travel*.52,18],
-        [125+travel*.52,22],[115+travel*.65,23],[94+travel,22]]);
-      pixel(ctx,steel[5],98+travel,19,19-travel*.5,1);
-      const bx=119+travel*.92, by=[30,34,41,38,33][stage] ?? 30;
-      ribbon(ctx,steel[0],[pt(bx,24),pt(bx+1,by-3),pt(bx+7,by)],6);
-      ribbon(ctx,steel[4],[pt(bx,24),pt(bx+1,by-3),pt(bx+7,by)],3);
-      pixel(ctx,steel[1],bx+5,by-2,7,5);
-      pixel(ctx,steel[5],bx+6,by-2,4,2);
-      pixel(ctx,steel[6],bx+7,by-2,2);
-    });
-    props.set(key,tile);
-    return tile;
-  }
-
   function pickup(kind) {
     if (kind!=="crowbar" && kind!=="rifle") return null;
     if (pickups.has(kind)) return pickups.get(kind);
     const rifle=kind==="rifle";
-    const source=rifle ? rifleImage() : crowbarImage();
-    const tile=rifle ? canvas(96,30,ctx=>{
+    const source=rifle ? rifleGround : barGround;
+    if (!source) return null;
+    const {x,y,width,height,tileWidth,tileHeight}=riflePickupLayout;
+    const tile=rifle ? canvas(tileWidth,tileHeight,ctx=>{
       ctx.shadowColor="#c9893e";
       ctx.shadowBlur=2;
-      ctx.drawImage(source,0,9,174,48,3,2,90,25);
-    }) : canvas(88,31,ctx=>{
-      ctx.shadowColor="#e9a23c";
-      ctx.shadowBlur=3;
-      ctx.translate(4,21);
-      ctx.rotate(-.15);
-      const scale=79/source.width;
-      ctx.drawImage(source,0,-12,79,floor(source.height*scale));
-    });
+      ctx.drawImage(source,x,y,width,height);
+    }) : source;
     pickups.set(kind,tile);
     return tile;
+  }
+
+  function rifleSide() {
+    return rifleGround;
+  }
+
+  function riflePickupUv(x,y) {
+    const layout=riflePickupLayout;
+    return [(layout.x+layout.width*x/rifleSize[0])/layout.tileWidth,
+      (layout.y+layout.height*y/rifleSize[1])/layout.tileHeight];
   }
 
   function sourceImage(path) {
@@ -189,37 +86,35 @@
     return image.decode().then(()=>image);
   }
 
-  function bareHand(sheet,index,wrist,grip) {
-    const w=210,h=176;
-    const tile=canvas(w,h,ctx=>{
-      ctx.drawImage(sheet,index%3*w,Math.floor(index/3)*h,w,h,0,0,w,h);
-      const {data}=ctx.getImageData(0,0,w,h);
-      const skin=ctx.createImageData(w,h);
-      for (let i=0;i<data.length;i+=4) {
-        const [r,g,b,a]=data.subarray(i,i+4);
-        if (!a || !(g>r*1.075+2 && g>b*1.088+2)) continue;
-        const light=g*.77+r*.16+b*.07;
-        skin.data[i]=clamp(light*1.25+32,0,251);
-        skin.data[i+1]=clamp(light*.92+12,0,221);
-        skin.data[i+2]=clamp(light*.72+11,0,180);
-        skin.data[i+3]=a;
-      }
-      ctx.putImageData(skin,0,0);
+  function spriteTile(source,[x,y,w,h],width,height) {
+    return canvas(width,height,ctx=>{
+      ctx.imageSmoothingEnabled=true;
+      ctx.imageSmoothingQuality="high";
+      ctx.drawImage(source,x,y,w,h,0,0,width,height);
     });
-    return {image:tile,wrist:pt(...wrist),grip:pt(...grip)};
   }
 
-  function kobaHand(source,rect,wrist,grip,blood=false) {
-    const [sx,sy,w,h]=rect;
+  function carbinePose(sheet,rect,grip,muzzle) {
+    const [x,y,w,h]=rect;
+    const size=.168;
+    const anchor=([px,py])=>[(px-x)*size,(py-y)*size];
+    return {image:spriteTile(sheet,rect,Math.round(w*size),Math.round(h*size)),
+      grip:anchor(grip),muzzle:anchor(muzzle)};
+  }
+
+  function kobaHand(source,rect,wrist,grip,blood=false,factor=.225) {
+    const [sx,sy,sw,sh]=rect;
+    const w=Math.round(sw*factor), h=Math.round(sh*factor);
+    const registration=([x,y])=>pt((x-sx)*w/sw,(y-sy)*h/sh);
+    const fist=registration(grip);
     const tile=canvas(w,h,ctx=>{
-      ctx.drawImage(source,sx,sy,w,h,0,0,w,h);
+      ctx.drawImage(source,sx,sy,sw,sh,0,0,w,h);
       const pixels=ctx.getImageData(0,0,w,h);
       for (let i=0;i<pixels.data.length;i+=4) {
         const [r,g,b,a]=pixels.data.subarray(i,i+4);
         const x=i/4%w,y=Math.floor(i/4/w);
-        if (a<104 || r<g*1.055+3 || r<b*1.08+4) {
-          pixels.data[i+3]=0;
-        } else if (blood && Math.hypot(x-grip[0],y-grip[1]+4)<13 && (x*29+y*17)%47<6) {
+        if (a<104) pixels.data[i+3]=0;
+        else if (blood && r>g*1.25 && r>b*1.24 && Math.hypot(x-fist.x,y-fist.y)<13 && (x*29+y*17)%47<5) {
           pixels.data[i]*=.72;
           pixels.data[i+1]*=.38;
           pixels.data[i+2]*=.48;
@@ -227,7 +122,41 @@
       }
       ctx.putImageData(pixels,0,0);
     });
-    return {image:tile,wrist:pt(...wrist),grip:pt(...grip)};
+    return {image:tile,wrist:registration(wrist),grip:fist};
+  }
+
+  function sleeveTexture(sheet) {
+    const source=canvas(59,50,ctx=>ctx.drawImage(sheet,125,350,210,119,0,0,59,50));
+    const {width:w,height:h}=source;
+    const image=source.getContext("2d").getImageData(0,0,w,h);
+    return canvas(w,h,ctx=>{
+      const filled=ctx.createImageData(w,h);
+      for (let y=0;y<h;y++) {
+        const row=y*w*4;
+        let lo=0, hi=w-1;
+        while (lo<hi && image.data[row+lo*4+3]<170) lo++;
+        while (hi>lo && image.data[row+hi*4+3]<170) hi--;
+        for (let x=0;x<w;x++) {
+          const from=row+Math.round(mix(lo,hi,x/(w-1)))*4;
+          const to=row+x*4;
+          filled.data.set(image.data.subarray(from,from+3),to);
+          filled.data[to+3]=255;
+        }
+      }
+      ctx.putImageData(filled,0,0);
+    });
+  }
+
+  function sideSleeve() {
+    return canvas(54,19,ctx=>{
+      ctx.beginPath();
+      [[0,7],[7,4],[32,2],[49,1],[54,5],[53,15],[46,19],[15,16],[0,13]].forEach(([x,y])=>ctx.lineTo(x,y));
+      ctx.closePath();
+      ctx.clip();
+      ctx.translate(0,19);
+      ctx.rotate(-Math.PI/2);
+      ctx.drawImage(sleeveArt,0,0,19,54);
+    });
   }
 
   function band(axes,t,off) {
@@ -284,8 +213,32 @@
     return {hand,at,axes:[wrist,lerp(wrist,elbow,.90),base],scale,mirror,angle};
   }
 
-  function paintSleeve(ctx,pose,seed=5) {
-    fabric(ctx,pose.axes,teal,seed);
+  function paintSleeve(ctx,pose) {
+    const sections=[0,.18,.39,.61,.81,1];
+    const edges=sections.map(t=>[band(pose.axes,t,-1),band(pose.axes,t,1)]);
+    const outline=edges.map(edge=>edge[0]).concat(edges.map(edge=>edge[1]).reverse());
+    polygon(ctx,"#101822",outline.map(({x,y})=>[Math.round(x),Math.round(y)]));
+
+    // Bend the atlas cloth along the forearm in two affine triangles per section.
+    function triangle(a,b,c,sy,ey,flipped) {
+      const w=sleeveArt.width,h=ey-sy;
+      const horizontal=flipped ? pt(b.x-c.x,b.y-c.y) : pt(b.x-a.x,b.y-a.y);
+      const vertical=flipped ? pt(b.x-a.x,b.y-a.y) : pt(c.x-a.x,c.y-a.y);
+      const origin=flipped ? pt(a.x-horizontal.x,a.y-horizontal.y) : a;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();
+      ctx.clip();
+      ctx.transform(horizontal.x/w,horizontal.y/w,vertical.x/h,vertical.y/h,
+        origin.x-vertical.x/h*sy,origin.y-vertical.y/h*sy);
+      ctx.drawImage(sleeveArt,0,0);
+      ctx.restore();
+    }
+    for (let i=1;i<edges.length;i++) {
+      const [a,b]=edges[i-1],[c,d]=edges[i], sy=sections[i-1]*sleeveArt.height,ey=sections[i]*sleeveArt.height;
+      triangle(a,b,c,sy,ey,false);
+      triangle(b,d,c,sy,ey,true);
+    }
   }
 
   function paintHand(ctx,pose) {
@@ -318,10 +271,10 @@
   }
 
   const leftBase=pt(-11,238), rightBase=pt(382,232);
-  const leftElbow=pt(47,199), rightElbow=pt(351,196);
+  const rightElbow=pt(351,196);
   const actionIs=(s,pattern)=>pattern.test(s.action ?? "");
   const recent=(age,duration)=>Number.isFinite(age) && age>=0 && age<duration;
-  const fistAction=/^(cockpit-impact|impact_fist|punch|fist|melee)$/;
+  const fistAction=/^(impact_fist|punch|fist|melee)$/;
   const barAction=/^(crowbar-hit|crowbar_spider_[12]|crowbar|swing|melee|hit_spider)$/;
   const ladderAction=/^(rope-grab|grab_ladder|ladder_grab)$/;
   const barPickup=/^(crowbar-pickup|pickup_crowbar|pickup)$/;
@@ -363,45 +316,54 @@
     const jumping=actionIs(s,/^jump/);
     const age=contactAge(s,fistAction,.55,.49);
     const wind=ease((age+.55)/.26)*(1-ease((age+.17)/.15));
-    const hit=ease((age+.16)/.158)*(1-ease((age-.065)/.31));
+    const hit=ease((age+.145)/.145)*(1-ease((age-.041)/.285));
     const jumpAge=s.actionAge ?? Infinity;
-    const brace=jumping ? ease(jumpAge/.13)*(1-ease((jumpAge-.29)/.28)) : hit*.45;
+    const brace=Math.max(camera.openHands ?? 0,
+      jumping ? ease(jumpAge/.13)*(1-ease((jumpAge-.29)/.28)) : 0);
+    const legs=ease((camera.cabKick ?? 0)/.68);
     const target=interactTarget(aim,219,104);
-    const left=pt(69-bob.x-12*brace,145+bob.y-15*brace);
-    const rest=pt(318+bob.x+26*wind,149+bob.y+15*wind-21*brace);
+    const left=pt(139-bob.x-46*brace-3*hit-32*legs,148+bob.y-19*brace+hit*6+104*legs);
+    const rest=pt(244+bob.x+44*brace+19*wind+30*legs,161+bob.y+7*wind-24*brace+107*legs);
     const right=lerp(rest,target,hit);
-    const leftHand=brace>.11 ? hands.open : hands.fist;
-    paintArm(ctx,arm(leftHand,left,leftElbow,leftBase,{scale:brace>.11 ? .80 : 1.05,twist:-.14,flip:brace<=.11}),3);
-    const struck=s.chapter?.pilotDown ? hands.bloodFist : hands.fist;
-    paintArm(ctx,arm(struck,right,pt(351-50*hit,198-20*hit),rightBase,
-      {scale:1.04+hit*.32,flip:true,twist:.09-hit*.26}),7);
+    const leftHand=brace>.22 ? hands.open : hands.leftFist;
+    paintArm(ctx,arm(leftHand,left,pt(91-33*brace,204),pt(39-32*brace,234),
+      {scale:.96+.12*brace,twist:-.07+hit*.13}),3);
+    const blood=s.chapter?.pilotDown;
+    const throwsPunch=age>-.09 && age<.225;
+    const openRight=brace>.31 && legs<.2 && wind<.20 && hit<.15 && !blood;
+    const struck=throwsPunch ? (blood ? hands.bloodPunch : hands.punch)
+      : openRight ? hands.open : (blood ? hands.bloodRightFist : hands.rightFist);
+    paintArm(ctx,arm(struck,right,pt(307-26*hit,206-10*hit),pt(350,234),
+      {scale:1.02-hit*.04,flip:openRight,twist:.04-hit*.17}),7);
   }
 
   function reaching(ctx,hands,s,aim,camera,age) {
     const reach=ease((age+.27)/.27);
     const target=interactTarget(camera.pickupGrip ?? aim,267,139);
     const bob=bobAt(s,camera);
-    const left=pt(70-bob.x,155+bob.y);
     const right=lerp(pt(317+bob.x,186+bob.y),target,reach);
-    paintArm(ctx,arm(hands.open,left,leftElbow,leftBase,{scale:.71,twist:-.13}),3);
-    paintArm(ctx,arm(reach>.87 ? hands.grip : hands.reach,right,rightElbow,rightBase,
+    const holdsRifle=s.id==="S06";
+    const grip=holdsRifle ? hands.rifleGrip : hands.grip;
+    const extended=holdsRifle ? hands.rifleReach : hands.reach;
+    paintArm(ctx,arm(reach>.87 ? grip : extended,right,rightElbow,rightBase,
       {scale:mix(.73,.85,reach),flip:reach>.87,twist:.18*(1-reach)}),7);
   }
 
-  function crowbar(ctx,hands,s,aim,camera,putAway=0) {
-    const age=contactAge(s,barAction,.35,.50);
-    const wind=ease((age+.35)/.19)*(1-ease((age+.14)/.13));
-    const strike=ease((age+.145)/.144)*(1-ease((age-.055)/.28));
-    const recover=ease((age-.025)/.17)*(1-ease((age-.24)/.208));
+  function crowbar(ctx,s,aim,camera,putAway=0) {
+    const age=contactAge(s,barAction,.42,.52);
+    const wind=ease((age+.42)/.24)*(1-ease((age+.17)/.15));
+    const strike=ease((age+.14)/.14)*(1-ease((age-.047)/.26));
+    const recover=ease((age-.035)/.15)*(1-ease((age-.24)/.23));
     const bob=bobAt(s,camera);
-    const equipAge=liftFromContact(s,barPickup,.44);
-    const raising=recent(equipAge,.44);
-    const lift=raising ? ease(equipAge/.44) : 1;
-    const spin=mix(.47,.94,lift)+wind*.91-strike*.40-recover*.16;
-    const size=mix(.70,.92,lift)+strike*.06;
-    const grip=pt(322+bob.x+wind*29-recover*38,178+bob.y+wind*6+putAway*90);
+    const equipAge=liftFromContact(s,barPickup,.49);
+    const raising=recent(equipAge,.49);
+    const lift=raising ? ease(equipAge/.49) : 1;
+    const spin=mix(-.69,.55,lift)+wind*.94-strike*1.02-recover*.29;
+    const size=mix(.65,1.14,lift)+strike*.04;
+    const grip=pt(306+bob.x+wind*39-recover*24,158+bob.y+wind*4+putAway*97);
     const contact=interactTarget(aim,154,112);
-    const hookOffset=localize(pt(0,0),spin,size)(-98,-11);
+    const [barX,barY]=barPoints.grip;
+    const hookOffset=localize(pt(0,0),spin,size)(barPoints.hook[0]-barX,barPoints.hook[1]-barY);
     const hit=pt(contact.x-hookOffset.x,contact.y-hookOffset.y);
     const right=lerp(grip,hit,strike);
     if (raising) {
@@ -410,13 +372,29 @@
       right.x=equipped.x;
       right.y=equipped.y;
     }
-    const left=pt(74-bob.x+wind*7,153+bob.y+putAway*42+strike*14);
-    paintArm(ctx,arm(hands.open,left,leftElbow,leftBase,{scale:.77,twist:-.20}),3);
-    const holding=arm(s.chapter?.pilotDown ? hands.bloodGrip : hands.grip,right,pt(361-strike*42,202-strike*4),rightBase,
-      {scale:1.08+strike*.15,flip:true,twist:.13-strike*.34});
-    paintSleeve(ctx,holding,7);
-    transformSprite(ctx,crowbarImage(),right,spin,size,110,28);
-    paintHand(ctx,holding);
+    const local=localize(right,spin,size);
+    const sleeve=([x,y])=>local(x-barX,y-barY);
+    paintSleeve(ctx,{axes:[sleeve(barPoints.cuff),sleeve(barPoints.forearm),pt(395,245)]});
+    transformSprite(ctx,barHeld,right,spin,size,barX,barY);
+  }
+
+  function heldCrowbar(source) {
+    return canvas(188,199,ctx=>{
+      ctx.imageSmoothingEnabled=true;
+      ctx.imageSmoothingQuality="high";
+      ctx.drawImage(source,0,0,188,188);
+      polygon(ctx,"#3d3230",[[106,181],[119,181],[124,193],[114,198],[109,194]]);
+      polygon(ctx,"#7f7068",[[112,183],[120,183],[124,193],[118,196]]);
+      polygon(ctx,"#c6ad94",[[115,194],[124,191],[124,193],[118,197]]);
+      const pixels=ctx.getImageData(0,0,188,199);
+      const data=pixels.data;
+      for (let i=0;i<data.length;i+=4) {
+        const x=i/4%188,y=Math.floor(i/4/188);
+        const blueCloth=data[i+2]>data[i]*1.17 && data[i+1]>data[i]*1.23;
+        if (blueCloth && x+y>278) data[i+3]*=1-ease((x+y-278)/48);
+      }
+      ctx.putImageData(pixels,0,0);
+    });
   }
 
   function muzzleFlash(ctx,at,age,frame) {
@@ -440,8 +418,8 @@
   function shell(ctx,at,age) {
     if (!recent(age,.28)) return;
     ctx.save();
-    ctx.translate(floor(at.x+age*145),floor(at.y-age*113+age*age*230));
-    ctx.rotate(-.64+age*13);
+    ctx.translate(floor(at.x-age*145),floor(at.y-age*113+age*age*230));
+    ctx.rotate(-.64-age*13);
     polygon(ctx,"#644226",[[0,-2],[11,-2],[13,-1],[13,2],[11,3],[0,2]]);
     pixel(ctx,"#c89348",1,-1,12,3);
     pixel(ctx,"#eed28b",2,-1,8,1);
@@ -449,60 +427,86 @@
     ctx.restore();
   }
 
+  function glovedGrip(hand) {
+    const image=canvas(hand.image.width,hand.image.height,ctx=>{
+      ctx.drawImage(hand.image,0,0);
+      const pixels=ctx.getImageData(0,0,hand.image.width,hand.image.height);
+      for (let i=0;i<pixels.data.length;i+=4) {
+        const [r,g,b]=pixels.data.subarray(i,i+3);
+        if (r<=g*1.14 || r<=b*1.12) continue;
+        const leather=7+(r*.35+g*.65)*.53;
+        pixels.data[i]=leather*1.19;
+        pixels.data[i+1]=leather;
+        pixels.data[i+2]=leather*.76;
+      }
+      ctx.putImageData(pixels,0,0);
+    });
+    return {...hand,image};
+  }
+
+  const carbineCycleLead=.17, carbineCycleEnd=.49, carbineEquipTime=.32;
+
+  function drawCarbinePickup(ctx,hand,pickup,readyGrip,age) {
+    const turn=ease(age/carbineEquipTime);
+    const grip=lerp(pickup.grip,readyGrip,turn);
+    grip.y+=Math.sin(Math.PI*turn)*10;
+    const length=Math.hypot(pickup.grip.x-pickup.muzzle.x,pickup.grip.y-pickup.muzzle.y);
+    const [gx,gy]=riflePoints.grip, [mx,my]=riflePoints.muzzle;
+    const sideBearing=Math.atan2(gy-my,gx-mx);
+    const groundBearing=Math.atan2(pickup.grip.y-pickup.muzzle.y,pickup.grip.x-pickup.muzzle.x);
+    const sweep=Math.atan2(Math.sin(Math.PI/2-.06-groundBearing),Math.cos(Math.PI/2-.06-groundBearing));
+    const angle=groundBearing+sweep*turn-sideBearing;
+    const scale=mix(clamp(length/Math.hypot(gx-mx,gy-my),.20,1.32),.62,turn);
+    const forearm=arm(hand,grip,lerp(rightElbow,pt(250,203),turn),lerp(rightBase,pt(252,226),turn),
+      {scale:.85,flip:true});
+    paintSleeve(ctx,forearm);
+    transformSprite(ctx,rifleGround,grip,angle,scale,gx,gy);
+    paintHand(ctx,forearm);
+  }
+
   function rifle(ctx,hands,s,aim,camera,lower=0) {
+    const equipAge=liftFromContact(s,riflePickup,carbineEquipTime);
+    const shot=s.shotAge;
+    const recoil=recent(shot,.24) ? (1-ease(shot/.24))*(.78+.22*ease(shot/.036)) : 0;
+    const bolt=contactAge(s,boltAction,carbineCycleLead,carbineCycleEnd);
+    const lift=ease((bolt+carbineCycleLead)/.21)*(1-ease((bolt-.16)/.33));
+    const raised=lift>.69;
+    const worked=raised && bolt>=-.012 && bolt<.145;
+    const pose=worked ? rifleWorked : raised ? rifleRaised : rifleReady;
+    const [gx,gy]=pose.grip, [mx,my]=pose.muzzle;
     const bob=bobAt(s,camera);
-    const shot=recent(s.shotAge,.81) ? s.shotAge : Infinity;
-    const recoil=recent(shot,.22) ? (1-ease(shot/.22))*(.67+.33*ease(shot/.035)) : 0;
-    const bolt=contactAge(s,boltAction,.075,.68);
-    const cycle=Number.isFinite(bolt) ? bolt+.115 : /^S\d\d$/.test(s.id ?? "") ? Infinity : shot;
-    const operating=recent(cycle,.67) && cycle>.105;
-    const worked=operating ? ease((cycle-.105)/.128)*(1-ease((cycle-.45)/.17)) : 0;
-    const stage=worked<.08 ? 0 : cycle<.192 ? 1 : cycle<.37 ? 2 : cycle<.48 ? 3 : 4;
-    const traveling=[0,5,13,10,3][stage];
-    const sights=camera.kobaPose==="sights" || s.id==="S07" && s.progress<.19;
-    const rifleAim=interactTarget(aim,192,103);
-    const equipAge=liftFromContact(s,riflePickup,.57);
-    const rise=recent(equipAge,.57) ? 1-ease(equipAge/.57) : 0;
-    const idle=sights ? pt(rifleAim.x,clamp(rifleAim.y+5,67,140)) : pt(214+(rifleAim.x-192)*.38,109+(rifleAim.y-103)*.28);
+    const target=interactTarget(aim,192,106);
+    const raisedHeight=raised ? ease((lift-.65)/.35) : 0;
+    const grip=pt(197+(target.x-192)*.21+bob.x+27*lift+7*recoil+48*lower,
+      175+(target.y-106)*.085+bob.y-4*lift-11*raisedHeight-5*recoil+96*lower);
     const pickup=camera.riflePickup;
-    let pickupAngle=.28,pickupSize=.70,pickupDepth=.68;
-    if (rise && pickup?.muzzle && pickup.stock && pickup.grip) {
-      const dx=pickup.stock.x-pickup.muzzle.x,dy=pickup.stock.y-pickup.muzzle.y;
-      pickupAngle=Math.atan2(dy,dx);
-      pickupSize=clamp(Math.hypot(dx,dy)/173,.57,1.42);
-      const gx=pickup.grip.x-pickup.muzzle.x,gy=pickup.grip.y-pickup.muzzle.y;
-      pickupDepth=clamp((gy*Math.cos(pickupAngle)-gx*Math.sin(pickupAngle))/16,.42,1.42);
+    if (recent(equipAge,carbineEquipTime) && pickup?.grip && pickup.muzzle) {
+      drawCarbinePickup(ctx,hands.rifleGrip,pickup,grip,equipAge);
+      return;
     }
-    let angle=mix(sights ? 1.47 : .59,pickupAngle,rise)-.12*recoil+.095*worked;
-    const size=mix(sights ? .49 : .75,pickupSize,rise);
-    const across=mix(sights ? 1.20 : 1.04,pickupDepth,rise);
-    const target=interactTarget(camera.pickupGrip ?? aim,267,139);
-    const offset=localize(pt(0,0),angle,size,across)(142,16);
-    const muzzle=lerp(idle,pt(target.x-offset.x,target.y-offset.y),rise);
-    muzzle.x+=bob.x+recoil*9-worked*18+lower*31;
-    muzzle.y+=bob.y-recoil*11-worked*6+lower*84;
-    angle-=.06*lower;
-    const local=localize(muzzle,angle,size,across);
-    const support=lerp(local(68,10),pt(70-bob.x,155+bob.y),rise), hold=local(142,16);
-    const boltKnob=local(125+traveling*.93,[4,8,15,12,7][stage]);
-    const right=lerp(hold,boltKnob,worked);
-    const leftPose=arm(hands.support,support,pt(146,198),pt(104,238),{scale:.83,twist:-.26});
-    const rightPose=arm(s.chapter?.pilotDown ? hands.bloodGrip : hands.grip,right,sights ? pt(247,192) : pt(352,205),
-      sights ? pt(276,231) : rightBase,
-      {scale:1.03,flip:true,twist:.25+worked*.18});
-    paintSleeve(ctx,leftPose,3);
-    paintSleeve(ctx,rightPose,7);
-    transformSprite(ctx,rifleImage(stage),muzzle,angle,size,1,26,across);
-    paintHand(ctx,leftPose);
-    paintHand(ctx,rightPose);
-    if (recent(shot,.092)) muzzleFlash(ctx,muzzle,shot,Math.round((s.musicTime??s.time??0)*60)%4);
-    if (cycle>.224 && cycle<.52) shell(ctx,local(108,-4),cycle-.224);
+
+    const angle=(raised ? .155 : -.15)*lift+.055*recoil;
+    const scale=1+(raised ? mix(-.081,.068,raisedHeight) : .064*lift)+.038*recoil;
+    const local=localize(grip,angle,scale);
+    transformSprite(ctx,pose.image,grip,angle,scale,gx,gy);
+    const muzzle=local(mx-gx,my-gy);
+    if (recent(shot,.092)) muzzleFlash(ctx,muzzle,shot,Math.floor(shot*72));
+    if (raised && recent(bolt,.23)) shell(ctx,local(-23,-53),bolt);
   }
 
   function boot(ctx,shoe,at,side,hook) {
     const knee=pt(at.x+side*23,mix(at.y+24,at.y+41,hook));
     fabric(ctx,[pt(at.x,at.y+9),knee,pt(at.x+side*32,248)],slate,side===1 ? 8 : 13);
     transformSprite(ctx,shoe,at,side*.19,.68,29,21);
+  }
+
+  function landingBoot(ctx,shoe,toe,side,drive) {
+    if (!toe || toe.y>hudTop+8 || toe.x<0 || toe.x>width) return;
+    const scale=.86+.23*drive;
+    const ankle=pt(toe.x+side*3,toe.y+48*scale);
+    fabric(ctx,[ankle,pt(ankle.x+side*11,ankle.y+35),pt(ankle.x+side*24,255)],
+      denim,side<0 ? 2 : 5,false);
+    transformSprite(ctx,shoe,toe,-side*(.09+.03*drive),scale,shoe.width*.5,2);
   }
 
   function harness(ctx,left,right) {
@@ -532,7 +536,7 @@
     if (step>.03) {
       if (s.weapon==="rifle") {
         ribbon(ctx,"#715436",[pt(348,153),pt(371,172),pt(385,209)],5);
-        transformSprite(ctx,rifleImage(),pt(362,123),1.41,.63,1,26);
+        transformSprite(ctx,rifleGround,pt(362,123),1.41,.63,...riflePoints.muzzle);
       }
       boot(ctx,shoe,lerp(pt(111,245),leftFoot,step),-1,step);
       boot(ctx,shoe,lerp(pt(286,263),rightFoot,step*.86),1,step);
@@ -549,22 +553,55 @@
   }
 
   function create() {
-    let hands,shoe;
+    let hands,shoe,landingBoots;
     const ready=Promise.all([
-      sourceImage("assets/chuma-opening-hands.png"),
+      sourceImage("assets/chuma-koba-hands.png"),
       sourceImage("assets/chuma-koba-poses.png"),
-      sourceImage("assets/chuma-koba-action-poses.png"),
-    ]).then(([handSheet,koba,actions])=>{
+      sourceImage("assets/chuma-koba-carbine-ground.png"),
+      sourceImage("assets/chuma-koba-bare-fists.png"),
+      sourceImage("assets/chuma-koba-punch-away.png"),
+      sourceImage("assets/chuma-koba-landing-boots.png"),
+      sourceImage("assets/chuma-crowbar-ground.png"),
+      sourceImage("assets/chuma-crowbar-held.png"),
+      sourceImage("assets/chuma-koba-carbine-poses.png"),
+      sourceImage("assets/chuma-koba-carbine-worked.png"),
+    ]).then(([handSheet,koba,worldRifle,fists,punchSheet,boots,groundBar,heldBar,poses,worked])=>{
+      const grip=[[651,78,217,282],[726,299],[793,197]];
+      const left=[[206,171,397,385],[350,436],[447,282]];
+      const right=[[880,181,445,407],[1134,424],[1011,294]];
+      const punch=[[165,102,614,568],[574,464],[250,199]];
       hands={
-        open:bareHand(handSheet,3,[73,89],[82,63]),
-        reach:bareHand(handSheet,5,[127,92],[128,67]),
-        fist:kobaHand(actions,[183,515,45,47],[18,39],[22,21]),
-        grip:kobaHand(actions,[345,621,42,49],[23,41],[20,23]),
-        support:kobaHand(actions,[106,95,65,43],[55,26],[28,22]),
-        bloodFist:kobaHand(actions,[183,515,45,47],[18,39],[22,21],true),
-        bloodGrip:kobaHand(actions,[345,621,42,49],[23,41],[20,23],true),
+        open:kobaHand(handSheet,[118,592,296,272],[190,803],[263,711]),
+        reach:kobaHand(handSheet,[640,587,302,277],[715,801],[842,703]),
+        leftFist:kobaHand(fists,...left,false,.147),
+        rightFist:kobaHand(fists,...right,false,.147),
+        punch:kobaHand(punchSheet,...punch,false,.097),
+        bloodRightFist:kobaHand(fists,...right,true,.147),
+        bloodPunch:kobaHand(punchSheet,...punch,true,.097),
+        grip:kobaHand(handSheet,...grip),
+        bloodGrip:kobaHand(handSheet,...grip,true),
       };
+      sleeveArt=sleeveTexture(handSheet);
+      hands.rifleGrip=glovedGrip(hands.grip);
+      hands.rifleReach=glovedGrip(hands.reach);
+      rifleGround=spriteTile(worldRifle,[126,64,1865,606],...rifleSize);
+      rifleReady=carbinePose(poses,[0,253,872,588],[484,702],[459,308]);
+      rifleRaised=carbinePose(poses,[936,0,934,841],[1480,627],[1329,81]);
+      rifleWorked=carbinePose(worked,[936,0,934,841],[1480,627],[1329,81]);
+      barGround=canvas(150,31,ctx=>{
+        ctx.imageSmoothingEnabled=true;
+        ctx.imageSmoothingQuality="high";
+        ctx.drawImage(groundBar,34,186,2102,425,0,0,150,31);
+      });
+      barHeld=heldCrowbar(heldBar);
+      rifleGrips={sleeve:sideSleeve(),
+        support:glovedGrip(kobaHand(handSheet,[1174,112,239,195],[1265,302],[1317,188])).image,
+        rear:glovedGrip(kobaHand(handSheet,[657,81,205,224],[726,299],[793,197])).image};
       shoe=canvas(59,47,ctx=>ctx.drawImage(koba,153,455,59,47,0,0,59,47));
+      landingBoots=[311,1037].map(x=>canvas(34,66,ctx=>{
+        ctx.imageSmoothingEnabled=true;
+        ctx.drawImage(boots,x,100,410,787,0,0,34,66);
+      }));
     });
 
     function draw(ctx,s,aim,camera={}) {
@@ -573,7 +610,8 @@
       if (camera.external || camera.kobaPose==="hidden") return true;
       if (!hands) return false;
       const grabAge=contactAge(s,ladderAction,.29,.88);
-      const operating=weapon==="rifle" && (recent(s.shotAge,.24) || Number.isFinite(contactAge(s,boltAction,.075,.68)));
+      const operating=weapon==="rifle" && (recent(s.shotAge,.24)
+        || Number.isFinite(contactAge(s,boltAction,carbineCycleLead,carbineCycleEnd)));
       const pickupAge=weapon==="hands" ? contactAge(s,barPickup,.32,.30)
         : weapon==="crowbar" ? contactAge(s,riflePickup,.44,.30) : Infinity;
       ctx.save();
@@ -581,15 +619,16 @@
       ctx.beginPath();
       ctx.rect(0,0,width,Math.min(height,hudTop));
       ctx.clip();
-      if(camera.bladeFoot) boot(ctx,shoe,camera.bladeFoot,-1,.38);
-      if (!operating && (Number.isFinite(grabAge) || ["ladder","ladderFeet"].includes(camera.kobaPose))) {
+      camera.cabFeet?.forEach((toe,index)=>landingBoot(ctx,landingBoots[index],toe,index*2-1,camera.cabKick ?? 0));
+      if (!operating && ["ladder","ladderFeet"].includes(camera.kobaPose)) {
         ladder(ctx,hands,shoe,s,camera,grabAge);
       } else if (Number.isFinite(pickupAge) && pickupAge>=-.29) {
         reaching(ctx,hands,s,aim,camera,pickupAge);
       } else if (weapon==="crowbar") {
-        crowbar(ctx,hands,s,aim,camera,Number.isFinite(pickupAge) ? ease((pickupAge+.44)/.15) : 0);
+        crowbar(ctx,s,aim,camera,Number.isFinite(pickupAge) ? ease((pickupAge+.44)/.15) : 0);
       } else if (weapon==="rifle") {
-        const lower=camera.kobaPose==="slung" ? 1.2 : camera.kobaPose==="lowered" ? .68 : 0;
+        const lower=camera.rifleRaise!==undefined ? .97*(1-camera.rifleRaise)
+          : camera.kobaPose==="slung" ? 1.2 : camera.kobaPose==="lowered" ? .68 : 0;
         if (chapter.ladderGrabbed && lower>0) {
           const grip=camera.ladderGrip ?? {};
           const support=grip.leftFoot ?? pt(100,166);
@@ -604,8 +643,10 @@
       return true;
     }
 
-    return {ready,draw,icon:weapon=>weapon==="hands" ? hands?.fist?.image : pickup(weapon)};
+    return {ready,draw,icon:weapon=>weapon==="hands" ? hands?.rightFist?.image : pickup(weapon)};
   }
 
-  globalThis.ChumaKobaViewmodels=Object.freeze({create,pickup});
+  globalThis.ChumaKobaViewmodels=Object.freeze({
+    create,pickup,crowbarGroundGrip,riflePoints,riflePickupUv,rifleSide,rifleGrips:()=>rifleGrips,
+  });
 })();

@@ -300,6 +300,11 @@
       return {faces,volumes};
     }
 
+    function groundBelow(camera,boxes) {
+      const {faces,volumes}=surfaces(boxes);
+      return cast([camera.x,camera.y,camera.z],[0,-1,0],faces,volumes)?.point[1];
+    }
+
     function leaveMark(hit,details) {
       if (!hit) return;
       const anchored = hit.owner?.decal;
@@ -425,7 +430,7 @@
       airborne.length = 0;
     }
 
-    return { shot, subjects, drawShells, reset };
+    return { shot, subjects, drawShells, groundBelow, reset };
   }
 
   globalThis.ChumaShotEffects = { create };
