@@ -1,0 +1,105 @@
+@font-face {
+  font-family: "Press Start 2P";
+  src: url(../assets/PressStart2P.ttf) format("truetype");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  font: 15px/1.5 system-ui, sans-serif;
+  background: #070606;
+  color: #fbedd1;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; }
+.stage {
+  width: min(100vw, 100dvh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  background: #170f0d;
+  isolation: isolate;
+}
+canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: manipulation; }
+.stage[data-state="running"] canvas { cursor: pointer; }
+.veil { position: absolute; inset: 0; display: grid; place-items: center; background: #0c0908b5; }
+.veil.launch {
+  justify-items: start;
+  padding-inline: 8%;
+  background: linear-gradient(90deg, #0d0908 6%, #0d0908db 39%, #0d090844 72%, #0d090852);
+}
+.panel { display: grid; justify-items: start; gap: clamp(5px, 1.25cqw, 18px); max-width: 90%; }
+.panel h1, .panel h2, .panel p { margin: 0; }
+.level, .panel h1, .panel h2, button, output { font-family: "Press Start 2P", ui-monospace, monospace; }
+.level { color: #efad59; font-size: clamp(8px, 1.45cqw, 17px); letter-spacing: .07em; }
+.launch-card { width: min(100%, 56cqw); }
+.panel h1 {
+  color: #ffe4a8;
+  font-size: clamp(20px, 6cqw, 90px);
+  line-height: 1.22;
+  text-transform: uppercase;
+  text-shadow: 0 .11em #66301c, 0 .19em #18100b;
+}
+.panel .credit { font-size: clamp(10px, 1.9cqw, 23px); color: #f1c28e; font-weight: 700; }
+.panel .hint, .panel a { color: #e8cbaa; font-size: clamp(8px, 1.4cqw, 18px); }
+.panel a { text-underline-offset: .22em; }
+.actions { display: flex; flex-wrap: wrap; gap: clamp(5px, 1cqw, 10px); }
+.panel button {
+  background: #582718;
+  padding: clamp(6px, 1.3cqw, 20px) clamp(6px, 1.3cqw, 20px);
+  border: 1px solid #bc713f;
+  box-shadow: inset 0 1px #e6a45666, 0 .24em #22110b;
+  color: #fff0c8;
+  font-size: clamp(8px, 1.4cqw, 19px);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.panel button:hover { background: #854022; color: #fff8df; }
+.panel button:disabled { opacity: .58; cursor: default; }
+.panel .quiet, #watch { background: #211b19; border-color: #865f4a; }
+button:focus-visible, a:focus-visible { outline: 2px solid #ffdc72; outline-offset: 3px; }
+button.tap {
+  position: absolute;
+  left: 44.27%;
+  top: 72.2%;
+  width: 11.46%;
+  height: 22.22%;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pause {
+  position: absolute;
+  right: 2%;
+  bottom: 3%;
+  width: clamp(25px, 4.5cqw, 48px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: #21150fde;
+  border: 1px solid #9d694b;
+  color: #fbe0ad;
+  cursor: pointer;
+}
+.pause span { width: 42%; height: 46%; border-inline: .22em solid; }
+.overlay-card {
+  justify-items: center;
+  background: #140d0ce8;
+  border-block: 1px solid #a36943;
+  padding: clamp(9px, 3cqw, 50px) clamp(12px, 6cqw, 80px);
+  text-align: center;
+}
+.panel h2 { font-size: clamp(12px, 3.2cqw, 43px); color: #ffe4a8; line-height: 1.55; }
+.result-line { font-size: clamp(9px, 1.6cqw, 20px); color: #f1c794; }
+output { margin-left: .35em; color: #fff2cc; }
+#error { color: #ffc0a6; font-size: clamp(9px, 1.5cqw, 16px); }
+.defeat { background: #100606e0; }
+@media (max-width: 440px) {
+  .veil.launch { padding-inline: 6%; }
+  .launch-card { width: 63cqw; }
+  .panel button { padding: .56em .7em; }
+}

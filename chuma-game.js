@@ -722,6 +722,7 @@
     paint();
     const finalCue=perfect?.snapshot().id;
     const stageTitle={L07:"Лифт пройден",F04E:"Лестница открыта",F06C:"Шестой этаж",A601G:"На кухне",B11:"Эстафета у Кобы",S10:"Уровень пройден"};
+    document.querySelector("#next-level").hidden = openingPreview || finalCue !== "S10";
     document.querySelector("#result").textContent = openingPreview ? "Подъезд пройден"
       : stageTitle[finalCue] ?? (run.state.result === "victory" ? "Пир окончен" : "Фрагмент пройден");
     document.querySelector("#score").textContent = "Очки: " + (perfect?.snapshot().score ?? run.state.score);
