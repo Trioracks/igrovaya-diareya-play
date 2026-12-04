@@ -2,9 +2,12 @@
   "use strict";
 
   const { goblin, enemy, shadow, stroke } = window.Level3RunnerSprites;
-  const { project, shape, plane, hash, rockFace, material, materialFacet, palettes, drawCorner, draw: drawWorld } = window.Level3RunnerWorld;
+  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute } = window.Level3Chart;
+  const { draw: drawGuard, drawHammer, drawHammerGlow, drawFirePlume, drawBurningGuard, drawRollingHit, drawRollingDebris, hammerPose } = window.Level3GuardSprites;
+  const { project, shape, plane, hash, rockFace, material, materialFacet, palettes, mineLens, mineHorizon, clipMineRidge, mineCorner, drawMineDoor, mineEntranceLamps, mineLightAt, drawMineLighting, mineWallLane, mineTexture, rollingLogMesh, draw: drawWorld } = window.Level3RunnerWorld;
   const FOOT = 1.42;
   const SPEED = 8.6;
+  const turnStart=window.Level3Chart.sections.find(section=>section.id==="turn").start;
   const solid = ["#543831","#745248","#996c50","#b28659"];
   const clamp = value => Math.max(0, Math.min(1, value));
   const smooth = value => { const p = clamp(value); return p * p * (3 - 2 * p); };
@@ -32,44 +35,518 @@
     stroke(ctx,solid[2],1.35,[project(z,right,height,turn),project(back,right,height,turn),project(back,left,height,turn),project(z,left,height,turn)]);
   }
 
-  function log(ctx,z,turn,drop) {
-    const [x,y,s]=project(z,0,10+drop,turn);
-    const lx=x-110*s;
-    const rx=x+110*s;
-    const radius=13*s;
-    shadow(ctx,x,project(z,0,0,turn)[1],111*s,6*s,.37);
-    shape(ctx,"#2a181a",[[lx-5*s,y-radius],[rx-2*s,y-radius],[rx+6*s,y-7*s],[rx+5*s,y+9*s],[rx,y+radius],[lx-4*s,y+radius],[lx-9*s,y+7*s],[lx-9*s,y-7*s]]);
-    for(let i=0;i<5;i++) {
-      const stripe=y-radius+(i+.5)*radius*.35;
-      stroke(ctx,["#a76338","#c47c41","#a76937","#73402b","#4f2c23"][i],radius*.38,[[lx-2*s,stripe],[x-8*s,stripe+(i%2)*2],[rx-2*s,stripe]]);
+
+  function stonePlatform(ctx,front,{height,width,length},at,signal,seed) {
+    const back=front+length;
+    const floor=(z,x)=>at(z,x,0);
+    const top=(z,x)=>at(z,x,height);
+    const polygon=(ink,z0,z1,a,b,h=height)=>shape(ctx,ink,[at(z0,a,h),at(z0,b,h),at(z1,b,h),at(z1,a,h)]);
+    const foot=floor(front,0);
+    const stone=[top(front,-width),top(front,width),floor(front,width),floor(front,-width)];
+    shadow(ctx,foot[0],foot[1]+4,111*foot[2],11*foot[2],.70);
+    shape(ctx,"#3e373e",stone);
+    shape(ctx,"#342b30",[top(front,width),top(back,width),floor(back,width),floor(front,width)]);
+
+    for (let row=0;row<2;row++) {
+      const high=height-4-row*(height-4)/2;
+      const low=height-4-(row+1)*(height-4)/2;
+      for (let col=0;col<4;col++) {
+        const a=-width+.04+(2*width-.08)*col/4;
+        const b=-width+.04+(2*width-.08)*(col+1)/4;
+        const bevel=(b-a)*.10;
+        const n=seed+row*389+col*119;
+        const block=[at(front,a,low+1.6),at(front,a+bevel,high-1),at(front,b-bevel,high-1.6),
+          at(front,b-.022,low+1),at(front,a+bevel,low+.2)];
+        const colors=["#555055","#62585b","#736563","#4e4951"];
+        shape(ctx,colors[Math.floor(hash(n)*colors.length)],block);
+        materialFacet(ctx,0,block,.20,n);
+        stroke(ctx,"#99877d",Math.max(.7,1.3*foot[2]),[block[1],block[2]]);
+        for (let i=0;i<5;i++) {
+          const [sx,sy,s]=at(front,a+bevel+(b-a-2*bevel)*hash(n+i*17),low+1.3+(high-low-2)*hash(n+i*33+12));
+          ctx.fillStyle=i%2 ? "#887874" : "#413b43";
+          ctx.fillRect(Math.round(sx),Math.round(sy),Math.ceil(s*(2+3*hash(n+i*11))),Math.ceil(s));
+        }
+      }
     }
-    for (let i=0;i<22;i++) {
-      const a=lx+hash(i*73)*190*s;
-      const b=a+(hash(i*62)*16+3)*s;
-      const oy=y+(hash(i*17)-.5)*radius*1.6;
-      stroke(ctx,i%2?"#a5653d":"#513224",1,[[a,oy],[b,oy+1]]);
+    shape(ctx,"#50454a",[top(front,-width),top(front,width),at(front,width,height-5),at(front,-width,height-5)]);
+    const border=.105;
+    const left=-width+border, right=width-border;
+    for (let row=0;row<2;row++) {
+      const z=front+.15+row*(length-.30)*.5;
+      const far=z+(length-.30)*.5;
+      for (let col=0;col<3;col++) {
+        const a=left+(right-left)*col/3;
+        const b=left+(right-left)*(col+1)/3;
+        const light=(row+col)%2===0;
+        polygon(light ? "#b9b5b0" : "#302d31",z,far,a,b);
+        polygon(light ? "#d9d3c7" : "#434047",z,z+.055,a,b);
+        for (let i=0;i<14;i++) {
+          const n=seed+row*725+col*131+i*117;
+          const [sx,sy,s]=top(z+.09+(far-z-.13)*hash(n+63),a+.03+(b-a-.06)*hash(n+42));
+          if (s<.23) continue;
+          ctx.fillStyle=light ? (i%2 ? "#aba39e" : "#cec8bf") : (i%2 ? "#48444a" : "#38333a");
+          ctx.fillRect(Math.round(sx),Math.round(sy),Math.ceil(s*(1.3+hash(n)*5)),Math.ceil(s));
+        }
+      }
     }
-    for(const ring of [lx+24*s,rx-23*s]) {
-      stroke(ctx,"#342b30",10*s,[[ring,y-radius],[ring,y+radius]]);
-      stroke(ctx,"#776160",4*s,[[ring-2*s,y-radius],[ring-2*s,y+radius]]);
-      ctx.fillStyle="#cb9d71";
-      ctx.fillRect((ring-2*s)|0,(y-6*s)|0,Math.ceil(2*s),Math.ceil(2*s));
+    for (const side of [-1,1]) {
+      polygon("#5e514e",front,back,side*width,side*(width-border));
+      stroke(ctx,"#ad9a85",Math.max(1,2*foot[2]),[top(front,side*width),top(back,side*width)]);
+      for (const z of [front+.10,(front+back)*.5,back-.08]) {
+        const [x,y,s]=top(z,side*(width-border*.42));
+        ctx.fillStyle="#30272a";
+        ctx.fillRect(Math.round(x-2.8*s),Math.round(y-2.8*s),Math.ceil(s*6),Math.ceil(s*6));
+        ctx.fillStyle="#bbb1a2";
+        ctx.fillRect(Math.round(x-1.6*s),Math.round(y-2*s),Math.ceil(s*3),Math.ceil(s*2));
+      }
+    }
+    polygon("#685650",front,front+.16,-width,width);
+    polygon("#504646",back-.13,back,-width,width);
+    for (const side of [-1,1]) {
+      const x=side*width, end=x-side*.19;
+      const plate=[top(front,x),top(front,end),at(front,end,1),at(front,x,3)];
+      shape(ctx,"#6c6163",plate);
+      stroke(ctx,"#ad9c90",Math.max(1,2*foot[2]),[plate[3],plate[0],plate[1]]);
+      for (const h of [height-5,6]) {
+        const [rx,ry,rs]=at(front,x-side*.087,h);
+        ctx.fillStyle="#2e272e";
+        ctx.fillRect(Math.round(rx-2.6*rs),Math.round(ry-2.3*rs),Math.ceil(rs*6),Math.ceil(rs*5));
+        ctx.fillStyle="#d0b596";
+        ctx.fillRect(Math.round(rx-rs),Math.round(ry-rs),Math.ceil(rs*2.7),Math.ceil(rs*2.7));
+      }
+    }
+    const lip=[top(front,left),top(front,right)];
+    stroke(ctx,"#baa997",Math.max(.9,2*foot[2]),lip);
+    if (signal>.01) {
+      ctx.save();
+      ctx.globalAlpha*=signal;
+      stroke(ctx,"#a96644",Math.max(2,7*foot[2]),lip);
+      stroke(ctx,"#ffe7aa",Math.max(1,2.6*foot[2]),lip);
+      ctx.restore();
     }
   }
 
-  function spikes(ctx,z,turn,up) {
-    plane(ctx,"#301f22",z-.25,z+.46,-1.34,1.34,turn);
-    plane(ctx,"#6e5250",z-.18,z+.31,-1.32,1.32,turn);
-    for(let i=0;i<8;i++) {
-      const lane=-1.16+i*.332;
-      const [x,y,s]=project(z,lane,0,turn);
-      shadow(ctx,x,y,8*s,3*s,.79);
-      if(up<.02) continue;
-      const h=(24+i%2*4)*up*s;
-      shape(ctx,"#292027",[[x-5*s,y],[x-2*s,y-h*.78],[x+2*s,y-h],[x+6*s,y]]);
-      shape(ctx,"#a79991",[[x-4*s,y-1],[x-1*s,y-h*.78],[x+2*s,y-h],[x+1*s,y]]);
-      stroke(ctx,"#eee2bf",1,[[x-1*s,y-h*.53],[x+1*s,y-h*.85]]);
+  let logSprite;
+  function makeLogSprite() {
+    const sprite = document.createElement("canvas");
+    sprite.width = 236;
+    sprite.height = 46;
+    const art = sprite.getContext("2d");
+    art.imageSmoothingEnabled = false;
+    const contour = [[4,13],[15,9],[13,7],[37,5],[63,6],[91,4],[131,5],
+      [158,4],[188,6],[214,5],[231,10],[227,14],[235,18],[230,23],
+      [235,29],[226,33],[231,37],[214,41],[188,40],[171,42],[144,41],
+      [112,43],[85,41],[63,42],[41,39],[15,41],[17,37],[5,35],[0,30],[7,25],[1,21],[8,17]];
+    art.beginPath();
+    for (const [index,[x,y]] of contour.entries()) {
+      if (index===0) art.moveTo(x,y);
+      else art.lineTo(x,y);
     }
+    art.closePath();
+    art.save();
+    art.clip();
+    art.fillStyle = "#2b1615";
+    art.fillRect(0,0,236,46);
+    const bark = ["#774529","#a25d33","#ce8748","#b96c36","#964f2d","#713b26","#512921","#371d1a"];
+    for (const [i,color] of bark.entries()) {
+      const y = 5+i*4.6;
+      shape(art,color,[[10,y+2],[46,y-1],[91,y],[134,y-1],[188,y+.4],[230,y-1],
+        [232,y+4.9],[174,y+6],[119,y+4.8],[71,y+6],[25,y+6],[3,y+7]]);
+    }
+    material(art,1,1,5,234,37,.34,197);
+    for (let i=0;i<176;i++) {
+      const x=hash(i*147+17)*245-9;
+      const y=7+hash(i*97+4)*34;
+      const length=3+hash(i*91+5)*33;
+      const ink = y<21 ? ["#f3bb6e","#e7944a","#774527","#59301b"] : ["#b66f42","#78412a","#50271f","#361c1b"];
+      stroke(art,ink[i%4],i%9===0?2:1,[[x,y],[x+length*.62,y+(i%3-1)],[x+length,y+(i%3-1)*2]]);
+    }
+    for (const [x,y] of [[74,18],[143,27],[194,16]]) {
+      shape(art,"#502720",[[x-11,y+1],[x-3,y-3],[x+6,y-2],[x+10,y],[x+2,y+3],[x-7,y+3]]);
+      stroke(art,"#d28b4d",1,[[x-9,y+3],[x-4,y+1],[x+4,y+1],[x+9,y-1]]);
+    }
+    shape(art,"#b27043",[[4,14],[13,12],[19,19],[17,32],[10,36],[4,32],[7,25],[1,21]]);
+    stroke(art,"#633824",1.3,[[9,16],[13,19],[14,26],[11,32],[7,32],[9,27],[8,21]]);
+    stroke(art,"#e29a58",1,[[4,19],[8,17],[11,20],[11,24]]);
+    stroke(art,"#351e1c",2,[[227,12],[222,18],[221,31],[227,35]]);
+    art.restore();
+    for (const x of [30,190]) {
+      shape(art,"#221d20",[[x,9],[x+5,3],[x+18,2],[x+22,6],[x+24,36],[x+21,43],
+        [x+6,44],[x+2,38]]);
+      shape(art,"#4f4a4b",[[x+3,10],[x+7,5],[x+18,4],[x+20,7],[x+21,35],[x+18,41],
+        [x+7,41],[x+5,36]]);
+      shape(art,"#7f7975",[[x+4,10],[x+8,5],[x+13,5],[x+11,16],[x+12,32],[x+8,38],[x+6,34]]);
+      stroke(art,"#b9a489",1.2,[[x+7,8],[x+6,14],[x+7,26],[x+9,37]]);
+      stroke(art,"#302a2c",1.6,[[x+19,10],[x+19,27],[x+17,39]]);
+      for (const y of [10,23,36]) {
+        art.fillStyle="#31282a";
+        art.fillRect(x+12,y-1,4,4);
+        art.fillStyle="#c6a37b";
+        art.fillRect(x+12,y-1,2,2);
+        art.fillStyle="#7e6a56";
+        art.fillRect(x+14,y,1,2);
+      }
+    }
+    return sprite;
+  }
+
+  function logChain(ctx, start, end, scale, slack) {
+    const length = Math.hypot(end[0]-start[0],end[1]-start[1]);
+    const links = Math.max(1,Math.floor(length/Math.max(3,6*scale)));
+    for (let i=0;i<=links;i++) {
+      const t=i/links;
+      const x=start[0]+(end[0]-start[0])*t+Math.sin(Math.PI*t)*slack;
+      const y=start[1]+(end[1]-start[1])*t;
+      const w=Math.max(.85,scale*(i%2===0 ? 2.8 : 1.65));
+      const h=Math.max(1.45,3.8*scale);
+      shape(ctx,"#291b1c",[[x-w,y-h*.5],[x,y-h],[x+w,y-h*.5],[x+w,y+h*.51],
+        [x,y+h],[x-w,y+h*.51]]);
+      stroke(ctx,i%2===0?"#bc8855":"#8a5b38",Math.max(.7,1.15*scale),
+        [[x+w*.15,y+h*.7],[x-w*.69,y+h*.22],[x-w*.69,y-h*.23],[x,y-h*.68],[x+w*.51,y-h*.25]]);
+    }
+  }
+
+  function timberPoint(shot,across,height,turn,lens,depthOffset=0) {
+    const y=shot.leftHeight+(shot.rightHeight-shot.leftHeight)*(across+1)*.5;
+    return project(shot.z+across*shot.skew+depthOffset,shot.lane+across*1.49,y+height,turn,lens);
+  }
+
+  function logMounts(ctx,shot,time,turn,lens) {
+    const anchorZ=shot.mountZ;
+    if (anchorZ<=.14 || anchorZ>27) return;
+    ctx.save();
+    clipMineRidge(ctx,anchorZ,turn,lens,-1.56,1.56);
+    ctx.globalAlpha*=Math.min(1,(anchorZ-.14)/1.9)*(1-Math.min(.67,Math.max(0,anchorZ-4)*.03));
+    const bar=[project(anchorZ,-1.56,165,turn,lens),project(anchorZ,1.56,165,turn,lens)];
+    stroke(ctx,"#221417",Math.max(2,12*bar[0][2]),bar);
+    stroke(ctx,"#654633",Math.max(1,5*bar[0][2]),bar);
+    for (const side of [-1,1]) {
+      const pin=project(anchorZ,side*1.02,156,turn,lens);
+      const release=side<0 ? shot.beam.release : shot.beam.rightRelease;
+      const age=time-release;
+      const eye=timberPoint(shot,side*.73,26,turn,lens);
+      const s=pin[2];
+      ctx.fillStyle="#4a4144";
+      ctx.fillRect(Math.round(pin[0]-6*s),Math.round(pin[1]-7*s),Math.ceil(12*s),Math.ceil(11*s));
+      ctx.fillStyle="#b4987a";
+      ctx.fillRect(Math.round(pin[0]-2*s),Math.round(pin[1]-4*s),Math.ceil(4*s),Math.ceil(4*s));
+      if (age<0) {
+        logChain(ctx,pin,eye,s,0);
+        ctx.beginPath();
+        ctx.ellipse(eye[0],eye[1]+1.5*eye[2],Math.max(1.6,4.4*eye[2]),Math.max(1.6,3.8*eye[2]),0,0,2*Math.PI);
+        ctx.fillStyle="#30242a";
+        ctx.fill();
+        ctx.strokeStyle="#b4987a";
+        ctx.lineWidth=Math.max(1,1.9*eye[2]);
+        ctx.stroke();
+        continue;
+      }
+      const recoil=smooth(age/.20);
+      const arc=Math.sin(age*21)*(1-smooth(age/.48));
+      const broken=project(anchorZ,side*(1.02+.15*recoil+.19*arc),95+41*recoil,turn,lens);
+      logChain(ctx,pin,broken,s,side*4*s*arc);
+      if (age<.22) {
+        ctx.save();
+        ctx.globalAlpha*=1-age/.22;
+        const reach=12+age*117;
+        for (let i=0;i<11;i++) {
+          const x=eye[0]+(hash(i*79+68+side)-.5)*reach*eye[2];
+          const y=eye[1]+(hash(i*43+31)-.6)*age*101*eye[2]+age*age*230*eye[2];
+          if (i%4===0) {
+            shape(ctx,"#dcc19c",[[x-2,y],[x,y-2],[x+2,y],[x+1,y+2]]);
+          } else {
+            ctx.fillStyle=i%2 ? "#ab7750" : "#e9c599";
+            ctx.fillRect(Math.round(x),Math.round(y),2,1+i%2);
+          }
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  function logImpactDust(ctx,shot,turn,lens) {
+    if (shot.impactAge<0 || shot.impactAge>=.31) return;
+    for (const side of [-1,1]) {
+      const [x,y,s]=project(shot.strikeZ,side*.96,0,turn,lens);
+      dust(ctx,x,y,shot.impactAge,.75*s,["#5b3324","#9b6343","#dfaa69"]);
+    }
+  }
+
+
+  let rollingBark;
+  function makeRollingBark() {
+    const ring=document.createElement("canvas");
+    ring.width=224;
+    ring.height=256;
+    const art=ring.getContext("2d");
+    art.fillStyle="#755034";
+    art.fillRect(0,0,224,128);
+    const bark=["#4b3027","#87552f","#a87846","#5e382d","#b28851","#92633a"];
+    for (let i=0;i<38;i++) {
+      const y=i*3.5-2;
+      const cut=22+hash(i*79+14)*178;
+      const ripple=(hash(i*31+77)-.5)*7;
+      const track=[[0,y],[cut-13,y+ripple],[cut,y+ripple+2],[cut+11,y-1],[225,y+1]];
+      stroke(art,bark[i%bark.length],2+hash(i*41)*4,track);
+      if (i%2===0) stroke(art,"#372521",1,track.map(([x,py])=>[x,py+2]));
+    }
+    for (let i=0;i<230;i++) {
+      const x=hash(i*147+17)*224;
+      const y=hash(i*97+4)*128;
+      const n=2+hash(i*91+5)*27;
+      stroke(art,bark[(i+2)%bark.length],i%6===0?2:1,[[x,y],[x+n*.6,y-1],[x+n,y+1]]);
+    }
+    for (const [x,y,w] of [[74,17,14],[145,51,13],[89,104,15],[171,88,9]]) {
+      shape(art,"#4a2d24",[[x-w,y+1],[x-3,y-5],[x+5,y-4],[x+w,y],[x+4,y+4],[x-6,y+3]]);
+      stroke(art,"#c28f56",1,[[x-w,y+3],[x-5,y+5],[x+5,y+6],[x+w,y+2]]);
+      stroke(art,"#2f2020",2,[[x-5,y],[x+3,y-1],[x+6,y]]);
+    }
+    for (const x of [38,174]) {
+      art.fillStyle="#282329";
+      art.fillRect(x-2,0,14,128);
+      art.fillStyle="#736a61";
+      art.fillRect(x,0,10,128);
+      art.fillStyle="#b49d7f";
+      art.fillRect(x,0,2,128);
+      art.fillStyle="#45383b";
+      art.fillRect(x+8,0,3,128);
+      for (let y=5;y<128;y+=16) {
+        art.fillStyle="#362829";
+        art.fillRect(x+3,y,4,4);
+        art.fillStyle="#c4a878";
+        art.fillRect(x+3,y,2,2);
+      }
+    }
+    art.drawImage(ring,0,0,224,128,0,128,224,128);
+    return ring;
+  }
+
+  function paintLogEnd(ctx,face,spin) {
+    const { points,ring,side }=face;
+    shape(ctx,"#503324",points);
+    stroke(ctx,"#382320",Math.max(1,2.4*face.depth),[...points,points[0]]);
+    const rings=["#cf995a","#bd7b44","#d6a164","#b67643","#d19a61","#a96a41","#d59b5a"];
+    const [ringCentre]=ring(0,0);
+    for (let i=0;i<rings.length;i++) {
+      const size=.79-i*.097;
+      const loop=ring(size,.12*i).map(([x,y],j)=>{
+        const pitch=.88+.16*hash(j*34+i*27+13);
+        const [cx,cy]=ringCentre;
+        return [cx+(x-cx)*pitch+(side*.5+i*.14)*face.depth,cy+(y-cy)*pitch];
+      });
+      shape(ctx,rings[i],loop);
+    }
+    const [x,y]=ringCentre;
+    const crack=ring(.69,.17)[3];
+    const split=ring(.54,.24)[3];
+    const chip=ring(.70,.21)[3];
+    shape(ctx,"#77482d",[[x,y],split,crack,chip]);
+    const knot=ring(.23,-spin*.38)[1];
+    stroke(ctx,"#825130",Math.max(1,1.4*face.depth),[[x,y],knot]);
+  }
+
+  function rollingLog(ctx,shot,turn,lens,time) {
+    const { surfaces,caps }=rollingLogMesh(shot,turn,lens);
+    const foot=project(shot.z,shot.lane,0,turn,lens);
+    const height=(shot.leftHeight+shot.rightHeight)*.5;
+    ctx.save();
+    clipMineRidge(ctx,shot.z,turn,lens,-1.68,1.68);
+    ctx.globalAlpha*=(1-Math.min(.6,Math.max(0,shot.z-4)*.027))*(1-smooth((-shot.z-1.10)/.76));
+    shadow(ctx,foot[0],foot[1]+1,(101+height*.14)*foot[2],(8+height*.037)*foot[2],.70-height*.0047);
+    rollingBark ??=makeRollingBark();
+    const strips=[[0,13],[13,198],[211,13]];
+    const faces=[...surfaces,...caps].sort((a,b)=>a.depth-b.depth);
+    for (const face of faces) {
+      if (face.ring) {
+        paintLogEnd(ctx,face,shot.spin ?? 0);
+        continue;
+      }
+      const [x,w]=strips[face.tier];
+      shape(ctx,"#63432c",face.points);
+      mineTexture(ctx,rollingBark,face.points,[x,Math.floor(face.grain*8),w,8]);
+      shape(ctx,"rgba(33,16,24,"+(1-face.light)+")",face.points);
+    }
+    if (shot.spin===undefined) swingingLogLinks(ctx,shot,turn,lens,time);
+    ctx.restore();
+  }
+
+  function rollingWake(ctx,shot,turn,lens) {
+    if (shot.spin===undefined || shot.z<.4 || shot.z>19) return;
+    for (let i=0;i<21;i++) {
+      const speed=.77+hash(i*47)*.34;
+      const age=(shot.impactAge*2.6*speed+i*.297)%1;
+      const z=shot.z+.33+2.35*age;
+      const lane=shot.lane+(i%2 ? 1 : -1)*(.38+hash(i*23+4)*.89+age*.39);
+      const h=(3+hash(i*31+16)*32)*Math.sin(Math.PI*age);
+      const [x,y,s]=project(z,lane,h,turn,lens);
+      ctx.save();
+      ctx.globalAlpha*=Math.sin(Math.PI*age)*.69*smooth(shot.impactAge/.09);
+      ctx.fillStyle=["#f1bd76","#95533c","#d78f5a","#63332f"][i%4];
+      const size=Math.max(1,Math.round((1+3*hash(i*7))*s));
+      ctx.fillRect(Math.round(x),Math.round(y),size,Math.max(1,size-1));
+      ctx.restore();
+    }
+  }
+
+  function log(ctx,shot,turn,lens,time) {
+    if (shot.z< -1.86 || shot.z>27) return;
+    if (shot.rolling) {
+      rollingLog(ctx,shot,turn,lens,time);
+      return;
+    }
+    const point=(across,h,d=0)=>timberPoint(shot,across,h,turn,lens,d);
+    const topLeft=point(-1,23), topRight=point(1,23);
+    const foot=project(shot.z,shot.lane,0,turn,lens);
+    const height=(shot.leftHeight+shot.rightHeight)*.5;
+    ctx.save();
+    clipMineRidge(ctx,shot.z,turn,lens,-1.62,1.62);
+    ctx.globalAlpha*=1-Math.min(.67,Math.max(0,shot.z-4)*.03);
+    ctx.globalAlpha*=1-smooth((-shot.z-1.10)/.76);
+    shadow(ctx,foot[0],foot[1]+1,(101+height*.18)*foot[2],(5+height*.043)*foot[2],.70-height*.0054);
+    logSprite ??= makeLogSprite();
+    const lid=[point(-1,19,.49),point(1,19,.49),topRight,topLeft];
+    if (shot.skew>.16 || time>=shot.beam.release) {
+      shape(ctx,"#573325",lid);
+      materialFacet(ctx,1,lid,.57,639);
+      stroke(ctx,"#a97444",Math.max(1,1.5*foot[2]),[lid[0],lid[1]]);
+    }
+    mineTexture(ctx,logSprite,[topLeft,topRight,point(1,-23),point(-1,-23)]);
+    swingingLogLinks(ctx,shot,turn,lens,time);
+    ctx.restore();
+  }
+
+  function swingingLogLinks(ctx,shot,turn,lens,time) {
+    const { rolling,beam }=shot;
+    for (const side of [-1,1]) {
+      const release=side<0 ? beam.release : beam.rightRelease;
+      if (time<release) continue;
+      const age=time-release;
+      const eye=timberPoint(shot,side*.73,rolling ? 15 : 17,turn,lens,rolling ? -.45 : 0);
+      const reach=rolling ? 9+7*Math.sin(age*17) : 11+8*Math.sin(age*17);
+      const tip=[eye[0]+(side*4+Math.sin(age*26)*6)*eye[2],eye[1]-reach*eye[2]];
+      logChain(ctx,eye,tip,eye[2]*(rolling ? .74 : .84),0);
+    }
+  }
+
+  function spikeRow(ctx,z,turn,amount,lens,ceiling,age) {
+    const rack=ceiling ? 155-49*amount : 0;
+    const facing=ceiling ? -1 : 1;
+    const pulse=.47+.21*Math.cos(age*10.4);
+    ctx.save();
+    if (lens) clipMineRidge(ctx,z,turn,lens,-1.43,1.43);
+    plane(ctx,"#291f29",z-.26,z+.44,-1.38,1.38,turn,rack,lens);
+    plane(ctx,"#645b5c",z-.18,z+.31,-1.34,1.34,turn,rack,lens);
+    plane(ctx,"#a18a74",z-.20,z-.10,-1.37,1.37,turn,rack,lens);
+    if (ceiling) {
+      const corners=[project(z-.22,-1.39,rack,turn,lens),project(z-.22,1.39,rack,turn,lens),
+        project(z-.22,1.39,rack+8,turn,lens),project(z-.22,-1.39,rack+8,turn,lens)];
+      shape(ctx,"#433941",corners);
+      stroke(ctx,"#73665e",Math.max(1,1.65*corners[0][2]),[corners[0],corners[1]]);
+      for (const side of [-1,1]) {
+        const guide=project(z,side*1.17,201,turn,lens);
+        const carriage=project(z,side*1.17,rack+4,turn,lens);
+        stroke(ctx,"#251b25",Math.max(1,7*carriage[2]),[guide,carriage]);
+        stroke(ctx,"#8d7b6f",Math.max(1,2*carriage[2]),[guide,carriage]);
+      }
+    }
+    for (let i=0;i<8;i++) {
+      const lane=-1.16+i*.332;
+      const [x,y,s]=project(z,lane,rack,turn,lens);
+      shadow(ctx,x,y,7.3*s,Math.max(1.2,2.7*s),.91);
+      if (age<.04 && (i===0 || i===7 || i===3)) {
+        ctx.save();
+        ctx.globalAlpha*=pulse+(amount>.75 ? .21 : 0);
+        ctx.fillStyle="#e8a65c";
+        ctx.fillRect(Math.round(x-2*s),Math.round(y+2*s),Math.max(1,Math.round(4*s)),Math.max(1,Math.round(2*s)));
+        ctx.restore();
+      }
+      const length=(ceiling ? 34+i%3*3 : 26+i%2*4)*amount;
+      if (length<.5) continue;
+      const [,tip]=project(z,lane,rack+facing*length,turn,lens);
+      shape(ctx,"#29252c",[[x-5.7*s,y],[x-2.7*s,tip+5*s*facing],[x+.8*s,tip],
+        [x+3.1*s,tip+6*s*facing],[x+5.7*s,y]]);
+      shape(ctx,ceiling ? "#968a89" : "#b3a78f",[[x-3.8*s,y],[x-1.6*s,tip+6*s*facing],[x+.7*s,tip+1.6*s*facing],[x+2.6*s,y]]);
+      stroke(ctx,"#eee0c7",Math.max(1,1.25*s),[[x-2.5*s,y],[x-.4*s,tip+3.4*s*facing]]);
+      if (age>=0 && age<.17 && i%3===0) {
+        const side=i<4?-1:1;
+        ctx.save();
+        ctx.globalAlpha*=1-age/.17;
+        ctx.fillStyle="#eaba78";
+        ctx.fillRect(Math.round(x+side*age*60*s),Math.round(y+facing*(1+age*38)*s),
+          Math.max(1,Math.round(2*s)),1);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  const ARROW_HEIGHT=21;
+
+  function drawWallFlame(ctx,port,time,turn,lens) {
+    const { z,lane,height,event,jet,reveal }=port;
+    if (jet<=0) return;
+    const head=-1.05;
+    const at=(u,depth=0,lift=0)=>project(z+depth,lane+(head-lane)*u,
+      height+(event.wallFlame.clearanceHeight-height)*smooth(u)+lift,turn,lens);
+    ctx.save();
+    clipMineRidge(ctx,z,turn,lens,head-.22,lane+.25);
+    const mouth=at(0);
+    const tip=at(1,.17,7);
+    const width=(19+17*jet)*mouth[2];
+    const visible=jet*reveal;
+    drawFirePlume(ctx,mouth,at(.83,.19,17),width*.77,time+.064,visible*.49);
+    drawFirePlume(ctx,mouth,tip,width,time,visible*.98);
+    drawFirePlume(ctx,at(.18,0,-2),at(.68,-.17,10),width*.51,time+.14,visible*.49);
+
+    ctx.save();
+    ctx.globalAlpha*=visible;
+    for (let i=0;i<27;i++) {
+      const grit=hash(i*79+14);
+      const u=(time*(1.9+grit*.85)+i*.133)%1;
+      const lift=grit*(8+39*u)-6;
+      const [x,y,s]=at(u,hash(i*59)*.66-.33,lift);
+      ctx.fillStyle=["#ffd676","#ff8c43","#f74e2d","#882a28"][i%4];
+      const size=Math.max(1,Math.round((1+2.6*hash(i*11))*s));
+      const px=Math.round(x), py=Math.round(y);
+      ctx.fillRect(px,py,size+1,size);
+      if (grit>.7) {
+        ctx.fillStyle="#a3402d";
+        ctx.fillRect(px+size,py+1,size+1,1);
+      }
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function sideArrow(ctx,z,lane,turn,lens,progress,hit,arrowHeight) {
+    const side=Math.sign(lane);
+    const reach=Math.abs(lane);
+    const travel=Math.min(progress,hit ? 1 : 2);
+    const head=lane*(1-travel);
+    const tail=side*Math.min(reach,reach*(1-travel)+.61);
+    const at=(lane,height=arrowHeight)=>project(z,lane,height,turn,lens);
+    const tip=at(head);
+    if (progress>2 || (hit && progress>1.36)) return;
+    if (hit && progress>1) {
+      dust(ctx,tip[0],tip[1],(progress-1)*.25,.5,["#5c3229","#c27c53","#eabc87"]);
+      return;
+    }
+    if (Math.abs(head-tail)<.025) return;
+    const feather=at(tail);
+    const shoulder=at(head+side*Math.min(.16,Math.abs(head-tail)));
+    const s=tip[2];
+    stroke(ctx,"#25181d",Math.max(1.6,4.2*s),[feather,shoulder]);
+    stroke(ctx,"#b28358",Math.max(1,2.1*s),[feather,shoulder]);
+    if (progress>.31) {
+      const collar=tail-side*.18;
+      shape(ctx,"#af5a41",[at(tail,arrowHeight+4.8),at(collar,arrowHeight+1.5),
+        at(collar,arrowHeight-1),at(tail,arrowHeight-4.1)]);
+      stroke(ctx,"#e79258",Math.max(1,1.1*s),[at(tail,arrowHeight+3),at(collar,arrowHeight+1)]);
+    }
+    shape(ctx,"#201c24",[at(head+side*.19,arrowHeight+4.8),tip,at(head+side*.19,arrowHeight-4.7)]);
+    shape(ctx,"#c9b9a2",[at(head+side*.15,arrowHeight+3.2),tip,at(head+side*.15,arrowHeight-2.9)]);
+    stroke(ctx,"#ffebc1",Math.max(.7,s),[at(head+side*.115,arrowHeight+2.8),tip]);
   }
 
   function fog(ctx, x, y, w, h, opacity, time) {
@@ -91,18 +568,101 @@
     ctx.restore();
   }
 
-  function arch(ctx,z,turn,time,opacity) {
-    const [x,y,s]=project(z,0,0,turn);
+  function veil(ctx,density,time) {
     ctx.save();
-    ctx.globalAlpha=clamp(opacity);
-    for(let i=0;i<=12;i++) {
-      const a=Math.PI*(i/12);
-      const ox=x+Math.sin(a-Math.PI/2)*139*s;
-      const oy=y-Math.sin(a)*163*s;
-      rockFace(ctx,ox,oy,31*s,30*s,palettes.mine,i*149);
+    ctx.globalAlpha*=density;
+    const curtain=ctx.createLinearGradient(0,0,0,216);
+    curtain.addColorStop(0,"#a19ea755");
+    curtain.addColorStop(.52,"#b8b1b8c2");
+    curtain.addColorStop(1,"#877983a0");
+    ctx.fillStyle=curtain;
+    ctx.fillRect(0,0,384,216);
+    ctx.restore();
+    fog(ctx,192+19*Math.sin(time*1.6),135,202,99,.82*density,time);
+    fog(ctx,189-12*Math.sin(time*1.3),174,234,50,.72*density,time+2.2);
+  }
+
+  function mineFog(ctx,{z,opacity},turn,lens,time) {
+    const [farX,farY,farScale]=project(z+3.1,0,57,turn,lens);
+    fog(ctx,farX,farY,150*farScale,69*farScale,opacity*.84,time);
+    const [x,y,scale]=project(z,0,34,turn,lens);
+    fog(ctx,x,y,153*scale,49*scale,opacity,time+.8);
+  }
+
+  function dashAfterimages(ctx,origin,y,scale,view,time,poseTime,hit,press,dash) {
+    const tail=guardDash(time-.128,hit,press);
+    const distance=dash.offset-tail.offset;
+    if (Math.abs(distance)<2.5) return;
+    const direction=Math.sign(-distance);
+    const stretch=Math.abs(distance);
+    const strength=smooth(stretch/35);
+    let last;
+
+    ctx.save();
+    for (const [delay,opacity] of [[.113,.14],[.074,.25],[.038,.39]]) {
+      const after=guardDash(time-delay,hit,press);
+      if (Math.abs(after.offset-dash.offset)<7 || (last!==undefined && Math.abs(last-after.offset)<8)) continue;
+      ctx.globalAlpha=opacity*strength;
+      goblin(ctx,origin-after.offset,y+3*after.speed,scale,view,poseTime-delay,"dash",-direction*.91);
+      last=after.offset;
+    }
+
+    ctx.restore();
+    return {head:origin-dash.offset,start:origin-tail.offset,y,scale,stretch,direction,strength};
+  }
+
+  function dashStreaks(ctx,{head,start,y,scale,stretch,direction,strength}) {
+    ctx.save();
+    const strokes=[[-30,17,.83,1.1],[-23,10,1.02,2.3],[-17,14,.86,1.55],[-10,9,1.12,2],[-4,18,.84,1.3]];
+    for (const [rise,inset,length,width] of strokes) {
+      const x=head-direction*inset*scale;
+      const row=y+rise*scale;
+      const tip=x-direction*(stretch*length+10)*scale;
+      ctx.globalAlpha=.66*strength;
+      shape(ctx,"#b15b3c",[[tip,row+3*scale],[x,row-2*scale],[x+direction*9*scale,row+1*scale],
+        [x,row+3*scale]]);
+      ctx.globalAlpha=.84*strength;
+      shape(ctx,width>1.8 ? "#ffe6b7" : "#e5a56d",[[tip,row+1],[x,row-width*scale],
+        [x+direction*7*scale,row],[x,row+width*.47*scale]]);
+    }
+    ctx.globalAlpha=.78*strength;
+    for (let i=0;i<5;i++) {
+      const spread=6+hash(i*79+14)*16;
+      const px=start-direction*spread*scale;
+      const py=y-(2+hash(i*31+29)*12)*scale;
+      ctx.fillStyle=i%2 ? "#a26648" : "#ffc479";
+      ctx.fillRect(Math.round(px),Math.round(py),i%2 ? 3 : 2,1.3);
     }
     ctx.restore();
-    fog(ctx,x,y-65*s,143*s,106*s,opacity,time);
+  }
+
+  function hammerTarget(ctx,z,turn,lens,amount) {
+    ctx.save();
+    ctx.globalAlpha*=amount*.48;
+    plane(ctx,"#d3442a",z-.78,z+.76,-.38,.38,turn,0,lens);
+    ctx.globalAlpha=amount*.94;
+    for (const side of [-1,1]) {
+      for (const edge of [-1,1]) {
+        const at=(lane,depth)=>project(z+depth*edge,lane*side,2,turn,lens);
+        const corner=at(.38,.76);
+        stroke(ctx,"#ffa65b",Math.max(1.3,2.4*corner[2]),[at(.23,.76),corner,at(.38,.48)]);
+      }
+    }
+    ctx.restore();
+  }
+
+  function hammerShockwave(ctx,z,turn,lens,progress) {
+    const points=[];
+    for (let i=0;i<=12;i++) {
+      const angle=Math.PI*i/6;
+      points.push(project(z+Math.sin(angle)*(.20+.84*progress),
+        Math.cos(angle)*(.12+.52*progress),2,turn,lens));
+    }
+    ctx.save();
+    ctx.globalAlpha*=.92*(1-progress);
+    stroke(ctx,"#ad4734",6,points);
+    stroke(ctx,"#ffd190",2,points);
+    ctx.restore();
   }
 
   function crack(ctx,x,y,s,which) {
@@ -149,36 +709,8 @@
     ctx.restore();
   }
 
-  function armorArm(ctx,z,turn,spin,time=0) {
-    const [x,y,s]=project(z,0,4,turn);
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.scale(s,s);
-    ctx.rotate(.1+spin);
-    shape(ctx,"#251e23",[[-47,-9],[-30,-14],[-13,-11],[13,-9],[25,-10],[34,-3],[31,8],[-46,9]]);
-    shape(ctx,"#7c523d",[[-45,-7],[-31,-12],[-14,-8],[13,-7],[25,-8],[32,-2],[28,6],[-42,7]]);
-    stroke(ctx,"#bf8351",1.7,[[-45,-6],[-31,-11],[-15,-7],[11,-6],[26,-7]]);
-    stroke(ctx,"#4a312a",4,[[-26,-10],[-24,7]]);
-    stroke(ctx,"#4a312a",3,[[13,-7],[15,6]]);
-    if (time) stroke(ctx,"#c56753",2,[[-45,-4],[-44,4]]);
-    ctx.restore();
-  }
-
-  function spear(ctx,z,turn,flight) {
-    const [x,y,s]=project(z,-.3+flight*.6,14,turn);
-    stroke(ctx,"#4b3027",3*s,[[x-94*s,y+13*s],[x+62*s,y-4*s]]);
-    stroke(ctx,"#a6764f",1*s,[[x-94*s,y+12*s],[x+62*s,y-5*s]]);
-    shape(ctx,"#352a2a",[[x+57*s,y-11*s],[x+83*s,y-7*s],[x+62*s,y+6*s]]);
-    shape(ctx,"#b6aca1",[[x+57*s,y-10*s],[x+80*s,y-7*s],[x+62*s,y+2*s]]);
-  }
-
-  function television(ctx,z,turn,time) {
-    const [x,y,s]=project(z,-1.54,10,turn);
-    const glow=ctx.createRadialGradient(x,y-25*s,1,x,y-25*s,29*s);
-    glow.addColorStop(0,"#6ac0ffc9");
-    glow.addColorStop(1,"#4a94dd00");
-    ctx.fillStyle=glow;
-    ctx.fillRect(x-31*s,y-56*s,62*s,60*s);
+  function television(ctx,z,corner,time) {
+    const [x,y,s]=corner.at(z,-1.76,10);
     ctx.save();
     ctx.translate(x,y);
     ctx.scale(s,s);
@@ -200,8 +732,8 @@
     ctx.restore();
   }
 
-  function cereal(ctx,z,turn,height,time) {
-    const [x,y,s]=project(z,0,height+8+Math.sin(time*11)*2,turn);
+  function cereal(ctx,z,turn,height,time,at=(depth,lane,level)=>project(depth,lane,level,turn)) {
+    const [x,y,s]=at(z,0,height+12+Math.sin(time*11)*2);
     ctx.save();
     ctx.translate(x,y);
     ctx.scale(s,s);
@@ -469,18 +1001,19 @@
       ctx.fillRect(-size*.5,-size*.3,size,1);
       ctx.restore();
     }
-    const roll=outcome === "miss";
+    const missed=outcome === "miss";
     const x=101+age*36;
     const y=115+age*63-Math.sin(Math.PI*age)*19;
     shadow(ctx,x,178,15+age*5,4,.45);
-    goblin(ctx,x,y,.85+age*.18,"front",time,age>.8?"run":roll?"fall":"jump",.72);
+    const flip=clamp(age/.8);
+    goblin(ctx,x,y,.85+age*.18,"front",time,age>.8?"run":missed?"fall":"jump",
+      missed ? .72 : Math.sin(Math.PI*flip),flip);
   }
 
   function draw(ctx, frame) {
     const { section }=frame;
-    const fatal=frame.hearts===0 && frame.last?.result==="miss";
-    const fallAge=fatal ? Math.max(0,frame.time-frame.last.at) : 0;
-    const time=fatal ? Math.min(frame.time,frame.last.at+.36) : frame.time;
+    const fatal=frame.recovery?.fatal ?? false;
+    const time=fatal ? Math.min(frame.time,frame.recovery.at+.36) : frame.time;
     const id=section.id;
     const p=clamp((time-section.start)/(section.end-section.start));
     const event=frame.event ?? frame.current;
@@ -488,6 +1021,8 @@
     const outcome=ev=>frame.results?.[ev.id] ?? (event?.id===ev.id?frame.outcome:null)
       ?? (frame.mode==="watch" && time>=ev.start ? "success" : null);
     const stage = name => events.find(ev=>ev.id===name);
+    const mineBeams=id==="mine" ? events.filter(ev=>ev.beam) : [];
+    const centreStrike=stage("guard-hammer");
     const beat = ev => ev.hit ?? (ev.start+ev.end)*.5;
     const motion=ev=>time-beat(ev);
     const zAt=ev=>FOOT-motion(ev)*SPEED;
@@ -497,12 +1032,40 @@
     const preturn=id==="chase"?smooth(p/.18):1;
     const swerving=id==="chase"&&preturn<1;
     const camera=swerving ? Math.sin(Math.PI*preturn)*.93 : 0;
+    const inTunnel=id==="mine" || id==="guard" || id==="turn";
     const front=chase&&preturn>.57;
-    const moments=window.Level3Chart?.moments ?? {};
+    const {moments,mineEntrance,fogGate,fogTraversal}=window.Level3Chart;
+    const lens=inTunnel ? Math.max(mineLens(time),smooth((time-moments.fogGateStart+.27)/.98)) : 0;
+    const corner=id==="guard" || id==="turn" ? mineCorner((time-turnStart)*SPEED,fogTraversal(turnStart).travelTime*SPEED) : null;
+    const entrance=id==="mine" && time<moments.mineRunFull ? mineEntrance(time) : null;
+    const passage=inTunnel ? fogTraversal(time) : null;
+    const fogAge=time-moments.fogGateCrossing;
+    const fogDepth=FOOT+(moments.fogGateCrossing-(passage?.travelTime ?? time))*SPEED;
+    const exit=inTunnel && time>=moments.fogReveal && fogDepth>-.25 ? fogGate(time) : null;
     ctx.save();
     ctx.imageSmoothingEnabled=false;
+    const floorStrike=mineBeams.find(({beam})=>time>=beam.impact && time<beam.impact+.16);
+    const logShake=floorStrike ? 1-smooth((time-floorStrike.beam.impact)/.16) : 0;
+    const hammerAge=centreStrike ? time-centreStrike.hit : -1;
+    const sideStrike=stage("guard-side");
+    const dashCue=events.find(ev=>ev.quickDodge && time>=ev.start && time<ev.hit+.46);
+    const dashPress=dashCue && frame.inputs?.[dashCue.id];
+    const dodge=dashCue && (dashPress!==undefined || frame.mode==="watch")
+      ? guardDash(time,dashCue.hit,dashPress) : null;
+    const hammerShake=hammerAge>=0 ? .9*(1-smooth(hammerAge/.19)) : 0;
+    const shake=Math.max(entrance?.shake ?? 0,exit?.shake ?? 0,logShake,hammerShake);
+    if (shake && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const zoom=1+.036*shake;
+      const jitterX=Math.round(2.1*shake*Math.sin(time*47));
+      const jitterY=Math.round(2.8*shake*Math.sin(time*71+.6));
+      ctx.fillStyle="#140e12";
+      ctx.fillRect(0,0,384,216);
+      ctx.translate(192+jitterX,108+jitterY);
+      ctx.scale(zoom,zoom);
+      ctx.translate(-192,-108);
+    }
     if(fatal) {
-      const drop=smooth((fallAge-.18)/.56);
+      const drop=smooth((frame.time-frame.recovery.at-.18)/.56);
       const settle=smooth(frame.defeatAge ?? 0);
       const scale=1+drop*.11+settle*.045;
       ctx.fillStyle="#22171c";
@@ -528,105 +1091,251 @@
       ctx.restore();
       return;
     }
-    const travel=front ? section.start*SPEED-(time-section.start)*SPEED : time*SPEED;
+    const strideTime=entrance?.travelTime ?? passage?.travelTime ?? time;
+    const travel=corner?.travel ?? (front ? section.start*SPEED-(time-section.start)*SPEED : strideTime*SPEED);
     const launching=moments.surfLaunch ?? (section.start+.1);
     const landDepth=Math.max(.001,FOOT+(launching+.18-time)*SPEED);
     const shore=id==="rock" ? Math.max(0,39*(1-smooth((p-.28)/.46))-.35)
       : id==="water" ? -landDepth : Infinity;
-    const corner=id==="turn" ? 1-smooth((p-.2)/.05) : 0;
-    if(corner<1) drawWorld(ctx,id,time,travel,camera,front,shore);
-    if(corner>0) drawCorner(ctx,time,p,corner,smooth);
+    let gap=null;
+    if (inTunnel) {
+      const horizon=mineHorizon(lens);
+      for (const obstacle of events) {
+        if (!obstacle.recoverFor) continue;
+        const near=FOOT+(obstacle.end-time)*SPEED;
+        const far=near+obstacle.width;
+        if (near<horizon && far>-.1) {
+          gap={near,far};
+          break;
+        }
+      }
+    }
+    const arrowPorts=[];
+    let flamePort;
+    if (inTunnel) {
+      for (const event of events) {
+        const flame=event.wallFlame;
+        if (!event.arrowSide && !flame) continue;
+        const age=time-event.hit;
+        const z=FOOT+((flame ? event.end : event.hit)-time)*SPEED;
+        const reveal=smooth((25-z)/7);
+        if (z< -1.5 || reveal<=0) continue;
+        const side=event.arrowSide ?? 1;
+        const height=flame?.height ?? ARROW_HEIGHT;
+        const lane=mineWallLane(z,travel,side,height)-side*(flame ? .21 : .14);
+        if (flame) {
+          const jet=guardFlamePressure(time,event);
+          const signal=jet;
+          flamePort={z,lane,height,reveal,signal,jet,age,event,flame};
+          arrowPorts.push(flamePort);
+        } else {
+          const signal=age<0 ? smooth((age+.77)/.59)*(.68+.32*smooth((age+.20)/.16))
+            : 1-smooth(age/.18);
+          arrowPorts.push({z,lane,height,reveal,signal,age,event});
+        }
+      }
+    }
+    const redFloorStart=moments.fogGateCrossing*SPEED+FOOT+3.0;
+    drawWorld(ctx,id,time,travel,camera,front,shore,lens,gap,arrowPorts,redFloorStart,corner);
+    const flameAhead=flamePort && flamePort.z>FOOT+.54;
+    if (flameAhead) drawWallFlame(ctx,flamePort,time,camera,lens);
+    const distantFog=exit ? {z:fogDepth+1.6,opacity:smooth((time-moments.fogReveal)/.86)} : null;
+    if (distantFog) mineFog(ctx,distantFog,camera,lens,time);
+    const gateDepth=entrance ? 3.05-entrance.distance*SPEED : fogDepth;
+    const door=entrance ? {...entrance,opensAt:moments.mineDoorStart,stopsAt:moments.mineDoorOpen} : exit;
+    const entryLamps=door && gateDepth<27 ? mineEntranceLamps(gateDepth,camera,lens) : [];
+    if (exit) {
+      const visibility=.62*smooth((27-gateDepth)/6);
+      for (const lamp of entryLamps) lamp.strength*=visibility;
+    }
+    if (door && gateDepth>=0 && gateDepth<27) {
+      drawMineDoor(ctx,gateDepth,door,time,camera,lens,entryLamps);
+      if (exit) {
+        const [x,y,s]=project(gateDepth-.42,0,9,camera,lens);
+        fog(ctx,x,y,139*s,27*s,distantFog.opacity*(.43+.64*exit.open),time+.4);
+      }
+    }
 
-    const charX=project(FOOT,0,0,camera)[0];
-    const charY=project(FOOT,0,0,camera)[1];
+    const [charX,charY,charScale]=project(FOOT,0,0,camera,lens);
     let vertical=0;
+    let platformRun;
     let lateral=0;
-    let move="run";
+    let move=entrance && entrance.pace<.035 ? "stand" : "run";
     let power=0;
-    let falls=0;
+    let flip=0;
     const heartsLost=ev=>outcome(ev)==="miss";
     for (const ev of events) {
       const age=motion(ev);
       if(age<-.42 || age>.68) continue;
       const result=outcome(ev);
       if(result==="success") {
-        const strength=visual(ev,.32,.55)*inputEase(ev);
+        if (ev.platform || ev.quickDodge || ev.action==="run-under" || ((ev.spikes || ev.jumpClearance !== undefined) && frame.mode!=="watch")) continue;
+        let strength=visual(ev,.32,.55)*inputEase(ev);
+        let turn=clamp((age+.32)/.87);
+        if (ev.spikes || ev.arrowSide) {
+          turn=ev.arrowSide ? clamp((age+.06)/.32) : clamp((age+.14)/.34);
+          strength=Math.sin(Math.PI*turn);
+        }
+        if (ev.beam) {
+          const crest=ev.end;
+          const lift=Math.max(beat(ev)-.36,frame.inputs?.[ev.id] ?? ev.start);
+          strength=(time<crest ? smooth((time-lift)/(crest-lift)) : 1-smooth((time-crest)/.34))*inputEase(ev);
+          turn=clamp((time-lift)/(crest+.34-lift));
+        }
         const dash=ev.action==="dash";
         if(dash) lateral=Math.max(lateral,39*strength);
-        if(!dash) vertical=Math.max(vertical,(ev.id==="gap"?47:35)*strength);
+        if(!dash) vertical=Math.max(vertical,(ev.id==="gap"||ev.recoverFor?47:35)*strength);
         if(dash && strength>Math.max(.09,power)) move="dash";
-        if(!dash && strength>Math.max(.09,power)) move="jump";
+        if(!dash && strength>Math.max(.09,power)) {
+          move="jump";
+          flip=frame.inputs?.[ev.id] === undefined ? turn : frame.jumpRotation ?? turn;
+        }
         power=Math.max(power,strength);
-      } else if (heartsLost(ev) && age>=0 && age<.52) {
-        const hit=Math.sin(Math.PI*clamp(age/.49));
-        falls=Math.max(falls,hit);
-        if(ev.id==="rock" || ev.id==="gap") vertical=15*falls;
       }
     }
-    if(falls>.1) {
-      move="fall";
-      power=falls;
+    if (dodge?.offset>0) {
+      lateral=dodge.offset;
+      move="dash";
+      power=.55+.45*dodge.speed;
+      vertical=Math.max(vertical,dodge.speed*4);
     }
+    let nearLog;
+    let guardHammer;
+    let crushedGuard,burningGuard;
+    const nearSpikes=[];
+    const trapLights=[];
     if(id==="mine") {
-      const logBeat=stage("mine-log");
-      const spikeBeat=stage("mine-spikes");
-      if(logBeat && zAt(logBeat)>-1) log(ctx,zAt(logBeat),camera,120*(1-smooth((motion(logBeat)+1)/.8)));
-      if(spikeBeat && zAt(spikeBeat)>-1) {
-        const a=motion(spikeBeat);
-        const first=motion(spikeBeat)+beat(spikeBeat)-(moments.spikesWarning ?? beat(spikeBeat)-1.26);
-        const up=Math.max(.85*Math.sin(Math.PI*clamp(first/.58)),Math.sin(Math.PI*clamp((a+.18)/.47)));
-        spikes(ctx,zAt(spikeBeat),camera,up);
+      for (const obstacle of mineBeams.toReversed()) {
+        const travelToContact=FOOT+(obstacle.end-time)*SPEED;
+        if (travelToContact< -4 || travelToContact>27) continue;
+        const pose=window.Level3Chart.mineLogMotion(time,obstacle);
+        const shot={...pose,beam:obstacle.beam,z:travelToContact+pose.lead,mountZ:travelToContact+pose.anchorLead,
+          strikeZ:travelToContact+pose.impactLead};
+        logMounts(ctx,shot,time,camera,lens);
+        logImpactDust(ctx,shot,camera,lens);
+        if (shot.z>FOOT+.02) log(ctx,shot,camera,lens,time);
+        else if (shot.z>=-1.86) nearLog=shot;
       }
-      const reveal=moments.fogReveal ?? section.start+(section.end-section.start)*.76;
-      if(time>reveal) {
-        const approach=smooth((time-reveal)/(section.end-reveal));
-        arch(ctx,3+22*(1-approach),camera,time,smooth((time-reveal)/.5));
+      for (const ev of events.toReversed()) {
+        if (!ev.spikes) continue;
+        const ceiling=ev.spikes==="ceiling";
+        const z=FOOT+((ceiling ? ev.hit : ev.end)-time)*SPEED;
+        if (z< -1.02 || z>20) continue;
+        const age=time-ev.hit;
+        const amount=age<0 ? .14*smooth((age+.77)/.49)+.86*smooth((age+.105)/.105)
+          : 1-smooth((age-.098)/.17);
+        if (z>0 && z<14.5) trapLights.push({z,height:ceiling ? 155-49*amount : 0,amount});
+        if (z>FOOT) spikeRow(ctx,z,camera,amount,lens,ceiling,age);
+        else nearSpikes.push({z,amount,ceiling,age});
       }
     }
     if(id==="guard") {
-      const approach=smooth(p/.21);
-      const spearBeat=stage("guard-spear");
-      const armBeat=stage("guard-arm");
-      const swingBeat=stage("guard-sweep");
-      const hammerBeat=stage("guard-hammer");
-      const hammer=hammerBeat ? visual(hammerBeat,.34,.29) : 0;
-      const swing=swingBeat ? visual(swingBeat,.31,.38) : 0;
-      const armless=spearBeat ? motion(spearBeat)>.08 : false;
-      const [x,y,s]=project(FOOT+11*(1-approach)+12*smooth((p-.83)/.17),.57,0,camera);
-      ctx.save();
-      ctx.globalAlpha=approach*(1-smooth((p-.91)/.09));
-      shadow(ctx,x,y,27*s,5*s,.65);
-      const stuck=swingBeat && motion(swingBeat)>.2;
-      enemy(ctx,"guard",x,y,s*1.39,time,hammer>swing?"hammer":"sweep",Math.max(hammer,swing),armless,stuck);
-      if(hammerBeat && Math.abs(motion(hammerBeat))<.32) crack(ctx,charX,charY-5,smooth((motion(hammerBeat)+.05)/.12),true);
-      if(swing>.08) arc(ctx,x-14*s,y-19*s,s,swing);
-      if(stuck) {
-        const [hx,hy,hs]=project(3,-1.52,17,camera);
-        stroke(ctx,"#7e5140",3*hs,[[hx,hy],[hx+25*hs,hy+21*hs]]);
-        stroke(ctx,"#42292b",11*hs,[[hx-7*hs,hy+5*hs],[hx+10*hs,hy-8*hs]]);
-        stroke(ctx,"#a07557",3*hs,[[hx-8*hs,hy+2*hs],[hx+7*hs,hy-10*hs]]);
+      const approach=smooth((time-section.start-.38)/.88);
+      const wallFire=stage("guard-flame");
+      const {burn,targetLane}=wallFire.wallFlame;
+      const logBeat=stage("guard-roll");
+      const sideAge=motion(sideStrike);
+      const hammer=hammerPose(time,centreStrike.hit);
+      const sideWind=smooth((sideAge+.60)/.31)*(1-smooth(sideAge/.24));
+      const sideHit=smooth((sideAge+.153)/.153)*(1-smooth(sideAge/.19));
+      const sidestep=smooth((time-centreStrike.end-.105)/.43);
+      const lane=targetLane*sidestep-.42*sideHit;
+      const brace=smooth((sideAge-.31)/.41);
+      const z=FOOT+1.66-1.60*sidestep+16.7*(1-approach)-.54*hammer.drop+.50*brace;
+      const [x,y,s]=project(z,lane,0,camera,lens);
+      const scale=s*(1.60-.23*sidestep);
+      const strikeZ=Math.max(-.35,zAt(centreStrike));
+      const telegraph=smooth((hammerAge+.49)/.20)*(1-smooth((hammerAge+.021)/.021));
+      const sideWarning=smooth((sideAge+.53)/.22)*(1-smooth((sideAge+.021)/.021));
+      const heat=Math.max(.98*smooth((hammerAge+.56)/.24)*(1-smooth((hammerAge+.115)/.15)),
+        .78*sideWind*(1-smooth((sideAge+.105)/.15)));
+      if (telegraph>0) hammerTarget(ctx,strikeZ,camera,lens,telegraph);
+      if (sideWarning>0) hammerTarget(ctx,zAt(sideStrike),camera,lens,sideWarning*.92);
+      const reveal=smooth((time-moments.fogThins+.055)/.37);
+      if (hammerAge<.32 && reveal>.15) trapLights.push({z,height:51,amount:reveal});
+      const targets={
+        centre:project(strikeZ,0,9,camera,lens),
+        high:project(FOOT,0,35,camera,lens)
+      };
+      const local=([ax,ay])=>[(ax-x)/scale,(ay-y)/scale];
+      if (time<burn) {
+        ctx.save();
+        clipMineRidge(ctx,z,camera,lens,lane-.69,lane+.69);
+        ctx.globalAlpha=reveal;
+        shadow(ctx,x,y,36*s,5.5*s,.68);
+        guardHammer=drawGuard(ctx,x,y,scale,time,{...hammer,sideWind,sideHit,heat,
+          centre:local(targets.centre),highStrike:local(targets.high),
+          frontWeapon:hammer.drop>.62 || sideHit>.68});
+        ctx.restore();
+      } else {
+        const burnPose=guardBurnPose(time-burn);
+        if (!burnPose.ended) {
+          const stagger=smooth(burnPose.age/.27);
+          const settle=smooth(burnPose.crumbleAge/.53);
+          const shoulder=smooth((burnPose.age-.25)/.43);
+          const [bx,by,bs]=project(z+.32*stagger+.84*settle,lane+.12*stagger+.28*shoulder,0,camera,lens);
+          shadow(ctx,bx,by,(36-13*settle)*bs,5.5*bs,.68*(1-settle));
+          burningGuard=[bx,by,bs*1.37,time,burnPose];
+          drawBurningGuard(ctx,...burningGuard,false);
+        }
       }
-      ctx.restore();
-      if(spearBeat && Math.abs(motion(spearBeat))<.42) spear(ctx,Math.max(-.6,zAt(spearBeat)),camera,smooth((motion(spearBeat)+.35)/.7));
-      if(armBeat && armless && zAt(armBeat)>-1) {
-        const spin=spearBeat?Math.max(0,.27-motion(spearBeat))*6:0;
-        armorArm(ctx,zAt(armBeat),camera,spin,time);
+
+      if (hammerAge>=0 && hammerAge<.31) {
+        const [sx,sy,ss]=project(strikeZ,0,0,camera,lens);
+        crack(ctx,sx,sy-2,smooth(hammerAge/.11),true);
+        hammerShockwave(ctx,strikeZ,camera,lens,clamp(hammerAge/(centreStrike.end-centreStrike.hit)));
+        dust(ctx,sx,sy,hammerAge,ss*1.07,["#784238","#c49569","#f3bb76"]);
       }
-      if(p<.23) fog(ctx,192,117,166,80,(1-smooth(p/.23))*.93,time);
+      if (sideAge>=-.08 && sideAge<.19) {
+        const [sx,sy,ss]=targets.high;
+        arc(ctx,sx,sy,ss,1-smooth(Math.abs(sideAge)/.19),true);
+      }
+
+      const rolling=logBeat.rolling;
+      const roll=guardRollMotion(time,logBeat);
+      const travelToContact=FOOT+(logBeat.end-time)*SPEED;
+      const victimZ=travelToContact+rolling.victimLead;
+      const impactAge=time-rolling.victim;
+      const shot={...roll,beam:rolling,rolling:true,z:travelToContact+roll.lead,
+        mountZ:travelToContact+roll.anchorLead,strikeZ:travelToContact+roll.impactLead};
+      if (time>wallFire.hit+.08) {
+        logMounts(ctx,shot,time,camera,lens);
+        logImpactDust(ctx,shot,camera,lens);
+        rollingWake(ctx,shot,camera,lens);
+      }
+      if (time>wallFire.wallFlame.off && impactAge<.12) {
+        const [gx,gy,gs]=project(victimZ-Math.max(0,impactAge)*5,0,0,camera,lens);
+        ctx.save();
+        clipMineRidge(ctx,victimZ,camera,lens,-.73,.73);
+        ctx.globalAlpha*=smooth((time-wallFire.wallFlame.off)/.42);
+        shadow(ctx,gx,gy,35*gs,4*gs,.64);
+        if (impactAge<0) drawGuard(ctx,gx,gy,gs*1.65,time*.83,{raise:0,drop:0,recover:0,centre:[0,0]});
+        else drawRollingHit(ctx,gx,gy,gs*1.65,time*.83,impactAge);
+        ctx.restore();
+      }
+      if (impactAge>=0 && impactAge<.71) {
+        crushedGuard=[impactAge,victimZ,shot.z-.55,(z,lane,height)=>project(z,lane,height,camera,lens)];
+        drawRollingDebris(ctx,...crushedGuard,false);
+      }
+      if (time>wallFire.hit+.08) {
+        if (shot.z>FOOT+.02) log(ctx,shot,camera,lens,time);
+        else if (shot.z>=-1.86) nearLog=shot;
+      }
     }
     if(id==="turn") {
-      const cue=moments.television ?? section.start+(section.end-section.start)*.25;
-      if(p>=.235 && Math.abs(time-cue)<.83) television(ctx,Math.max(-.8,4.5+(cue-time)*8),camera,time);
-      const steps=p>.27?events.filter(ev=>ev.id.startsWith("step-")):[];
+      const tv=corner.joint+6.6;
+      if(corner.yaw>.92 && corner.depth(tv,-1.76)>.63 && tv<20) television(ctx,tv,corner,time);
+      const steps=events.filter(ev=>ev.platform);
+      platformRun=stepRoute(time,steps,frame.inputs ?? {},frame.results,frame.mode==="watch");
       for(let i=steps.length-1;i>=0;i--) {
         const ev=steps[i];
-        const z=zAt(ev)-.84;
-        const heights=[12,24,17];
-        if(z>-.8 && z<39) {
-          boxPlatform(ctx,z,z+2.2,0,1.24,heights[i],camera);
-          if(i===2 && !outcome(ev)) cereal(ctx,z+1.05,camera,heights[i],time);
+        const pose=stepPlatformPose(time,ev);
+        const z=zAt(ev)-pose.front;
+        if(z+ev.platform.length>-.85 && z<19) {
+          const at=(depth,lane,height)=>corner.at(depth,ev.platform.lane+lane,height);
+          stonePlatform(ctx,z,ev.platform,at,outcome(ev) ? 0 : pose.vigil,170+i*337);
+          if(ev.reward && !outcome(ev) && z>-.5) cereal(ctx,z+1.25,camera,ev.platform.height,time,corner.at);
         }
-        if(outcome(ev)==="success" && Math.abs(motion(ev))<.37) vertical+=heights[i]*.66*visual(ev,.27,.39)*inputEase(ev);
       }
     }
     if(id==="fire") {
@@ -665,7 +1374,8 @@
       const reward=moments.surfHeart ?? (section.end-.65);
       const mounting=smooth((time-launch+.04)/.48);
       const rampIn=FOOT+(reward-.24-time)*SPEED;
-      const jump=Math.max(0,Math.sin(Math.PI*clamp((time-reward+.33)/.65)));
+      const rampFlight=clamp((time-reward+.33)/.65);
+      const jump=Math.max(0,Math.sin(Math.PI*rampFlight));
       if(rampIn>-.8) ramp(ctx,rampIn,camera);
       if(time<reward) heart(ctx,FOOT+(reward-time)*SPEED,camera,time,true);
       vertical=jump*35;
@@ -673,6 +1383,8 @@
       woodenCross(ctx,crossDepth,camera,mounting,vertical);
       if(mounting>.29) {
         move=jump>.12?"jump":"surf";
+        power=jump;
+        flip=rampFlight;
         if(FOOT>=landDepth) {
           const waterline=project(landDepth,0,0,camera)[1];
           wake(ctx,charX,charY+7,time,(1-jump*.87)*mounting,waterline);
@@ -755,32 +1467,138 @@
       ctx.restore();
     }
 
-    let x=charX-lateral+falls*17;
-    let y=charY-vertical;
-    let shadowX=x,shadowY=charY+1,shadowWidth=18-vertical*.13;
-    if(fatal) {
-      const collapse=smooth((fallAge-.026)/.49);
-      const stumble=smooth(fallAge/.15);
-      const lift=Math.sin(Math.PI*smooth(fallAge/.38))*7;
-      x=charX+14*stumble+13*collapse;
-      y=charY+7*collapse-lift;
-      shadowX=x-17*collapse;
-      shadowY=charY+1+3*collapse;
-      shadowWidth=15+11*collapse;
-      move="fall";
-      power=.19*stumble+1.48*collapse;
-      dust(ctx,shadowX,shadowY,fallAge-.36,.82);
+    const jumpPower=frame.jumpPower ?? 0;
+    vertical=Math.max(vertical,jumpPower*35);
+    if (jumpPower>.08 && (move==="stand" || move==="run" || move==="surf" || move==="jump")) {
+      move="jump";
+      power=Math.max(power,jumpPower);
+      flip=frame.jumpRotation ?? 0;
     }
-    shadow(ctx,shadowX,shadowY,shadowWidth,4,clamp(.62-vertical*.009));
-    const turnSide=id==="turn" && p>.074 && p<.145;
-    const heroScale=.90+(chase ? .32*smooth((preturn-.47)/.53) : 0);
-    goblin(ctx,x,y,heroScale,turnSide||swerving&&preturn>.24&&preturn<.68?"side":front?"front":"back",time,move,power);
+    if (platformRun?.airborne) {
+      move="jump";
+      power=Math.sin(Math.PI*platformRun.progress);
+      flip=platformRun.progress;
+      vertical=0;
+    } else if (platformRun?.height>0 && frame.jumpAt===platformRun.press) {
+      move="run";
+      vertical=0;
+    }
+    const jumpDepth=move==="jump" && !platformRun?.airborne ? .62*power*(front ? -1 : 1) : 0;
+    const [baseX,baseY,baseScale]=platformRun ? corner.at(FOOT+jumpDepth,platformRun.lane,platformRun.height)
+      : jumpDepth ? project(FOOT+jumpDepth,0,0,camera,lens) : [charX,charY,charScale];
+    let x=baseX-lateral;
+    let y=baseY-vertical;
+    const groundY=platformRun ? corner.at(FOOT+jumpDepth,platformRun.lane,platformRun.floor)[1] : baseY;
+    const jumpLift=Math.max(0,groundY-baseY)+vertical;
+    let shadowX=x,shadowY=groundY+1,shadowWidth=18-jumpLift*.13;
+    const recovery=frame.recovery && (fatal || frame.time<frame.recovery.until) ? frame.recovery : null;
+    let recoveryScale=1, reentry=0, falling=false, hidden=false;
+    if (recovery) {
+      const phase=clamp((frame.time-recovery.at)/(recovery.until-recovery.at));
+      if (phase<.38) {
+        const drop=phase/.38;
+        move="fall";
+        power=.24+.91*drop;
+        recoveryScale=1-.23*drop;
+        if (recovery.kind==="pit") {
+          x=charX+7*drop;
+          y=charY+126*drop*drop;
+          falling=true;
+        } else {
+          const offscreen=recovery.direction<0 ? -34 : 418;
+          x=charX+(offscreen-charX)*(1-(1-drop)**2);
+          y=charY-35*recovery.lift*(1-drop)-36*Math.sin(Math.PI*drop)+72*drop**2;
+          power*=recovery.direction<0 ? 1 : -1;
+        }
+        dust(ctx,charX,charY,phase*.63,.68,["#3d2831","#83604e","#b08a69"]);
+      } else if (phase<.44 || fatal) {
+        hidden=true;
+      } else {
+        reentry=(phase-.44)/.56;
+        x=charX-(charX+27)*(1-reentry)**2;
+        y=60+(charY-60)*reentry**1.56-Math.sin(Math.PI*reentry)*14;
+        move=reentry>.94 ? "run" : "fall";
+        power=.68*(1-reentry);
+        recoveryScale=.71+.29*smooth(reentry);
+        shadowX=x;
+        shadowY=charY+1;
+        if (reentry>.92) dust(ctx,x,charY,(reentry-.92)*1.8,.53,["#513a35","#986950","#c2956c"]);
+      }
+    }
+    const footing=!gap || FOOT+jumpDepth<gap.near || FOOT+jumpDepth>gap.far;
+    const showShadow=footing && (!recovery || reentry>.86);
+    const light=inTunnel ? mineLightAt(travel,FOOT+jumpDepth,time) : null;
+    if (light?.strength>.06 && showShadow && !fatal) {
+      const [tipX,tipY]=project(FOOT+jumpDepth+light.shadowDepth,light.shadowLane,0,camera,lens);
+      const width=shadowWidth*.54;
+      const jointX=shadowX+(tipX-shadowX)*.66;
+      const jointY=shadowY+(tipY-shadowY)*.66;
+      ctx.save();
+      ctx.globalAlpha=.54*light.strength*clamp(1-vertical*.016);
+      shape(ctx,"#110912",[[shadowX-width,shadowY],[jointX-width*.79,jointY],
+        [tipX-width*.44,tipY],[tipX+width*.39,tipY-1],
+        [jointX+width*.69,jointY],[shadowX+width,shadowY]]);
+      ctx.restore();
+    }
+    if (showShadow) shadow(ctx,shadowX,shadowY,shadowWidth,4,clamp(.62-vertical*.009));
+    const turnLean=id==="turn" ? -.10*Math.sin(2*corner.yaw) : 0;
+    const heroScale=(.90+(chase ? .32*smooth((preturn-.47)/.53) : 0))*baseScale/charScale*recoveryScale;
+    const poseTime=move==="stand" ? time : strideTime;
+    const heroView=swerving&&preturn>.24&&preturn<.68 ? "side" : front ? "front" : "back";
+    let streaks;
+    if (!hidden) {
+      ctx.save();
+      if (falling && gap && gap.near>-.1) {
+        const [,rimY]=project(gap.near,0,0,camera,lens);
+        ctx.beginPath();
+        ctx.rect(0,0,384,rimY+1);
+        ctx.clip();
+      }
+      if (frame.recovery && !fatal && (!recovery || reentry>0)
+        && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        && Math.floor((frame.time-frame.recovery.at)/.075)%2===0) ctx.globalAlpha*=.26;
+      if (dodge && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        streaks=dashAfterimages(ctx,baseX,y,heroScale,heroView,time,poseTime,dashCue.hit,dashPress,dodge);
+      }
+      if (turnLean) {
+        ctx.translate(x,y);
+        ctx.rotate(turnLean);
+        ctx.translate(-x,-y);
+      }
+      const lean=move==="dash" && dodge?.direction===1 ? -power : power;
+      goblin(ctx,x,y,heroScale,heroView,poseTime,move,lean,flip,passage?.pace ?? 1);
+      ctx.restore();
+    }
+    for (const {z,amount,ceiling,age} of nearSpikes) spikeRow(ctx,z,camera,amount,lens,ceiling,age);
+    if (nearLog) log(ctx,nearLog,camera,lens,time);
+    if (guardHammer?.frontWeapon) drawHammer(ctx,...guardHammer.position);
     for(const ev of events) {
       const since=motion(ev);
-      if (outcome(ev)==="miss" && since<.51) dust(ctx,x,charY-10,since,.75,["#503133","#c16856","#de9369"]);
-      if (outcome(ev)==="success" && ev.action!=="dash" && since>.21 && since<.6) dust(ctx,x,charY,since-.21,.56);
+      if (!ev.platform && outcome(ev)==="success" && ev.action!=="dash" && since>.21 && since<.6) dust(ctx,x,charY,since-.21,.56);
+    }
+    if (!recovery && platformRun?.landAge>=0 && platformRun.landAge<.22) {
+      dust(ctx,shadowX,shadowY,platformRun.landAge,.62,["#726d70","#9c999b","#d4cfc5"]);
     }
     if(id==="rock" && p>.74) fog(ctx,192,111,225,129,.67*smooth((p-.74)/.26),time);
+    if(light) {
+      const ambient=.88-.24*smooth((time-16.05)/1.20)-.08*smooth((time-moments.fogGateCrossing)/.83);
+      drawMineLighting(ctx,travel,camera,lens,ambient,entryLamps,x,y,light.strength,time,gap,trapLights,arrowPorts,distantFog,corner);
+    }
+    if (passage?.density>0) {
+      veil(ctx,passage.density,time);
+    }
+    if (guardHammer) drawHammerGlow(ctx,...guardHammer.position);
+    if (burningGuard) drawBurningGuard(ctx,...burningGuard,true);
+    if (flamePort && !flameAhead) drawWallFlame(ctx,flamePort,time,camera,lens);
+    if (crushedGuard) drawRollingDebris(ctx,...crushedGuard,true);
+    if (streaks) dashStreaks(ctx,streaks);
+    for (const {lane,height,age,event} of arrowPorts) {
+      if (!event.arrowSide || age<0 || age>=.24) continue;
+      ctx.save();
+      ctx.globalAlpha*=.74;
+      sideArrow(ctx,FOOT,lane,camera,lens,age/(event.end-event.hit),heartsLost(event),height);
+      ctx.restore();
+    }
     ctx.restore();
   }
 

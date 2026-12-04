@@ -33,16 +33,44 @@
     };
   }
 
+  const mineGap = { width: 2.48, recoverFor: 1.07 };
+  const mineSpikeBeats = [11.14, 11.57, 12.00];
+  const floorSpikes = { spikes: 'floor', jumpArc: [.13, .19] };
+  const mineArrowBeats = [13.28, 14.14];
+  const arrowJump = [.13, .22];
+  function mineArrow(side, hit) {
+    return movement("mine-arrow-"+(side<0 ? "left" : "right"), "mine", hit-.25, hit, hit+.10,
+      "jump", { arrowSide: side, inputEnd: hit+.05, jumpArc: arrowJump, jumpClearance: .56 });
+  }
   const events = [
-    movement("mine-log", "mine", 9.18, 9.85, 10.00, "jump"),
-    movement("mine-spikes", "mine", 11.81, 12.42, 12.56, "jump"),
-    movement("guard-hammer", "guard", 19.16, 19.85, 20.00, "dash"),
-    movement("guard-sweep", "guard", 20.62, 21.41, 21.52, "jump"),
-    movement("guard-spear", "guard", 21.66, 22.27, 22.41, "jump"),
-    movement("guard-arm", "guard", 22.61, 23.13, 23.30, "jump"),
-    movement("step-one", "turn", 25.22, 25.70, 25.77, "jump"),
-    movement("step-two", "turn", 25.82, 26.35, 26.42, "jump"),
-    movement("step-three", "turn", 26.47, 26.99, 27.06, "jump", { reward: "cereal" }),
+    movement("mine-gap", "mine", 6.18, 6.42, 6.52, "jump", mineGap),
+    movement("mine-gap-two", "mine", 7.90, 8.14, 8.24, "jump", mineGap),
+    movement("mine-log", "mine", 9.18, 9.85, 9.94, "jump",
+      { beam: { release: 9.42, rightRelease: 9.50, impact: 9.85 } }),
+    movement("mine-spikes", "mine", 10.93, mineSpikeBeats[0], 11.23, "jump", floorSpikes),
+    movement("mine-spikes-ceiling", "mine", 11.41, mineSpikeBeats[1], 11.66, "run-under", { spikes: 'ceiling' }),
+    movement("mine-spikes-last", "mine", 11.79, mineSpikeBeats[2], 12.09, "jump", floorSpikes),
+    mineArrow(-1, mineArrowBeats[0]),
+    mineArrow(1, mineArrowBeats[1]),
+    movement("mine-log-two", "mine", 15.18, 15.73, 15.82, "jump",
+      { beam: { release: 15.43, rightRelease: 15.51, impact: 15.73 } }),
+    movement("guard-hammer", "guard", 18.24, 18.86, 19.10, "dash", { quickDodge: true }),
+    movement("guard-side", "guard", 19.93, 20.57, 20.57, "dash", { quickDodge: true }),
+    movement("guard-flame", "guard", 21.22, 21.43, 21.56, "jump", {
+      inputEnd: 21.495, jumpArc: [.15, .31], jumpClearance: .56,
+      wallFlame: { on: 18.58, burn: 21.485, off: 21.72, targetLane: 1.05, height: 42, clearanceHeight: 24 }
+    }),
+    movement("guard-gap", "guard", 22.08, 22.29, 22.37, "jump", mineGap),
+    movement("guard-roll", "guard", 22.93, 23.14, 23.23, "jump", {
+      inputEnd: 23.167, jumpArc: [.14, .27], jumpClearance: .51,
+      rolling: { release: 21.86, rightRelease: 21.94, ground: 22.29, victim: 22.71, victimLead: 4 }
+    }),
+    movement("step-one", "turn", 25.22, 25.70, 25.77, "jump",
+      { platform: {lane:-.75,height:16,width:.64,length:3.26} }),
+    movement("step-two", "turn", 25.82, 26.35, 26.42, "jump",
+      { platform: {lane:.75,height:25,width:.64,length:3.16} }),
+    movement("step-three", "turn", 26.47, 26.99, 27.06, "jump",
+      { platform: {lane:0,height:19,width:.66,length:3.24}, reward: "cereal" }),
     movement("swordsman", "fire", 28.39, 29.56, 29.66, "dash"),
     movement("flame", "fire", 29.79, 30.42, 30.59, "jump"),
     movement("pyro", "fire", 31.32, 32.13, 32.25, "jump"),
@@ -74,8 +102,19 @@
   ];
 
   const moments = {
-    spikesWarning: 11.16,
-    fogReveal: 16.11,
+    mineDoorStart: .42,
+    mineDoorOpen: 2.14,
+    mineRunStart: 2.18,
+    mineRunFull: 4.29,
+    mineSpikeBeats,
+    mineArrowBeats,
+    spikesWarning: 10.49,
+    fogReveal: 14.26,
+    fogGateStart: 16.11,
+    fogGateOpen: 17.14,
+    fogGateCrossing: 17.30,
+    fogThins: 18.06,
+    fogClears: 18.66,
     television: 24.70,
     surfLaunch: 34.10,
     surfHeart: 35.13,
@@ -83,7 +122,202 @@
     wallBreak: 62.09
   };
 
-  const chart = { duration, sections, events, moments };
+  function mineEntrance(time) {
+    const { mineDoorStart, mineDoorOpen, mineRunStart, mineRunFull } = moments;
+    const clampUnit = value => Math.max(0, Math.min(1, value));
+    const smooth = value => { const p = clampUnit(value); return p * p * (3 - 2 * p); };
+    const ramp = mineRunFull - mineRunStart;
+    const progress = clampUnit((time - mineRunStart) / ramp);
+    // Integrate the speed curve and meet the existing route at its original position.
+    const distance = ramp * progress ** 3 * (1 - progress * .5) + Math.max(0, time - mineRunFull);
+    return {
+      distance,
+      travelTime: time >= mineRunFull ? time : mineRunFull - ramp * .5 + distance,
+      pace: smooth(progress),
+      open: smooth((time - mineDoorStart) / (mineDoorOpen - mineDoorStart)),
+      shake: smooth((time - mineDoorStart) / .16) * (1 - smooth((time - mineDoorOpen) / .24))
+    };
+  }
+
+  function fogGate(time) {
+    const { fogGateStart: opensAt, fogGateOpen: stopsAt } = moments;
+    const p = Math.max(0, Math.min(1, (time - opensAt) / (stopsAt - opensAt)));
+    return {
+      open: .5 * p * p * (3 - 2 * p),
+      opensAt, stopsAt, portal: true,
+      shake: .3 * Math.sin(Math.PI * p)
+    };
+  }
+
+  function fogTraversal(time) {
+    const { fogGateCrossing, fogThins, fogClears } = moments;
+    const brake = .22;
+    const hold = .78;
+    const accelerate = .53;
+    const speedDrop = .69;
+    const clampUnit = value => Math.max(0, Math.min(1, value));
+    const ease = p => p * p * (3 - 2 * p);
+    const integral = p => p ** 3 * (1 - p * .5);
+    const elapsed = time - fogGateCrossing;
+    const entering = clampUnit(elapsed / brake);
+    const slow = Math.max(0, Math.min(hold, elapsed - brake));
+    const leaving = clampUnit((elapsed - brake - hold) / accelerate);
+    // Keep the music clock running. Integrate the pace for world movement and footsteps.
+    const lag = speedDrop * (brake * integral(entering) + slow + accelerate * (leaving - integral(leaving)));
+    return {
+      travelTime: time - lag,
+      pace: 1 - speedDrop * (ease(entering) - ease(leaving)),
+      density: ease(clampUnit((elapsed + .14) / .40))
+        * (1 - ease(clampUnit((time - fogThins) / (fogClears - fogThins))))
+    };
+  }
+
+  function guardDash(time, hit, press = hit - .17) {
+    const pressAt = press;
+    const departure = pressAt < hit ? Math.min(.078, hit - pressAt) : .078;
+    const returnAt = Math.max(hit + .165, pressAt + departure + .044);
+    const clampUnit = value => Math.max(0, Math.min(1, value));
+    const ease = p => p * p * (3 - 2 * p);
+    const out = clampUnit((time - pressAt) / departure);
+    const back = clampUnit((time - returnAt) / .085);
+    return {
+      pressAt, returnAt,
+      offset: 78 * (ease(out) - ease(back)),
+      direction: out > 0 && out < 1 ? -1 : back > 0 && back < 1 ? 1 : 0,
+      speed: 4 * (out * (1 - out) + back * (1 - back))
+    };
+  }
+
+
+  function guardFlamePressure(time,{start,hit,end,wallFlame:{on,off}}) {
+    const ease=value=>{
+      const p=Math.max(0,Math.min(1,value));
+      return p*p*(3-2*p);
+    };
+    const arrival=ease((time-on)/.42);
+    const accent=ease((time-start)/(hit-start));
+    const retreat=1-ease((time-end-.012)/(off-end-.012));
+    const pressure=.78+.055*Math.sin((time-hit)*39)+.16*accent;
+    return arrival*retreat*pressure;
+  }
+
+
+  function stepPlatformPose(time,{start,hit,end,platform}) {
+    const clampUnit=value=>Math.max(0,Math.min(1,value));
+    const age=time-hit;
+    const front=.70;
+    const vigil=clampUnit((time-start+.13)/.16)*(1-clampUnit((time-end)/.12));
+    const footing=clampUnit((age+.035)/.15)
+      *clampUnit(((platform.length-front)/8.6+.06-age)/.075);
+    return {front,footing,vigil};
+  }
+
+
+  function stepRoute(time,steps,inputs,results={},watching=false) {
+    const unit=value=>Math.max(0,Math.min(1,value));
+    const ease=value=>{
+      const p=unit(value);
+      return p*p*(3-2*p);
+    };
+    const support=(event,at,landing)=>{
+      if (!event || at<landing) return 0;
+      return event.platform.height*stepPlatformPose(at,event).footing;
+    };
+    let previous,previousLanding=0,previousPress;
+    for (const event of steps) {
+      if (results[event.id]==="miss" && time>=event.end) {
+        previous=undefined;
+        previousPress=undefined;
+        continue;
+      }
+      const press=inputs[event.id] ?? (watching ? event.hit-.25 : Infinity);
+      if (press>time) continue;
+      const landing=Math.min(event.hit+.205,Math.max(event.hit+.12,press+.24));
+      if (time<landing) {
+        const progress=unit((time-press)/(landing-press));
+        const blend=ease(progress);
+        const startLane=previous?.platform.lane ?? 0;
+        const startHeight=support(previous,press,previousLanding);
+        const height=startHeight+(event.platform.height-startHeight)*blend
+          +Math.sin(Math.PI*progress)*(29+17*(landing-press));
+        const floor=startHeight+(event.platform.height-startHeight)*unit((progress-.65)/.35);
+        return {lane:startLane+(event.platform.lane-startLane)*blend,height,floor,airborne:true,progress,press};
+      }
+      previous=event;
+      previousLanding=landing;
+      previousPress=press;
+    }
+    const height=support(previous,time,previousLanding);
+    return {lane:previous?.platform.lane ?? 0,height,floor:height,airborne:false,progress:0,
+      press:previousPress,landAge:previous ? time-previousLanding : Infinity};
+  }
+
+  function guardBurnPose(age) {
+    const ease=value=>{
+      const p=Math.max(0,Math.min(1,value));
+      return p*p*(3-2*p);
+    };
+    const collapse=ease((age-.60)/.26);
+    return {
+      age,
+      raise:ease(age/.19)*(1-collapse),
+      bare:ease((age-.13)/.37),
+      fire:ease(age/.10)*(1-ease((age-.335)/.27)),
+      collapse,
+      crumbleAge:Math.max(0,age-.60),
+      ended:age>=1.13
+    };
+  }
+
+  function guardRollMotion(time, { rolling, end }) {
+    const {release,rightRelease,ground,victim,victimLead}=rolling;
+    const clampUnit=value=>Math.max(0,Math.min(1,value));
+    const anchorLead=6.9;
+    const rollingStart=5.9;
+    const falling=clampUnit((time-release)/(ground-release));
+    const right=clampUnit((time-rightRelease)/(ground-rightRelease));
+    const approach=clampUnit((time-ground)/(victim-ground));
+    const closing=(time-victim)/(end-victim);
+    const lead=time<ground ? anchorLead-(anchorLead-rollingStart)*falling**2
+      : time<victim ? rollingStart-(rollingStart-victimLead)*approach**1.12
+      : victimLead*(1-closing);
+    const spin=Math.max(0,(rollingStart-lead)/.74);
+    const wobble=Math.sin(spin*.63);
+    const strike=clampUnit((time-victim)/.17);
+    const recoil=Math.sin(Math.PI*strike);
+    const bounce=time>=ground ? Math.abs(Math.sin(spin)) * 3 * Math.max(0,1-(time-ground)/.66) : 0;
+    const corner=-.18-1.42*falling+.12*wobble;
+    return {
+      lead,anchorLead,impactLead:rollingStart,impactAge:time-ground,
+      leftHeight:23+99*(1-falling**1.82)+bounce+5*recoil,
+      rightHeight:23+99*(1-right**1.82)+bounce+2*recoil,
+      lane:.11*wobble,skew:corner-.07*recoil,
+      spin:time>=ground ? spin : undefined
+    };
+  }
+
+  function mineLogMotion(time, { beam: { release, rightRelease, impact }, end }) {
+    const clampUnit = p => Math.max(0, Math.min(1, p));
+    const left = clampUnit((time - release) / (impact - release));
+    const right = clampUnit((time - rightRelease) / (impact - rightRelease));
+    const impactAge = time - impact;
+    const anchorLead = 3.12;
+    const impactLead = .95;
+    const bounce = Math.sin(Math.PI * clampUnit(impactAge / .22));
+    return {
+      lead: time >= impact ? impactLead * (end - time) / (end - impact)
+        : anchorLead - (anchorLead - impactLead) * right ** 2,
+      anchorLead,
+      impactLead,
+      impactAge,
+      leftHeight: 23 + 54 * (1 - left ** 1.72) - 9.5 * Math.sin(left * Math.PI) + 6 * bounce,
+      rightHeight: 23 + 54 * (1 - right ** 2.18) + 16 * bounce,
+      skew: 1.2 * Math.sin(right * Math.PI) + .66 * right + .54 * bounce,
+      lane: .13 * left + .14 * bounce
+    };
+  }
+
+  const chart = { duration, sections, events, moments, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformPose, stepRoute, guardBurnPose, guardRollMotion, mineLogMotion };
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
   if (typeof window !== "undefined") window.Level3Chart = chart;
 })();

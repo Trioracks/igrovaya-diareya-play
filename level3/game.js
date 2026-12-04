@@ -24,7 +24,7 @@
   }
 
   const songClock = RunnerCore.createSongClock();
-  const audio = Level3Audio.create(track, chart.moments);
+  const audio = Level3Audio.create(track, chart);
   const metrics = Object.create(null);
   let run = Level3Core.createRun(chart, { mode: 'watch' });
   let mode = 'play';
@@ -91,19 +91,30 @@
 
   function drawHand(frame) {
     const pulse = (Math.floor(frame.time * 17) & 1) === 0;
-    ctx.fillStyle = '#321c0e';
+    const flame = frame.promptId === 'guard-flame';
+    const offsetX = flame || frame.promptId === 'mine-arrow-left' || frame.promptId === 'step-two' ? 128
+      : frame.promptId?.startsWith('guard-') || frame.promptId?.startsWith('mine-log') || frame.promptId?.startsWith('mine-gap')
+        || frame.promptId?.startsWith('mine-spikes') || frame.promptId?.startsWith('step-') || frame.promptId === 'mine-arrow-right' ? -128 : 0;
+    ctx.save();
+    ctx.translate(offsetX, 0);
+    ctx.fillStyle = flame ? '#3d111e' : '#321c0e';
     ctx.fillRect(171, 159, 42, 42);
-    ctx.fillStyle = pulse ? '#ffe991' : '#deb15e';
+    ctx.fillStyle = flame ? (pulse ? '#fff1aa' : '#ff824b') : (pulse ? '#ffe991' : '#deb15e');
     ctx.fillRect(175, 156, 34, 1);
     ctx.fillRect(175, 203, 34, 1);
     ctx.fillRect(170, 161, 1, 38);
     ctx.fillRect(213, 161, 1, 38);
-    ctx.fillStyle = pulse ? '#784d25' : '#654126';
+    ctx.fillStyle = flame ? (pulse ? '#a7382f' : '#7b262f') : (pulse ? '#784d25' : '#654126');
     ctx.fillRect(173, 160, 38, 40);
     pixelIcon(hand, 176, 161, 2, [null, '#231510', '#fff0bd', '#e5b16b']);
+    ctx.restore();
   }
 
   function paint(frame, ui = true) {
+    const recovery = frame.recovery;
+    const grayscale = recovery ? clamp((recovery.fadeUntil - frame.time) / (recovery.fadeUntil - recovery.until), 0, 1) : 0;
+    const filter = grayscale > 0 ? `grayscale(${Math.round(grayscale * 32) / 32})` : '';
+    if (canvas.style.filter !== filter) canvas.style.filter = filter;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     const boxing = BOXING.has(frame.section.id);
@@ -114,7 +125,7 @@
 
     const reaction = frame.last;
     const elapsed = reaction && frame.time - reaction.at;
-    if (reaction?.result === 'miss' && elapsed < .17) {
+    if (boxing && reaction?.result === 'miss' && elapsed < .17) {
       ctx.fillStyle = elapsed < .055 ? '#a523294e' : '#8f1b1f26';
       ctx.fillRect(0, 0, 384, 216);
       ctx.fillStyle = '#f56a4236';
@@ -130,7 +141,8 @@
       ctx.fillRect(277, 8, 99, 14);
       drawText(`СЧЁТ ${points(frame.score)}`, 372, 11, { align: 'right', size: 8 });
       if (reaction?.result === 'success' && elapsed < .43 && reaction.event.section === frame.section.id) {
-        drawText(`+${reaction.event.score ?? 100}`, 242, 105 - Math.floor(elapsed * 29), { color: '#ffe46e', size: 9 });
+        const pointsX = reaction.event.wallFlame ? 142 : 242;
+        drawText(`+${reaction.event.score ?? 100}`, pointsX, 105 - Math.floor(elapsed * 29), { color: '#ffe46e', size: 9 });
       }
     } else if (OPPONENTS[frame.section.id]) {
       healthBar(9, 'МФ ГУК', frame.gukHP, false);
@@ -206,7 +218,6 @@
       holdEffect = performance.now();
       if (!BOXING.has(frame.section.id)) {
         track.playbackRate = .61;
-        audio.play('fall', .84);
       }
       frameHandle = requestAnimationFrame(wall => drawDefeat(wall, frame));
     }
@@ -255,7 +266,7 @@
     track.pause();
     track.playbackRate = 1;
     run = Level3Core.createRun(chart, { mode: 'watch' });
-    run.advance(.9);
+    stage.dataset.prompt = '';
     panel('ready');
     paint(run.frame(), false);
   }
@@ -290,6 +301,10 @@
     const goal = clamp(Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)), 0, chart.duration);
     const sample = Level3Core.createRun(chart);
     for (const cue of chart.events) {
+      if (cue.action === 'run-under') {
+        if (cue.id === miss && cue.hit - .09 <= goal) sample.tap(cue.hit - .09);
+        continue;
+      }
       const inputTime = cue.start + Math.min(.035, (cue.end - cue.start) / 3);
       if (inputTime > goal) break;
       if (cue.id !== miss) sample.tap(inputTime);

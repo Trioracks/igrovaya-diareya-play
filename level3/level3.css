@@ -72,6 +72,12 @@ button.tap {
   cursor: pointer;
   touch-action: manipulation;
 }
+.stage[data-prompt^="mine-gap"] .tap,
+.stage[data-prompt^="mine-spikes"] .tap,
+.stage[data-prompt^="mine-log"] .tap,
+.stage[data-prompt^="guard-"] .tap,
+.stage[data-prompt="mine-arrow-right"] .tap { left: 10.94%; }
+.stage[data-prompt="mine-arrow-left"] .tap { left: 77.60%; }
 .pause {
   position: absolute;
   right: 2%;

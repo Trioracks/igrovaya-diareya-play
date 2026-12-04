@@ -3,7 +3,16 @@
 
   const atlas = new Image();
   atlas.src = "assets/runner-goblin.png";
-  const ready = atlas.decode().catch(() => undefined);
+  const somersault = new Image();
+  somersault.src = "assets/runner-somersault.png";
+  const SOMERSAULT_FRAMES = 32;
+  const SOMERSAULT_TILE = 48;
+  const ready = Promise.allSettled([atlas.decode(), somersault.decode()]);
+  const BLEND_TILE = 72;
+  const poseBlend = document.createElement("canvas");
+  poseBlend.width = poseBlend.height = BLEND_TILE;
+  const poseInk = poseBlend.getContext("2d");
+  poseInk.imageSmoothingEnabled = false;
 
   function poly(ctx, color, points) {
     ctx.fillStyle = color;
@@ -55,8 +64,68 @@
     ctx.restore();
   }
 
-  function goblin(ctx, x, y, size, view, time, pose, intensity = 0) {
-    if (atlas.naturalWidth) {
+  const standFrames = [];
+  function standingBack(inhale) {
+    if (standFrames[inhale]) return standFrames[inhale];
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 64;
+    const ink = sprite.getContext("2d");
+    ink.imageSmoothingEnabled = false;
+    // Use the supporting leg from each stride, with both soles on atlas row 61.
+    ink.drawImage(atlas, 19, 40, 11, 18, 19, 39 - inhale, 11, 23 + inhale);
+    ink.drawImage(atlas, 97, 41, 12, 15, 33, 39 - inhale, 12, 23 + inhale);
+    ink.drawImage(atlas, 20, 39, 24, 4, 20, 37 - inhale, 24, 5);
+    // Keep both arms down and let only the upper body rise with the breath.
+    ink.drawImage(atlas, 0, 0, 64, 25, 0, -inhale, 64, 25);
+    ink.drawImage(atlas, 0, 25, 44, 14, 0, 25 - inhale, 44, 14);
+    ink.drawImage(atlas, 108, 25, 20, 16, 44, 25 - inhale, 20, 16);
+    standFrames[inhale] = sprite;
+    return sprite;
+  }
+
+  function goblin(ctx, x, y, size, view, time, pose, intensity = 0, turn = 0, pace = 1) {
+    if (pose === "stand" && view === "back" && atlas.naturalWidth) {
+      const inhale = Number(Math.sin(time * Math.PI / 1.12) > .27);
+      const width = Math.round(64 * size);
+      ctx.drawImage(standingBack(inhale), Math.round(x) - Math.round(width / 2),
+        Math.round(y) - Math.round(width * 62 / 64), width, width);
+      return;
+    }
+    const tuckAmount = pose === "jump" ? Math.max(0, Math.min(1, (intensity - .12) / .56)) : 0;
+    const tuck = tuckAmount * tuckAmount * (3 - 2 * tuckAmount);
+    if (tuck > 0 && somersault.naturalWidth) {
+      const row = view === "back" ? 0 : view === "front" ? 1 : 2;
+      const column = Math.round((turn % 1) * SOMERSAULT_FRAMES) % SOMERSAULT_FRAMES;
+      let image = somersault;
+      let sx = column * SOMERSAULT_TILE;
+      let sy = row * SOMERSAULT_TILE;
+      let tile = SOMERSAULT_TILE;
+      if (tuck < 1 && atlas.naturalWidth) {
+        const center = BLEND_TILE / 2;
+        const height = Math.round(64 * (1 - tuck * .24));
+        const width = Math.round(64 * (view === "side" ? .76 : 1));
+        poseInk.clearRect(0, 0, BLEND_TILE, BLEND_TILE);
+        poseInk.globalCompositeOperation = "source-over";
+        poseInk.globalAlpha = 1 - tuck;
+        poseInk.drawImage(atlas, 128, view === "back" ? 0 : 64, 64, 64,
+          center - Math.round(width / 2), center - Math.round(height * 34 / 64), width, height);
+        // Add the weighted poses on a transparent tile before compositing onto the scenery.
+        poseInk.globalCompositeOperation = "lighter";
+        poseInk.globalAlpha = tuck;
+        poseInk.drawImage(image, sx, sy, tile, tile, center - tile / 2, center - tile / 2, tile, tile);
+        image = poseBlend;
+        sx = sy = 0;
+        tile = BLEND_TILE;
+      }
+      const side = Math.round(tile * size);
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y - 28 * size));
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, sx, sy, tile, tile, -Math.round(side / 2), -Math.round(side / 2), side, side);
+      ctx.restore();
+      return;
+    }
+    if (atlas.naturalWidth && pose !== "stand") {
       const stride = Math.sin(time * 17);
       const upright = pose === "run";
       const row = view === "back" ? 0 : 1;
@@ -64,7 +133,7 @@
       const tilt = pose === "fall" ? -.94 * intensity : pose === "dash" ? -.18 * intensity : 0;
       const width = Math.round(64 * size * (view === "side" ? .76 : 1));
       const height = Math.round(64 * size * (pose === "surf" ? .93 : 1));
-      const bounce = upright ? Math.round((1 - Math.abs(stride)) * -2) : 0;
+      const bounce = upright ? Math.round((1 - Math.abs(stride)) * -2 * pace) : 0;
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
       ctx.rotate(tilt);
@@ -76,13 +145,14 @@
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     ctx.scale(size, size);
-    const stride = Math.sin(time * 17);
-    const planted = pose === "surf" || pose === "fall";
+    const standing = pose === "stand";
+    const stride = standing ? 0 : Math.sin(time * 17);
+    const planted = standing || pose === "surf" || pose === "fall";
     const airborne = pose === "jump" || pose === "fall";
     const crouching = pose === "dash" ? 5 : 0;
     const roll = pose === "fall" ? -.62 * intensity : pose === "dash" ? -.28 * intensity : 0;
     ctx.rotate(roll);
-    const bounce = planted || airborne ? 0 : -Math.abs(stride) * 2;
+    const bounce = planted || airborne ? 0 : -Math.abs(stride) * 2 * pace;
     const chest = -28 + bounce + crouching;
     const head = chest - 12;
     const front = view === "front";
