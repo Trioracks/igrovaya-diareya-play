@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
   <link rel="stylesheet" href="game-continue.css">
   <link rel="stylesheet" href="game-viewport.css?v=landscape">
+  <link rel="stylesheet" href="menu-preview.css">
   <script defer src="game-core.js?v=encounters"></script>
   <script defer src="level.js?v=encounters"></script>
   <script defer src="ranked-run.js"></script>
@@ -65,11 +66,15 @@
             <h2 class="opening-logo">Плата Гоблина</h2>
             <p class="opening-subtitle">Игровая диарея</p>
           </div>
-          <a class="opening-button level-link" href="chuma.html?v=chapter-three">Уровень 2</a>
-          <button class="opening-button new-game" id="start" type="button" disabled><span aria-hidden="true"></span>Новая игра</button>
-          <button type="button" class="opening-button" id="open-leaderboard">Рекорды</button>
-          <p id="offline-status" role="status"></p>
-          <p id="leaderboard-status" role="status"></p>
+          <nav class="opening-menu-options" aria-label="Главное меню">
+            <button class="opening-button new-game" id="start" type="button" disabled><span aria-hidden="true"></span>Новая игра</button>
+            <button class="opening-button" id="opening-volume" type="button">Громкость <span id="opening-volume-value" aria-live="polite">70%</span></button>
+            <button class="opening-button" id="open-leaderboard" type="button">Рекорды</button>
+            <a class="opening-button" href="https://band.link/gIP9t" target="_blank" rel="noopener noreferrer">Релиз</a>
+            <a class="opening-button" href="https://t.me/platagoblina" target="_blank" rel="noopener noreferrer">Телеграм</a>
+          </nav>
+          <p id="offline-status" class="menu-status" role="status"></p>
+          <p id="leaderboard-status" class="menu-status" role="status"></p>
         </section>
         <p class="error" id="error" role="alert" hidden></p>
       </div>
@@ -116,6 +121,7 @@
           <h2>Пауза</h2>
           <button class="primary" id="resume" type="button">Продолжить</button>
           <button class="secondary" id="restart" type="button">Сначала</button>
+          <button class="secondary" id="pause-exit" type="button">Exit</button>
         </div>
       </section>
 
@@ -143,6 +149,28 @@
             <div><dt>Лучшая серия</dt><dd id="best">0</dd></div>
           </dl>
           <button class="primary" id="replay" type="button">Ещё раз</button>
+        </div>
+      </section>
+
+      <section class="overlay continue-screen campaign-board" id="leaderboard" aria-labelledby="leaderboard-title" hidden>
+        <div class="campaign-board-inner">
+          <h2 id="leaderboard-title">Рекорды</h2>
+          <p id="submit-score" class="campaign-board-score" hidden>Ваш счёт <strong id="submit-score-value"></strong></p>
+          <form id="score-form">
+            <table>
+              <caption>Топ-10</caption>
+              <thead><tr><th scope="col">Место</th><th scope="col">Имя</th><th scope="col">Очки</th></tr></thead>
+              <tbody id="leaderboard-list"></tbody>
+            </table>
+            <input id="score-name" name="name" aria-label="Имя до восьми символов" autocomplete="off" maxlength="24" placeholder="Введи имя" disabled hidden>
+            <p id="leaderboard-message" role="status"></p>
+            <p id="score-error" role="alert"></p>
+            <div class="campaign-board-actions">
+              <button type="submit" class="continue-option" id="save-score" hidden>Сохранить</button>
+              <button type="button" class="continue-option" id="retry-leaderboard" hidden>Повторить</button>
+              <button type="button" class="continue-option" id="skip-score">В меню</button>
+            </div>
+          </form>
         </div>
       </section>
 
@@ -180,23 +208,6 @@
     </filter>
   </svg>
   <audio id="song" src="assets/track.mp3" preload="metadata" crossorigin="anonymous"></audio>
-  <dialog class="record-dialog" id="submit-score" aria-labelledby="submit-score-title">
-    <h2 id="submit-score-title">Сохранить рекорд</h2>
-    <p>Очки <strong id="submit-score-value"></strong></p>
-    <form id="score-form">
-      <label for="score-name">Имя до 8 символов</label>
-      <input id="score-name" name="name" autocomplete="off" maxlength="16" required autofocus>
-      <p id="score-error" role="alert"></p>
-      <button type="submit">Сохранить</button>
-      <button type="button" id="skip-score">Пропустить</button>
-    </form>
-  </dialog>
-  <dialog class="record-dialog" id="leaderboard" aria-labelledby="leaderboard-title">
-    <h2 id="leaderboard-title">Рекорды</h2>
-    <p id="leaderboard-message" role="status"></p>
-    <ol id="leaderboard-list"></ol>
-    <button type="button" id="close-leaderboard">Закрыть</button>
-  </dialog>
 </body>
 </html>
 

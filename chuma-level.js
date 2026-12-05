@@ -436,5 +436,5 @@
 
   const api = { duration, openingDuration, prologue, taxiOffset, droneFlight, createTimeline, createRun, cameraAt, cueAt };
   if (typeof module === "object") module.exports = api;
-  else root.ChumaLevel = api;
+  root.ChumaLevel = api;
 })(globalThis);

@@ -306,11 +306,8 @@
   }
 
   async function loadSheet(path,w,h) {
-    const image=new Image();
-    image.src=path;
-    await image.decode?.();
-    const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
-    if (width!==w || height!==h) throw new Error("Invalid flight actor atlas dimensions");
+    const image=await globalThis.ChumaImages.load(path);
+    if (image.naturalWidth!==w || image.naturalHeight!==h) throw new Error(`Invalid flight actor atlas dimensions for ${path}`);
     return image;
   }
 

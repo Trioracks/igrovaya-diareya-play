@@ -92,10 +92,8 @@
   }
 
   async function asset(path, width, height) {
-    const image = new Image();
-    image.src = `assets/${path}`;
-    await image.decode();
-    if (image.width !== width || image.height !== height) throw new Error(`Unexpected size for ${path}`);
+    const image = await globalThis.ChumaImages.load(`assets/${path}`);
+    if (image.naturalWidth !== width || image.naturalHeight !== height) throw new Error(`Unexpected size for ${path}`);
     return image;
   }
 

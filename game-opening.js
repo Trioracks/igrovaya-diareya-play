@@ -191,6 +191,15 @@
       });
     }
 
+    function setMenuVolume(fraction, preview = false) {
+      menu.volume = fraction;
+      if (preview && fraction > 0) {
+        const feedback = new Audio(confirmCue.src);
+        feedback.volume = sceneFxVolume.confirm * fraction;
+        feedback.play().catch(() => {});
+      }
+    }
+
     function resumeOpeningAudio(event) {
       if (!autoplayBlocked || start.contains(event.target)) return;
       if (screen.dataset.state === "menu") {
@@ -460,7 +469,7 @@
     });
 
     return {
-      startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare,
+      startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare, setMenuVolume,
       cancelBoot() {
         cancelAnimationFrame(frame);
         bootActive = false;

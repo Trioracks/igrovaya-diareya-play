@@ -50,45 +50,39 @@
 @media (prefers-reduced-motion: reduce) {
   .screen[data-state="loss-transition"] .continue-screen { animation: none; }
 }
-.record-dialog {
-  color: #fff5dc;
-  background: #171112;
-  border: 2px solid #dabc73;
-  padding: 1.25rem;
-  width: min(28rem, calc(100vw - 3rem));
-}
-
-.record-dialog::backdrop {
-  background: rgb(0 0 0 / 75%);
-}
-
-.record-dialog label,
-.record-dialog input {
+.screen .campaign-board {
   display: block;
-  margin-bottom: .5rem;
+  z-index: 4;
+  overflow: auto;
+  padding: 1.2cqw 1rem;
+  font-size: clamp(9px, 1.6cqw, 15px);
 }
-
-.record-dialog input,
-.record-dialog button {
+.campaign-board-inner { width: min(100%, 34rem); margin: 0 auto; }
+.campaign-board h2 { color: #bbdc9e; font-weight: normal; text-align: center; }
+.campaign-board-score { color: #9db58b; text-align: center; padding: .5em 0; }
+.campaign-board strong { color: #e1efc9; font-weight: normal; }
+.campaign-board table { width: 100%; color: #e1efc9; border-collapse: collapse; table-layout: fixed; }
+.campaign-board caption { padding: .35em 0; color: #bbdc9e; }
+.campaign-board thead { color: #9db58b; border-block: 1px solid #29382c; }
+.campaign-board th, .campaign-board td { font-weight: normal; text-align: left; padding: .07em .45em; }
+.campaign-board th:first-child { width: 24%; }
+.campaign-board th:last-child { width: 28%; }
+.campaign-board :is(th, td):last-child { text-align: right; }
+.campaign-board tbody tr[data-player] { color: #e1ff9d; background: #131e13; }
+.campaign-board input {
+  width: 100%;
+  color: #e1ff9d;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #a7e56b;
+  border-radius: 0;
   font: inherit;
 }
-
-#open-leaderboard {
-  position: absolute;
-  left: 5.5%;
-  bottom: 34%;
-  font-size: clamp(7px, 1.3cqw, 15px);
+.campaign-board-actions { display: flex; justify-content: center; flex-wrap: wrap; }
+.campaign-board-actions .continue-option { padding-inline: .7em; }
+.campaign-board-actions button:focus-visible, .campaign-board input:focus-visible { outline: 1px solid #a7e56b; }
+.campaign-board #leaderboard-message, .campaign-board #score-error { text-align: center; font: 13px/1.35 system-ui, sans-serif; color: #bbdc9e; text-transform: none; }
+@media (pointer: coarse) {
+  .campaign-board input { font: 16px/1.1 system-ui, sans-serif; min-height: 44px; }
+  .campaign-board-actions button { min-height: 44px; }
 }
-
-#offline-status,
-#leaderboard-status {
-  position: absolute;
-  right: 3%;
-  bottom: 4%;
-  color: #d3efaa;
-  background: #171112;
-  margin: 0;
-  font-size: clamp(7px, 1.25cqw, 13px);
-}
-
-#leaderboard-status { bottom: 9%; }

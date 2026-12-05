@@ -5,15 +5,15 @@
     "screen", "world", "song", "launch", "start", "loading", "error", "intro",
     "boot-menu", "cutscene", "level-title", "game-options", "game-help", "hud",
     "score", "lives", "tap-hint", "life-award", "life-award-label", "flight-heart",
-    "pause", "paused", "resume", "restart",
+    "pause", "paused", "resume", "restart", "pause-exit",
     "victory-banner", "game-over", "game-over-menu", "game-over-record", "continue-count", "run-continue", "run-exit",
     "finished", "total", "dodges", "hits", "best", "replay", "mute", "chuma-campaign",
   ];
   const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
-  const song = ui.song;
-  const songEvents = new AbortController();
-  const songListener = { signal: songEvents.signal };
-  const tapeStop = window.GameTapeStop.create(song);
+  let song = ui.song;
+  const runnerTrack = song.getAttribute("src");
+  let songEvents;
+  let tapeStop = window.GameTapeStop.create(song);
   const { makeLevel, droneCrash, emergencyTraffic, lightning, bridge, jungleCombat, storyCues, storyTransitions } = window.FirstLevel;
   const { createRun, createSongClock, RESPAWN_GUARD } = window.RunnerCore;
   const leaderboard = window.GameLeaderboard;
@@ -153,6 +153,10 @@
     } finally {
       if (phase === "loss-transition") {
         song.pause();
+        if (continues === 0) {
+          endRun("Game Over");
+          return;
+        }
         setText(ui["game-over-record"], scoreText(highScore));
         setText(ui["continue-count"], String(continues).padStart(2, "0"));
         continueButton.disabled = continues === 0;
@@ -160,7 +164,6 @@
         markLossOption(selected);
         displayPhase("game-over");
         selected.focus({ preventScroll: true });
-        if (continues === 0) exitButton.click();
       }
     }
   }
@@ -168,7 +171,7 @@
   function finish() {
     if (phase !== "running") return;
     cancelAnimationFrame(frameId);
-    const { score, dodges, hits, best } = run.state;
+    const { score } = run.state;
     rememberScore(score);
     if (run.state.lives === 0 || run.state.phase === "lost") {
       leaderboard.finishAttempt(run.state, "death");
@@ -178,33 +181,67 @@
     }
     song.pause();
     const cleared = run.state.phase === "finished" && Number.isFinite(run.state.finishContactAt);
-    leaderboard.finishAttempt(run.state, cleared ? "clear" : "exit");
+    leaderboard.finishAttempt(run.state, cleared ? "clear" : "game_over");
     if (cleared) {
-      displayPhase("finished");
-      leaderboard.offer(run.state, null, () => {
-        songEvents.abort();
-        const frame = ui["chuma-campaign"];
-        let startChuma;
-        frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
-        frame.campaignAudio = campaignAudio;
-        frame.campaignTelemetry = kind => leaderboard.record(kind, 0);
-        frame.src = "chuma.html?v=chapter-three";
-        opening.startInterlude(() => {
-          displayPhase("chuma");
-          ui.screen.hidden = true;
-          frame.hidden = false;
-          startChuma();
-        });
-      }, { retainSession: true });
-      return;
+      startChuma();
+    } else {
+      endRun("Game Over");
     }
-    ui.total.textContent = scoreText(score);
-    ui.dodges.textContent = String(dodges);
-    ui.hits.textContent = String(hits);
-    ui.best.textContent = String(best);
-    displayPhase("finished");
-    ui.replay.focus({ preventScroll: true });
-    leaderboard.offer(run.state, null, () => ui.replay.focus({ preventScroll: true }));
+  }
+
+  function startChuma() {
+    songEvents.abort();
+    const frame = ui["chuma-campaign"];
+    let startChapter;
+    frame.campaignStart = new Promise(resolve => { startChapter = resolve; });
+    frame.campaignAudio = campaignAudio;
+    frame.campaignTelemetry = kind => leaderboard.record(kind, 0);
+    frame.campaignFlow = {
+      remaining: () => continues,
+      consume() {
+        if (!continues) return false;
+        continues--;
+        return true;
+      },
+      attempt: (level, proof, score) => leaderboard.chapterAttempt(level, proof, score),
+      end(heading) {
+        if (phase !== "chuma") return;
+        if (heading === "Game Over") leaderboard.record("game_over", 0);
+        endRun(heading);
+      },
+    };
+    frame.src = "chuma.html?v=campaign-records";
+    opening.startInterlude(() => {
+      displayPhase("chuma");
+      ui.screen.hidden = true;
+      frame.hidden = false;
+      startChapter();
+    });
+  }
+
+  function returnToMenu(focus = ui.start) {
+    opening.enterMenu();
+    focus.focus({ preventScroll: true });
+  }
+
+  function endRun(heading) {
+    if (leaderboard.modalOpen) return;
+    tapeStop.cancel();
+    song.pause();
+    if (phase === "chuma") {
+      const frame = ui["chuma-campaign"];
+      frame.hidden = true;
+      frame.removeAttribute("src");
+      const next = song.cloneNode(false);
+      next.src = runnerTrack;
+      song.replaceWith(next);
+      song = ui.song = next;
+      tapeStop = window.GameTapeStop.create(song);
+      listenToRunnerTrack();
+      ui.screen.hidden = false;
+    }
+    displayPhase("records");
+    leaderboard.offer(heading, returnToMenu);
   }
 
   function acceptEvents() {
@@ -475,6 +512,27 @@
   }
 
   const opening = window.GameOpening.create({ setPhase: displayPhase, onRun: startNewRun, reducedMotion });
+  const volumeButton = document.querySelector("#opening-volume");
+  const volumeValue = document.querySelector("#opening-volume-value");
+  const recordsButton = document.querySelector("#open-leaderboard");
+  let menuVolume = 70;
+  try {
+    const stored = localStorage.getItem("plata-goblina.menu-volume");
+    if (/^(?:[0-9]0|0|100)$/.test(stored)) menuVolume = Number(stored);
+  } catch { /* The menu volume still works for this page. */ }
+  volumeValue.textContent = menuVolume + "%";
+  opening.setMenuVolume(menuVolume / 100);
+  volumeButton.addEventListener("click", () => {
+    menuVolume = (menuVolume + 10) % 110;
+    opening.setMenuVolume(menuVolume / 100, true);
+    volumeValue.textContent = menuVolume + "%";
+    try { localStorage.setItem("plata-goblina.menu-volume", String(menuVolume)); } catch {}
+  });
+  recordsButton.addEventListener("click", () => {
+    if (phase !== "menu") return;
+    displayPhase("records");
+    leaderboard.openBoard("Рекорды", () => returnToMenu(recordsButton));
+  });
   ui.start.addEventListener("click", () => {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (AudioContext) {
@@ -502,13 +560,14 @@
     startRun();
   });
   exitButton.addEventListener("click", () => {
-    if (phase !== "game-over" || busy || leaderboard.modalOpen) return;
-    tapeStop.cancel();
-    if (continues > 0) leaderboard.record("quit", run.state.time);
-    leaderboard.offer(run.state, "exit", () => {
-      opening.enterMenu();
-      ui.start.focus({ preventScroll: true });
-    });
+    if (phase !== "game-over" || busy) return;
+    leaderboard.record("quit", run.state.time);
+    endRun("Итог забега");
+  });
+  ui["pause-exit"].addEventListener("click", () => {
+    if (phase !== "paused" || busy) return;
+    leaderboard.finishAttempt(run.state, "quit", "exit");
+    endRun("Итог забега");
   });
   ui.pause.addEventListener("click", pause);
   ui.resume.addEventListener("click", resume);
@@ -524,7 +583,14 @@
     act();
   });
   document.addEventListener("keydown", event => {
-    if (leaderboard.modalOpen || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (leaderboard.modalOpen) {
+      if (event.code === "Escape") {
+        event.preventDefault();
+        leaderboard.closeBoard();
+      }
+      return;
+    }
     if (phase === "game-over") {
       if (event.code === "ArrowDown" || event.code === "ArrowUp") {
         event.preventDefault();
@@ -551,25 +617,30 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pause();
   });
-  song.addEventListener("waiting", () => { waitingForAudio = true; stopSceneSounds(); }, songListener);
-  song.addEventListener("playing", () => {
-    waitingForAudio = false;
-    if (effectsOn && (phase === "running" || phase === "paused")) foundryAudio.resume(song.currentTime, chart);
-    clock.reset(song.currentTime, performance.now() / 1000);
-  }, songListener);
-  song.addEventListener("ended", () => {
-    if (phase !== "running") return;
-    cancelAnimationFrame(frameId);
-    run.advance(window.RankedRun.duration);
-    acceptEvents();
-    render();
-    finish();
-  }, songListener);
-  song.addEventListener("error", () => {
-    cancelAnimationFrame(frameId);
-    if (phase === "running" || phase === "paused") opening.enterMenu();
-    showError("Файл песни не открылся.");
-  }, songListener);
+  function listenToRunnerTrack() {
+    songEvents = new AbortController();
+    const options = { signal: songEvents.signal };
+    song.addEventListener("waiting", () => { waitingForAudio = true; stopSceneSounds(); }, options);
+    song.addEventListener("playing", () => {
+      waitingForAudio = false;
+      if (effectsOn && (phase === "running" || phase === "paused")) foundryAudio.resume(song.currentTime, chart);
+      clock.reset(song.currentTime, performance.now() / 1000);
+    }, options);
+    song.addEventListener("ended", () => {
+      if (phase !== "running") return;
+      cancelAnimationFrame(frameId);
+      run.advance(window.RankedRun.duration);
+      acceptEvents();
+      render();
+      finish();
+    }, options);
+    song.addEventListener("error", () => {
+      cancelAnimationFrame(frameId);
+      if (phase === "running" || phase === "paused") opening.enterMenu();
+      showError("Файл песни не открылся.");
+    }, options);
+  }
+  listenToRunnerTrack();
 
   ui.launch.addEventListener("click", () => {
     ui.launch.hidden = true;

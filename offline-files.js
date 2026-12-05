@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "e4947f72bd1147b7",
+  "version": "242816c3a7a52650",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -267,6 +267,7 @@ self.OFFLINE_BUNDLE = {
     "./chuma-foyer.js",
     "./chuma-game.js",
     "./chuma-hud.js",
+    "./chuma-images.js",
     "./chuma-koba-cues.js",
     "./chuma-koba-flight.js",
     "./chuma-koba-street.js",
@@ -333,6 +334,7 @@ self.OFFLINE_BUNDLE = {
     "./level3/runner-sprites.js",
     "./level3/runner-view.js",
     "./level3/runner-world.js",
+    "./menu-preview.css",
     "./ranked-run.js"
   ]
 };

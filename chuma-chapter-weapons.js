@@ -203,11 +203,7 @@
   }
   function create() {
     let atlas;
-    const image=src=>{
-      const asset=new Image();
-      asset.src=src;
-      return asset.decode().then(()=>asset);
-    };
+    const image=globalThis.ChumaImages.load;
     const ready=Promise.all([image("assets/chuma-goblin-shotgun.png"),image("assets/chuma-goblin-automatic.png"),
       image("assets/chuma-shared-launcher.png")]).then(([shotgun,automatic,rocket])=>{
         const launcher=launcherAtlas(rocket);

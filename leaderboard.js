@@ -3,15 +3,22 @@
   const prefix = "igrovaya.leaderboard.";
   const { version, toTick } = window.RankedRun;
   const origin = window.LeaderboardApiOrigin;
-  const scoreDialog = document.querySelector("#submit-score");
-  const scoresDialog = document.querySelector("#leaderboard");
+  const scoreLabel = document.querySelector("#submit-score");
+  const board = document.querySelector("#leaderboard");
+  const title = document.querySelector("#leaderboard-title");
+  const form = document.querySelector("#score-form");
   const nameInput = document.querySelector("#score-name");
   const status = document.querySelector("#leaderboard-status");
   const offlineStatus = document.querySelector("#offline-status");
   const formError = document.querySelector("#score-error");
+  const message = document.querySelector("#leaderboard-message");
   const list = document.querySelector("#leaderboard-list");
+  const saveButton = document.querySelector("#save-score");
+  const skipButton = document.querySelector("#skip-score");
+  const retryButton = document.querySelector("#retry-leaderboard");
   let session;
-  let onClose;
+  let screen;
+  let requestId = 0;
   let flushing = false;
   let retry;
   let delay = 3000;
@@ -35,13 +42,16 @@
   }
 
   async function send(path, payload) {
-    const options = { signal: AbortSignal.timeout(6000) };
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    const options = { signal: controller.signal };
     if (payload) {
       options.method = "POST";
       options.headers = { "Content-Type": "application/json" };
       options.body = JSON.stringify(payload);
     }
-    return fetch(origin + "/api/" + path, options);
+    try { return await fetch(origin + "/api/" + path, options); }
+    finally { clearTimeout(timeout); }
   }
 
   function remove(key) {
@@ -58,10 +68,23 @@
         const score = read(key);
         if (!score) continue;
         const response = await send("scores", score);
-        if (!response.ok && response.status !== 400) throw new Error("Retry score");
+        if (!response.ok && ![400, 409].includes(response.status)) throw new Error("Retry score");
+        const result = await response.json().catch(() => ({}));
         remove(key);
-        status.textContent = response.ok ? "Рекорд опубликован" : "Рекорд отклонён сервером";
-        if (response.ok && scoresDialog.open) void showScores();
+        const saved = response.ok && result.saved !== false;
+        const resultText = saved ? "Рекорд сохранён" : response.status === 409 || result.saved === false
+          ? "Этот результат уже вне топ-10" : "Сервер не смог подтвердить результат";
+        status.textContent = resultText;
+        if (screen) {
+          if (screen.submitted?.runId === score.runId) {
+            screen.feedback = resultText;
+            if (!saved) {
+              screen.rejected = true;
+              screen.submitted = undefined;
+            }
+          }
+          void refreshScores();
+        }
       }
       for (const key of entries("event")) {
         const batch = read(key);
@@ -110,7 +133,7 @@
   }
 
   function start() {
-    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, score: 0, attempts: [] };
+    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, score: 0, attempts: [], chapter2: [], chapter3: [] };
     startAttempt();
   }
 
@@ -134,84 +157,143 @@
     }
   }
 
-  function finishAttempt(state, reason) {
+  function finishAttempt(state, reason, outcome) {
     if (!session) return;
     const end = state.time >= window.FirstLevel.duration ? window.RankedRun.duration
       : Math.round(state.time * 120);
-    if (end > 0) session.attempts.push({ end, taps: session.taps.filter(tick => tick <= end) });
+    if (end > 0 || outcome === "exit") {
+      session.attempts.push({ end, taps: session.taps.filter(tick => tick <= end), ...(outcome && { outcome }) });
+    }
     session.score = Math.max(session.score, state.score);
     record(reason, state.time);
   }
 
-  function offer(state, reason, complete, { retainSession = false } = {}) {
-    if (!session?.attempts.length || scoreDialog.open) { complete(); return; }
-    if (reason) record(reason, state.time);
-    document.querySelector("#submit-score-value").textContent = String(session.score);
-    formError.textContent = "";
-    nameInput.value = "";
-    onClose = () => {
-      if (!retainSession) session = undefined;
-      complete();
-    };
-    scoreDialog.showModal();
+  function chapterAttempt(level, attempt, score) {
+    if (!session || !Number.isSafeInteger(score) || score < 0) return;
+    const attempts = session["chapter" + level];
+    if (attempts && attempts.length < 4) attempts.push({ attempt, score });
   }
 
-  scoreDialog.addEventListener("close", () => {
-    const complete = onClose;
-    onClose = undefined;
-    complete?.();
-  });
-  document.querySelector("#skip-score").addEventListener("click", () => scoreDialog.close());
-  document.querySelector("#score-form").addEventListener("submit", event => {
-    event.preventDefault();
-    const name = nameInput.value.normalize("NFC").trim();
-    if (!/^[\p{L}\p{N}_-]{1,8}$/u.test(name)) {
-      formError.textContent = "Введите до 8 букв или цифр. Можно использовать дефис и подчёркивание.";
-      return;
-    }
-    const { runId, attempts } = session;
-    if (!write("score." + runId, { runId, version, name, attempts })) {
-      formError.textContent = "Браузер не смог сохранить рекорд. Можно попробовать ещё раз или пропустить.";
-      return;
-    }
-    status.textContent = "Рекорд сохранён, ждёт отправки";
-    scoreDialog.close();
-    void flush();
-  });
-
-  function renderScores(scores) {
-    list.replaceChildren(...scores.map(({ name, score }) => {
-      const row = document.createElement("li");
-      row.textContent = name + " — " + score;
-      return row;
-    }));
+  function totalScore() {
+    return session ? session.score + Math.max(0, ...session.chapter2.map(item => item.score)) +
+      Math.max(0, ...session.chapter3.map(item => item.score)) : 0;
   }
 
-  async function showScores() {
-    const message = document.querySelector("#leaderboard-message");
-    const cached = read("cached");
-    renderScores(cached || []);
-    message.textContent = "Загружаем рекорды…";
+  function renderBoard() {
+    const entries = screen.scores.slice(0, 10);
+    const placing = screen.proposal ? entries.filter(entry => entry.score >= screen.proposal.score).length : 10;
+    const canEnter = placing < 10 && !screen.loading && !screen.submitted && !screen.rejected;
+    const ownEntry = canEnter ? screen.proposal : screen.submitted;
+    if (ownEntry && !entries.some(entry => entry.name === ownEntry.name && entry.score === ownEntry.score)) {
+      entries.splice(entries.filter(entry => entry.score >= ownEntry.score).length, 0, ownEntry);
+    }
+
+    const inputWasFocused = document.activeElement === nameInput;
+    form.append(nameInput);
+    list.replaceChildren();
+    for (let index = 0; index < 10; index++) {
+      const entry = entries[index];
+      const row = list.insertRow();
+      if (entry === ownEntry && ownEntry) row.dataset.player = "";
+      row.insertCell().textContent = String(index + 1).padStart(2, "0");
+      const nameCell = row.insertCell();
+      if (canEnter && entry === ownEntry) nameCell.append(nameInput);
+      else nameCell.textContent = entry?.name ?? "—";
+      row.insertCell().textContent = entry?.score ?? "—";
+    }
+    nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
+    if (inputWasFocused && canEnter) nameInput.focus({ preventScroll: true });
+    skipButton.textContent = canEnter ? "Пропустить" : "В меню";
+    retryButton.hidden = !screen.failed;
+    message.textContent = screen.feedback ?? (screen.loading ? "Загружаем топ-10…"
+      : screen.failed ? (screen.scores.length ? "Последняя загруженная таблица. Связь с сервером недоступна."
+        : "Связь с сервером недоступна. Можно повторить.")
+      : screen.proposal && placing === 10 ? "Результат вне топ-10."
+      : screen.scores.length ? "" : "Пока нет записей.");
+  }
+
+  async function refreshScores() {
+    const id = ++requestId;
     try {
       const response = await send("scores");
       if (!response.ok) throw new Error("Leaderboard unavailable");
       const { scores } = await response.json();
+      if (!Array.isArray(scores)) throw new Error("Incomplete leaderboard");
       write("cached", scores);
-      renderScores(scores);
-      message.textContent = scores.length ? "" : "Пока нет записей.";
+      if (screen && id === requestId) {
+        Object.assign(screen, { scores, failed: false, loading: false });
+        renderBoard();
+      }
     } catch {
-      message.textContent = cached ? "Последняя загруженная таблица." : "Таблица недоступна.";
+      if (screen && id === requestId) {
+        Object.assign(screen, { failed: true, loading: false });
+        renderBoard();
+      }
     }
   }
 
-  document.querySelector("#open-leaderboard").addEventListener("click", () => {
-    scoresDialog.showModal();
-    void showScores();
+  function openBoard(heading, complete, proposal) {
+    const cached = read("cached");
+    screen = { complete, proposal, scores: Array.isArray(cached) ? cached : [], loading: true };
+    title.textContent = heading;
+    scoreLabel.hidden = !proposal;
+    if (proposal) document.querySelector("#submit-score-value").textContent = String(proposal.score);
+    formError.textContent = "";
+    nameInput.value = "";
+    board.hidden = false;
+    renderBoard();
+    skipButton.focus({ preventScroll: true });
+    void refreshScores();
+  }
+
+  function offer(heading, complete) {
+    openBoard(heading, complete, session?.attempts.length ? { score: totalScore() } : undefined);
+  }
+
+  function closeBoard() {
+    if (!screen) return;
+    const { complete, proposal } = screen;
+    if (proposal) session = undefined;
+    screen = undefined;
+    requestId++;
+    board.hidden = true;
+    complete();
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (nameInput.disabled || !session) return;
+    const name = nameInput.value.normalize("NFC").trim();
+    if (!/^[\p{L}\p{N}_-]{1,8}$/u.test(name)) {
+      formError.textContent = "Имя до 8 букв или цифр. Можно добавить дефис или подчёркивание.";
+      return;
+    }
+    const { runId, attempts, chapter2, chapter3 } = session;
+    const score = screen.proposal.score;
+    if (!write("score." + runId, { runId, version, name, attempts,
+      chapter2: chapter2.map(item => item.attempt), chapter3: chapter3.map(item => item.attempt) })) {
+      formError.textContent = "Браузер не смог сохранить результат на устройстве.";
+      return;
+    }
+    screen.submitted = { runId, name, score };
+    screen.feedback = "Результат сохранён на устройстве. Ждём подтверждения сервера.";
+    formError.textContent = "";
+    renderBoard();
+    skipButton.focus({ preventScroll: true });
+    void flush();
   });
-  document.querySelector("#close-leaderboard").addEventListener("click", () => scoresDialog.close());
-  window.addEventListener("online", flush);
+  nameInput.addEventListener("input", () => {
+    const characters = Array.from(nameInput.value.normalize("NFC"));
+    if (characters.length > 8) nameInput.value = characters.slice(0, 8).join("");
+    formError.textContent = "";
+  });
+  skipButton.addEventListener("click", closeBoard);
+  retryButton.addEventListener("click", () => { void refreshScores(); });
+  window.addEventListener("online", () => {
+    void flush();
+    if (screen) void refreshScores();
+  });
   window.addEventListener("pageshow", flush);
-  window.addEventListener("offline", () => { if (scoresDialog.open) void showScores(); });
   if ("serviceWorker" in navigator) {
     offlineStatus.textContent = "Загружаем файлы для офлайн-игры…";
     navigator.serviceWorker.register("./offline-worker.js", { updateViaCache: "none" })
@@ -228,8 +310,8 @@
       .catch(() => { offlineStatus.textContent = "Офлайн-копия пока недоступна"; });
   }
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
-  window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, offer, record, toTick,
-    get modalOpen() { return scoreDialog.open || scoresDialog.open; } };
+  window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, offer, openBoard, closeBoard, record, toTick,
+    get modalOpen() { return !board.hidden; } };
   queueEvent(crypto.randomUUID(), { seq: 1, attempt: 1, at: 0, kind: "visit", cause: null, value: null });
   void flush();
 })();

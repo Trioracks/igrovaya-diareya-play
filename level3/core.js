@@ -239,5 +239,5 @@
 
   const exported = { createRun };
   if (typeof module !== 'undefined') module.exports = exported;
-  else root.Level3Core = exported;
+  root.Level3Core = exported;
 })(globalThis);

@@ -548,9 +548,7 @@
     "mutant", "collector", "skeleton", "guard", "apothecary"];
 
   async function loadActorFrames(frames) {
-    const sheet = new Image();
-    sheet.src = "assets/chuma-actors.png";
-    await sheet.decode();
+    const sheet = await globalThis.ChumaImages.load("assets/chuma-actors.png");
     const size = 80;
     if (sheet.naturalWidth !== size * 3 || sheet.naturalHeight !== size * atlasActors.length) {
       throw new Error("Invalid Chuma actor atlas dimensions");

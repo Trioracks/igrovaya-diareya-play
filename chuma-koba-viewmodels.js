@@ -80,12 +80,6 @@
       (layout.y+layout.height*y/rifleSize[1])/layout.tileHeight];
   }
 
-  function sourceImage(path) {
-    const image=new Image();
-    image.src=path;
-    return image.decode().then(()=>image);
-  }
-
   function spriteTile(source,[x,y,w,h],width,height) {
     return canvas(width,height,ctx=>{
       ctx.imageSmoothingEnabled=true;
@@ -556,6 +550,7 @@
 
   function create() {
     let hands,shoe,landingBoots;
+    const sourceImage=globalThis.ChumaImages.load;
     const ready=Promise.all([
       sourceImage("assets/chuma-koba-hands.png"),
       sourceImage("assets/chuma-koba-poses.png"),

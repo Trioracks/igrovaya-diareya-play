@@ -7,10 +7,18 @@
   const canvas = elements.scene;
   const ctx = canvas.getContext('2d', { alpha: false });
   const campaign = window.frameElement?.campaign;
+  const campaignFlow = campaign?.flow;
   let campaignStarted = false;
   let campaignEnded = false;
+  let scoreTaps = [];
+  let attemptRecorded = false;
   function campaignEvent(kind) {
     if (mode === 'play' && !campaignEnded) campaign?.telemetry?.(kind);
+  }
+  function recordAttempt(outcome, frame = run.frame()) {
+    if (!campaignFlow || mode !== 'play' || !campaignStarted || attemptRecorded) return;
+    campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps }, frame.score);
+    attemptRecorded = true;
   }
   const track = campaign?.track ?? elements.track;
   const trackSource = new URL(elements.track.dataset.src, location.href).href;
@@ -209,8 +217,15 @@
     } else {
       track.pause();
       track.playbackRate = 1;
+      if (campaignFlow?.remaining() === 0 && mode === 'play') {
+        campaignFlow.end('Game Over');
+        return;
+      }
       elements['defeat-title'].textContent = runner ? 'Жизни закончились' : 'Нокаут';
       elements['defeat-score'].value = points(frame.score);
+      const remaining = document.getElementById('defeat-continues');
+      remaining.hidden = !campaignFlow || mode !== 'play';
+      if (!remaining.hidden) remaining.querySelector('output').value = String(campaignFlow.remaining()).padStart(2, '0');
       panel('defeated');
       elements.continue.focus();
     }
@@ -218,13 +233,19 @@
 
   function finish(frame) {
     if (frame.phase === 'complete') {
+      recordAttempt('complete', frame);
       campaignEvent('campaign_clear');
       if (mode === 'play') campaignEnded = true;
       track.pause();
+      if (campaignFlow && mode === 'play') {
+        campaignFlow.end('Game Clear');
+        return;
+      }
       elements['result-score'].value = points(frame.score);
       panel('complete');
       elements.replay.focus();
     } else {
+      recordAttempt('failed', frame);
       campaignEvent('stage3_death');
       panel('loss-transition');
       holdEffect = performance.now();
@@ -250,6 +271,8 @@
   async function begin(nextMode, checkpoint) {
     cancelAnimationFrame(frameHandle);
     mode = nextMode;
+    scoreTaps = [];
+    attemptRecorded = false;
     run = Level3Core.createRun(chart, { mode, checkpoint });
     track.pause();
     track.playbackRate = 1;
@@ -312,7 +335,9 @@
 
   function tap() {
     if (state !== 'running') return;
-    run.tap(timeFromTrack(performance.now()));
+    const time = Math.min(chart.duration, Math.max(timeFromTrack(performance.now()), run.frame().time));
+    if (campaignFlow && mode === 'play') scoreTaps.push(time);
+    run.tap(time);
   }
 
   function inspect({ at, scene, event: eventId, miss } = {}) {
@@ -340,13 +365,16 @@
   elements.watch.addEventListener('click', () => begin('watch'));
   elements.replay.addEventListener('click', titleScreen);
   for (const exit of [elements.exit, elements['pause-exit']]) exit.addEventListener('click', () => {
+    recordAttempt('exit');
     campaignEvent('stage3_exit');
     if (mode === 'play') campaignEnded = true;
-    titleScreen();
+    if (campaignFlow && mode === 'play') campaignFlow.end('Итог забега');
+    else titleScreen();
   });
   elements.pause.addEventListener('click', pause);
   elements.resume.addEventListener('click', resume);
   elements.continue.addEventListener('click', () => {
+    if (state !== 'defeated' || (campaignFlow && mode === 'play' && !campaignFlow.consume())) return;
     campaignEvent('stage3_continue');
     void begin(mode, run.checkpoint);
   });

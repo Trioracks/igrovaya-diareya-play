@@ -485,9 +485,7 @@
   }
 
   function loadAirframe() {
-    const image=new Image();
-    image.src="assets/chuma-boss-helicopter.png";
-    return image.decode().then(()=>{ airframeArt=image; });
+    return globalThis.ChumaImages.load("assets/chuma-boss-helicopter.png").then(image=>{ airframeArt=image; });
   }
 
   function bossAirframe(hits) {
@@ -1095,9 +1093,7 @@
   }
 
   function loadKoba() {
-    const source=new Image();
-    source.src="assets/chuma-koba-poses.png";
-    return source.decode().then(()=>{
+    return globalThis.ChumaImages.load("assets/chuma-koba-poses.png").then(source=>{
       if (source.naturalWidth!==3*cellSize || source.naturalHeight!==2*cellSize) {
         throw new Error("Invalid Chuma Koba atlas dimensions");
       }

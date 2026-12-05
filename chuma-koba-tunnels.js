@@ -321,9 +321,7 @@
 
   function readPoses(url) {
     if (typeof Image==="undefined") return Promise.resolve([]);
-    const source=new Image();
-    source.src=url;
-    return source.decode().then(()=>{
+    return globalThis.ChumaImages.load(url).then(source=>{
       if (source.naturalWidth!==1536 || source.naturalHeight!==1024) throw new Error(`Invalid atlas ${url}`);
       const sheet=document.createElement("canvas");
       sheet.width=1536; sheet.height=1024;

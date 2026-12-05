@@ -38,19 +38,10 @@
     return art.get(key);
   }
 
-  const sheet=new Image();
-  sheet.src="assets/chuma-goblin-poses.png";
-  const pilots=new Image();
-  pilots.src="assets/chuma-dog-pilot.png";
-  const loadArt=async name=>{
-    const image=new Image();
-    image.src=`assets/${name}.png`;
-    await image.decode();
-    return image;
-  };
-  const ready=Promise.all([sheet.decode(),pilots.decode(),loadArt("chuma-courtyard-bus"),
+  const loadArt=name=>globalThis.ChumaImages.load(`assets/${name}.png`);
+  const ready=Promise.all([loadArt("chuma-goblin-poses"),loadArt("chuma-dog-pilot"),loadArt("chuma-courtyard-bus"),
     loadArt("chuma-courtyard-mural"),loadArt("chuma-cockpit-rim"),loadArt("chuma-courtyard-flames"),
-    loadArt("chuma-courtyard-smoke")]).then(([, ,bus,mural,rim,flames,smoke])=>{
+    loadArt("chuma-courtyard-smoke")]).then(([sheet,pilots,bus,mural,rim,flames,smoke])=>{
     if (sheet.naturalWidth!==2172 || sheet.naturalHeight!==724) throw new Error("Invalid Goblin poses");
     const horizontal=[137,34,132], width=594, y=29, height=678;
     goblinPoses=horizontal.map((offset,i)=>picture(`goblin-pose-${i}`,149,170,

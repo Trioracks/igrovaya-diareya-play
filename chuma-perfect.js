@@ -824,5 +824,5 @@
 
   const api = { phases, actionWindows, create, reloadDuration, interactionTiming, doorTiming, stairFight, shotgunTiming, automaticTiming };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.ChumaPerfect = api;
+  root.ChumaPerfect = api;
 })(globalThis);

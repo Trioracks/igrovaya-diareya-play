@@ -136,5 +136,5 @@
   });
   const api={handover,start,end,toStory,toMusic,phases,cockpit,street,branches};
   if (typeof module!=="undefined" && module.exports) module.exports=api;
-  else root.ChumaKobaCues=api;
+  root.ChumaKobaCues=api;
 })(typeof globalThis==="undefined" ? window : globalThis);

@@ -6,10 +6,24 @@
   const overlay = document.querySelector("#overlay");
   const ctx = overlay.getContext("2d");
   const campaignFrame = window.frameElement?.id === "chuma-campaign" ? window.frameElement : null;
+  const campaignFlow = campaignFrame?.campaignFlow;
   let campaignStarted = false;
   let campaignFinished = false;
+  let scoreActions = [];
+  let attemptRecorded = false;
   function campaignEvent(kind) {
     if (interactive && !campaignFinished) campaignFrame?.campaignTelemetry?.(kind);
+  }
+
+  function recordAttempt(outcome) {
+    if (!campaignFlow || !interactive || !campaignStarted || attemptRecorded) return;
+    const state = perfect?.snapshot() ?? run.state;
+    campaignFlow.attempt(2, { end: state.time, outcome, actions: scoreActions }, state.score);
+    attemptRecorded = true;
+  }
+
+  function scoreAction(kind, time) {
+    if (campaignFlow && interactive && Number.isFinite(time)) scoreActions.push([kind, time]);
   }
   const localTrack = document.querySelector("#track");
   // Keep the campaign's already activated media element and the fullscreen document.
@@ -849,6 +863,7 @@
       mode: interactive ? "play" : "watch", start, track,
       context: mixer?.context ?? campaignFrame?.campaignAudio, trackSource: mixer?.trackSource,
       telemetry: kind => campaignFrame?.campaignTelemetry?.(kind),
+      flow: campaignFlow,
     };
     dungeon.src = "level3/index.html?v=chapter-three";
     cutscene.hidden = false;
@@ -882,6 +897,7 @@
     const result=perfect?.snapshot();
     const finalCue=result?.id;
     if (campaignFrame && interactive && finalCue === "S10" && (result.complete || track.ended) && !result.failed) {
+      if (result.complete) recordAttempt("complete");
       campaignEvent("stage2_clear");
       campaignFinished = true;
     }
@@ -912,6 +928,7 @@
   }
 
   function startDefeat(result) {
+    recordAttempt("failed");
     campaignEvent("stage2_death");
     let previous=performance.now();
     defeat={hero:result.hero,checkpoint:result.kobaCheckpoint,age:0};
@@ -932,7 +949,14 @@
       if (age<end) {
         animation=requestAnimationFrame(fall);
       } else {
+        if (campaignFlow?.remaining() === 0) {
+          campaignFlow.end("Game Over");
+          return;
+        }
         stage.querySelector("#defeat-score").textContent=result.score;
+        const remaining = stage.querySelector("#defeat-continues");
+        remaining.hidden = !campaignFlow;
+        if (campaignFlow) remaining.querySelector("strong").textContent = String(campaignFlow.remaining()).padStart(2, "0");
         setStatus("defeat");
         continueButton.focus({preventScroll:true});
       }
@@ -1002,6 +1026,8 @@
         return;
       }
       if (restart) {
+        scoreActions = [];
+        attemptRecorded = false;
         track.volume=masterVolume;
         inputHold = false;
         const checkpoint=continueRun && defeat?.hero==="koba" ? defeat.checkpoint : undefined;
@@ -1079,16 +1105,22 @@
 
   function act(repeat = false, reloadRequested = false) {
     if (stage.dataset.state !== "running" || (perfect && !interactive)) return false;
-    const time = inputHold ? routeTime() : perfect ? music.toStory(songTime())
+    let time = inputHold ? routeTime() : perfect ? music.toStory(songTime())
       : track.currentTime < run.timeline[4].start ? track.currentTime : songTime();
     const before = perfect?.snapshot();
+    if (campaignFlow && !perfect) {
+      const storyStart = storyPhases[0].start * run.timeline[4].start / level.prologue.landAt;
+      time = Math.min(storyStart, Math.max(time, run.state.time));
+    }
     const source = perfect ?? run;
     let applied;
     if (reloadRequested) {
+      if (!perfect) scoreAction(5, time);
       applied = source.reload(time);
     } else if (repeat) {
       applied = perfect?.fire(time);
     } else {
+      if (!before || time >= before.time) scoreAction(before ? 1 : 0, time);
       applied = source.tap(time);
       if (!applied && perfect) {
         const s = perfect.snapshot();
@@ -1154,7 +1186,9 @@
 
   function startRotary(control) {
     if (rotaryControl !== null || stage.dataset.state !== "running" || !perfect?.snapshot().rotaryPrompt) return false;
-    if (!perfect.setRotaryHeld(true,rotaryInputTime())) return false;
+    const time = Math.max(rotaryInputTime(), perfect.snapshot().time);
+    scoreAction(2, time);
+    if (!perfect.setRotaryHeld(true,time)) return false;
     rotaryControl=control;
     return true;
   }
@@ -1162,7 +1196,12 @@
   function stopRotary(at) {
     if (rotaryControl === null) return;
     rotaryControl=null;
-    perfect?.setRotaryHeld(false,at);
+    if (perfect) {
+      const before = perfect.snapshot().time;
+      const time = Math.max(at ?? before, before);
+      scoreAction(3, time);
+      perfect.setRotaryHeld(false,time);
+    }
   }
 
   function stopTrigger() {
@@ -1223,13 +1262,25 @@
   }
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
-  continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click", () => {
+  continueButton.addEventListener("click", () => {
+    if (starting || stage.dataset.state !== "defeat") return;
+    if (!campaignFlow || campaignFlow.consume()) void begin({ continueRun:true });
+  });
+  function exitCampaign() {
+    recordAttempt("exit");
     campaignEvent("stage2_exit");
-    window.top.location.assign("index.html?v=koba-branches");
+    campaignFlow?.end("Итог забега");
+  }
+  exitButton.addEventListener("click", () => {
+    if (campaignFlow) exitCampaign();
+    else window.top.location.assign("index.html?v=koba-branches");
   });
   for (const link of stage.querySelectorAll('a[target="_top"]')) {
-    link.addEventListener("click", () => campaignEvent("stage2_exit"));
+    link.addEventListener("click", event => {
+      if (!campaignFlow) return;
+      event.preventDefault();
+      exitCampaign();
+    });
   }
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -1360,21 +1411,37 @@
     });
     stage.append(picker,capture,show);
   }
-  Promise.all([art.ready, opening.ready, street.ready, window.ChumaChapterBoss.ready, window.ChumaKobaStreet.ready,
-    window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready]).then(async () => {
+  const graphics = {
+    "chuma-art": art.ready,
+    "chuma-opening": opening.ready,
+    "chuma-street": street.ready,
+    "chuma-chapter-boss": window.ChumaChapterBoss.ready,
+    "chuma-koba-street": window.ChumaKobaStreet.ready,
+    "chuma-koba-tunnels": window.ChumaKobaTunnels.ready,
+    "chuma-koba-flight": window.ChumaKobaFlight.ready,
+  };
+  Promise.all(Object.entries(graphics).map(async ([moduleName, ready]) => {
+    try { await ready; }
+    catch (reason) { throw new Error(`${moduleName}: ${reason?.message ?? reason}`, { cause: reason }); }
+  })).then(() => {
     window.ChumaKobaStreet.prepare(view);
     window.ChumaKobaFlight.prepare(view,opening.storySprites(),art);
     if (inspectPhase) showInspection();
     paint();
     launch.disabled = false;
     watch.disabled = false;
-    if (campaignFrame) {
+  }).then(async () => {
+    if (!campaignFrame) return;
+    try {
       await campaignFrame.campaignStart;
       interactive=true;
-      begin({automatic:true});
+      await begin({automatic:true});
+    } catch (reason) {
+      console.error("Could not start Chuma in the campaign", reason);
+      displayError("Не удалось запустить второй уровень. Обнови страницу.");
     }
-  }).catch(reason => {
-    console.error(reason);
+  }, reason => {
+    console.error("Could not prepare Chuma graphics", reason);
     displayError("Не удалось загрузить графику вступления. Обнови страницу.");
   });
 })();

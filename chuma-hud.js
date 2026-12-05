@@ -64,9 +64,7 @@
   }
 
   function loadPortraits(hero,style) {
-    const sheet=new Image();
-    sheet.src="assets/chuma-hud-"+hero+".png";
-    return sheet.decode().then(()=>{
+    return globalThis.ChumaImages.load("assets/chuma-hud-"+hero+".png").then(sheet=>{
       let healthy;
       portraitRows[hero]=Array.from({length:5},(_,wound)=>{
         const base=tile(portraitWidth,portraitHeight);

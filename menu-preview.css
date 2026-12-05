@@ -1,0 +1,56 @@
+.opening-menu-options {
+  position: absolute;
+  bottom: 8%;
+  left: 5.5%;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+}
+
+.boot-menu .opening-menu-options :is(.new-game, #open-leaderboard) {
+  position: static;
+  font-size: inherit;
+}
+
+.boot-menu .opening-menu-options .opening-button {
+  box-sizing: border-box;
+  width: 100%;
+  padding: .62em .9em .62em 2.28em;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  text-decoration: none;
+  font-size: clamp(8px, 1.65cqw, 18px);
+}
+
+.boot-menu .opening-menu-options .new-game {
+  padding-inline-start: .9em;
+}
+
+.boot-menu .opening-menu-options .opening-button:focus-visible {
+  outline: 1px solid #a7e56b;
+  outline-offset: -2px;
+}
+
+#opening-volume-value {
+  margin-inline-start: .25em;
+  color: #abd384;
+}
+
+.boot-menu .menu-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (pointer: coarse) and (hover: none) {
+  .opening-menu-options { bottom: 5%; }
+
+  .boot-menu .opening-menu-options .opening-button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: clamp(10px, 1.7cqw, 15px);
+  }
+}

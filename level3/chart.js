@@ -319,5 +319,5 @@
 
   const chart = { duration, sections, events, moments, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformPose, stepRoute, guardBurnPose, guardRollMotion, mineLogMotion };
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
-  if (typeof window !== "undefined") window.Level3Chart = chart;
+  globalThis.Level3Chart = chart;
 })();

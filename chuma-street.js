@@ -45,15 +45,9 @@
     return canvas;
   }
 
-  async function load(name) {
-    const image = new Image();
-    image.src = "assets/" + name;
-    await image.decode();
-    return image;
-  }
-
   function create(level) {
     let flameFrames, smokeFrames, truckFrames;
+    const load = name => root.ChumaImages.load("assets/" + name);
     const ready = Promise.all([load("pumpkin-flames.png"),load("pumpkin-smoke.png"),load("traffic-firetruck.png")])
       .then(([flames,smoke,truck]) => {
         flameFrames = Array.from({length:flames.width/flames.height},(_,i) =>
