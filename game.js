@@ -56,6 +56,7 @@
   const recordKey = "plata-goblina.years-encore.high-score";
   let continues = maxContinues;
   let highScore = 0;
+  let campaignAudio;
   const continueButton = ui["run-continue"];
   const exitButton = ui["run-exit"];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -172,6 +173,7 @@
       const frame = ui["chuma-campaign"];
       let startChuma;
       frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
+      frame.campaignAudio = campaignAudio;
       frame.src = "chuma.html?v=campaign";
       opening.startInterlude(() => {
         displayPhase("chuma");
@@ -452,6 +454,14 @@
   }
 
   const opening = window.GameOpening.create({ setPhase: displayPhase, onRun: startNewRun, reducedMotion });
+  ui.start.addEventListener("click", () => {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    try {
+      campaignAudio ??= new AudioContext();
+      campaignAudio.resume().catch(() => {});
+    } catch { /* The next level can play its track through native audio. */ }
+  });
   ui.restart.addEventListener("click", startRun);
   ui.replay.addEventListener("click", startNewRun);
   continueButton.addEventListener("focus", () => markLossOption(continueButton));

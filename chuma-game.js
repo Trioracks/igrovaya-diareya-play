@@ -91,7 +91,6 @@
 
   const doors = map.targets.flatMap((target, index) => target?.door ? [{ index, box: target.door }] : []);
   const masterVolume=.76;
-  track.volume=masterVolume;
   const trackCues = [
     { file: "hit.wav", gain: .23 },
     { file: "select.wav", gain: .19 },
@@ -151,8 +150,15 @@
   function resumeAudio() {
     if (!mixer && /^https?:$/.test(location.protocol)) {
       const AudioContext=window.AudioContext || window.webkitAudioContext;
-      if (AudioContext) {
-        const context=new AudioContext();
+      const context=campaignFrame ? campaignFrame.campaignAudio : AudioContext && new AudioContext();
+      if (campaignFrame && context && context.state!=="running") {
+        // Keep the track on native audio until Web Audio can actually output sound.
+        context.resume().then(() => {
+          if (stage.dataset.state==="running" && !mixer) resumeAudio();
+        }).catch(() => {});
+        return;
+      }
+      if (context) {
         const input=context.createDynamicsCompressor();
         input.threshold.value=-7;
         input.knee.value=8;
@@ -900,6 +906,7 @@
         return;
       }
       if (restart) {
+        track.volume=masterVolume;
         inputHold = false;
         const checkpoint=continueRun && defeat?.hero==="koba" ? defeat.checkpoint : undefined;
         defeat=undefined;
@@ -1066,6 +1073,9 @@
   }
 
   paint();
+  if (campaignFrame) stage.addEventListener("click", () => {
+    if (!mixer && stage.dataset.state==="running") resumeAudio();
+  });
   launch.addEventListener("click", () => { interactive=!openingPreview && !inspectPhase; begin(); });
   watch.addEventListener("click", () => { interactive=false; begin(); });
   pauseButton.addEventListener("click", pause);
