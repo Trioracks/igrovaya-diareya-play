@@ -5,7 +5,37 @@ const { runInNewContext } = require('node:vm');
 
 const context = { window: { Level3RunnerSprites: {} } };
 runInNewContext(readFileSync(require.resolve('./runner-world.js'), 'utf8'), context);
-const { project, mineRidge, clipMineRidge, mineRing, tunnelTriangle, roofUv, crossbeamOpacity, mineLightAt, mineEntranceLamps, mineLampSwing } = context.window.Level3RunnerWorld;
+const { project, fireProject, valleyLampPose, mineRidge, clipMineRidge, mineRing, tunnelTriangle, roofUv, crossbeamOpacity, mineLightAt, mineEntranceLamps, mineLampSwing } = context.window.Level3RunnerWorld;
+
+test('turning at the flower keeps the road under the same world foot point', () => {
+  const {swampTrack,runnerFoot}=context.window.Level3RunnerWorld;
+  const approach=swampTrack(416.154);
+  const reverse=swampTrack(416.154,true);
+  assert.ok(Math.abs(reverse.worldAt(runnerFoot)-approach.worldAt(runnerFoot))<1e-9);
+  assert.ok(Math.abs(reverse.depthAt(approach.worldAt(runnerFoot-2.67))-(runnerFoot+2.67))<1e-9);
+  assert.ok(Math.abs(approach.worldAt(runnerFoot+2.67)-reverse.worldAt(runnerFoot-2.67))<1e-9);
+});
+
+test('red valley lamp pads stay inside the road and disappear beyond its ends', () => {
+  for (const [index, side] of [[0, 1], [1, -1]]) {
+    const lamp = valleyLampPose(index, 4, 5);
+    assert.equal(Math.sign(lamp.lane), side);
+    assert.ok(Math.max(Math.abs(lamp.pad.inner), Math.abs(lamp.pad.outer)) < 1.53);
+    assert.ok(lamp.pad.far < 5);
+    assert.equal(valleyLampPose(index, 4, 4.2), null);
+    assert.equal(valleyLampPose(index, -.6), null);
+    assert.equal(valleyLampPose(index, mineRidge(lamp.pad.inner)), null);
+  }
+});
+
+test('the red valley and elevated fireball seats share the opening mine sphere', () => {
+  for (const z of [1, 4, 8, 15, 25]) for (const lane of [-1.53, 0, 1.53]) {
+    for (const height of [0, 56]) assert.deepEqual(fireProject(z, lane, height), project(z, lane, height, 0, 1));
+  }
+  const crest = mineRidge(0);
+  assert.ok(fireProject(crest, 1.53, 0)[1] > fireProject(crest, 0, 0)[1]);
+  assert.ok(fireProject(crest + 2, 0, 0)[1] > fireProject(crest, 0, 0)[1]);
+});
 
 test('the track and both sides of the mine turn down beyond their tangent', () => {
   for (const lane of [0, 1.52, 2.2]) {
@@ -159,15 +189,16 @@ test('the rolling log has depth, a cut end, and a bark rotation independent of i
   assert.ok(span(close) > span(mesh));
 });
 
-test('the approaching tunnel has one joint and a continuous left-facing camera path', () => {
+test('the approaching tunnel keeps its width and follows a continuous left-facing camera path', () => {
   const { mineCornerPose, mineCornerTrack } = context.window.Level3RunnerWorld;
   const before=mineCornerPose(-8);
   const bending=mineCornerPose(5.1);
-  const after=mineCornerPose(12);
+  const after=mineCornerPose(15);
   assert.equal(before.yaw,0);
   const sample=Array.from({length:161},(_,i)=>mineCornerPose(i*.075));
   const speeds=sample.slice(1).map((view,i)=>view.yaw-sample[i].yaw);
   assert.ok(speeds.every((speed,i)=>i===0 || Math.abs(speed-speeds[i-1])<.006));
+  assert.ok(Math.max(...speeds)/.075 < .13);
   assert.ok(sample.every((view,i)=>i===0 || Math.abs(Math.hypot(view.x-sample[i-1].x,view.z-sample[i-1].z)-.075)<.002));
   assert.ok(bending.yaw>0 && bending.yaw<Math.PI/2);
   assert.equal(after.yaw,Math.PI/2);
@@ -176,7 +207,18 @@ test('the approaching tunnel has one joint and a continuous left-facing camera p
   for (const lane of [-1.52,0,1.52]) {
     const incoming=mineCornerTrack(-.001,lane,0);
     const outgoing=mineCornerTrack(.001,lane,0);
-    assert.ok(Math.hypot(incoming[0]-outgoing[0],incoming[1]-outgoing[1])<.003);
+    assert.ok(Math.hypot(incoming[0]-outgoing[0],incoming[1]-outgoing[1])<.0037);
+  }
+  for (let station=-10;station<16;station+=.10) {
+    const left=mineCornerTrack(station,-2,0), right=mineCornerTrack(station,2,0);
+    const ahead=mineCornerTrack(station+.10,0,0), behind=mineCornerTrack(station-.10,0,0);
+    const lateral=[right[0]-left[0],right[1]-left[1]];
+    const forward=[ahead[0]-behind[0],ahead[1]-behind[1]];
+    assert.ok(Math.abs(Math.hypot(...lateral)-13.72)<.002,'wall spacing is constant through the bend');
+    assert.ok(Math.abs(lateral[0]*forward[0]+lateral[1]*forward[1])<.018,'the walls stay normal to the camera path');
+    const innerAhead=mineCornerTrack(station+.10,-2,0);
+    assert.ok((innerAhead[0]-left[0])*forward[0]+(innerAhead[1]-left[1])*forward[1]>.001,
+      'the inner wall keeps going forward through the corner');
   }
   const exit=mineCornerTrack(16,0,0);
   const farther=mineCornerTrack(19,0,0);

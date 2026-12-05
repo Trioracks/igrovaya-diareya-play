@@ -1,25 +1,13 @@
 (function () {
   'use strict';
 
-  const { Level3Chart: chart, Level3Core, Level3RunnerView, Level3BoxingView, Level3Audio, RunnerCore } = window;
+  const { Level3Chart: chart, Level3Core, Level3RunnerView, Level3BoxingView, Level3Audio, RunnerCore, ChumaDefeat } = window;
   const elements = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
   const stage = document.querySelector('.stage');
   const canvas = elements.scene;
   const ctx = canvas.getContext('2d', { alpha: false });
   const campaign = window.frameElement?.campaign;
   const campaignFlow = campaign?.flow;
-  let campaignStarted = false;
-  let campaignEnded = false;
-  let scoreTaps = [];
-  let attemptRecorded = false;
-  function campaignEvent(kind) {
-    if (mode === 'play' && !campaignEnded) campaign?.telemetry?.(kind);
-  }
-  function recordAttempt(outcome, frame = run.frame()) {
-    if (!campaignFlow || mode !== 'play' || !campaignStarted || attemptRecorded) return;
-    campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps }, frame.score);
-    attemptRecorded = true;
-  }
   const track = campaign?.track ?? elements.track;
   const trackSource = new URL(elements.track.dataset.src, location.href).href;
   if (campaign) document.documentElement.dataset.campaign = 'true';
@@ -27,12 +15,18 @@
   const query = new URLSearchParams(location.search);
   const review = query.get('review') === '1';
   const BOXING = new Set(['intro', 'bulldog', 'doberman', 'efim', 'victory']);
+  const BOX_ACTIONS = {
+    slip: 'УКЛОН', parry: 'ОТБИВ', pull: 'ОТХОД', duck: 'НЫРОК', strike: 'УДАР',
+    rush: 'УДАР', hop: 'ПРЫЖОК', throw: 'БРОСОК', prop: 'УКЛОН', combo: 'КОМБО', finish: 'УДАР',
+    'skull-duck': 'ПРИСЕД', 'jump-kick': 'УДАР НОГОЙ', 'sweep-hop': 'ПРЫЖОК',
+    uppercut: 'АППЕРКОТ', 'fire-retreat': 'ШАГ НАЗАД', 'fire-duck': 'УКЛОН', 'fire-kick': 'УДАР НОГОЙ',
+  };
   const OPPONENTS = { bulldog: 'БУЛЬДОГ', doberman: 'ДОБЕРМАН', efim: 'ЕФИМ' };
   const panels = ['launch-panel', 'pause-panel', 'defeat-panel', 'result-panel'];
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
   const points = score => `${score}`.padStart(6, '0');
 
-  if (!chart || !Level3Core || !Level3RunnerView || !Level3BoxingView || !Level3Audio || !RunnerCore) {
+  if (!chart || !Level3Core || !Level3RunnerView || !Level3BoxingView || !Level3Audio || !RunnerCore || !ChumaDefeat) {
     elements.error.hidden = false;
     elements.error.textContent = 'Не удалось загрузить сцену. Открой уровень из полной сборки игры.';
     elements.play.disabled = true;
@@ -41,6 +35,7 @@
   }
 
   const songClock = RunnerCore.createSongClock();
+  const {boxingDamage,boxingDefeat}=Level3Core;
   const audio = Level3Audio.create(track, chart, campaign);
   const metrics = Object.create(null);
   let run = Level3Core.createRun(chart, { mode: 'watch' });
@@ -49,6 +44,19 @@
   let frameHandle;
   let lastWall = 0;
   let holdEffect = null;
+  let campaignStarted = false;
+  let scoreTaps = [];
+  let attemptRecorded = false;
+
+  function campaignEvent(kind) {
+    if (mode === 'play') campaign?.telemetry?.(kind);
+  }
+
+  function recordAttempt(outcome, frame = run.frame()) {
+    if (!campaignFlow || mode !== 'play' || !campaignStarted || attemptRecorded) return;
+    campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps }, frame.score);
+    attemptRecorded = true;
+  }
 
   function panel(stateName) {
     state = stateName;
@@ -89,31 +97,33 @@
     }
   }
 
-  function healthBar(x, name, hp, opponent) {
+  function healthBar(x, name, hp, opponent, y = 8) {
     const width = 126;
     const align = opponent ? 'right' : 'left';
     ctx.fillStyle = opponent ? '#1b2944' : '#4a241c';
-    ctx.fillRect(x, 8, width, 15);
+    ctx.fillRect(x, y, width, 15);
     ctx.fillStyle = opponent ? '#668cc4' : '#cf784a';
-    ctx.fillRect(x, 8, width, 1);
-    drawText(name, opponent ? x + width - 5 : x + 5, 12, { align, size: 7 });
-    drawText(`${hp}%`, opponent ? x + 4 : x + width - 4, 12,
+    ctx.fillRect(x, y, width, 1);
+    drawText(name, opponent ? x + width - 5 : x + 5, y + 4, { align, size: 7 });
+    drawText(`${hp}%`, opponent ? x + 4 : x + width - 4, y + 4,
       { align: opponent ? 'left' : 'right', size: 7, color: hp > 25 ? '#f5e1ba' : '#ff8271' });
     ctx.fillStyle = '#180e11';
-    ctx.fillRect(x, 23, width, 5);
+    ctx.fillRect(x, y + 15, width, 5);
     const fill = Math.round(width * hp / 100);
     ctx.fillStyle = hp > 50 ? '#80bf54' : hp > 25 ? '#e5a84e' : '#d7453c';
-    ctx.fillRect(opponent ? x + width - fill : x, 24, fill, 3);
+    ctx.fillRect(opponent ? x + width - fill : x, y + 16, fill, 3);
+  }
+
+  function tapOffset(id) {
+    if (id === 'guard-flame' || id === 'mine-arrow-left' || id === 'step-two') return 128;
+    return /^(guard-|mine-log|mine-gap|mine-spikes|step-)/.test(id) || id === 'mine-arrow-right' ? -128 : 0;
   }
 
   function drawHand(frame) {
     const pulse = (Math.floor(frame.time * 17) & 1) === 0;
     const flame = frame.promptId === 'guard-flame';
-    const offsetX = flame || frame.promptId === 'mine-arrow-left' || frame.promptId === 'step-two' ? 128
-      : frame.promptId?.startsWith('guard-') || frame.promptId?.startsWith('mine-log') || frame.promptId?.startsWith('mine-gap')
-        || frame.promptId?.startsWith('mine-spikes') || frame.promptId?.startsWith('step-') || frame.promptId === 'mine-arrow-right' ? -128 : 0;
     ctx.save();
-    ctx.translate(offsetX, 0);
+    ctx.translate(tapOffset(frame.promptId), 0);
     ctx.fillStyle = flame ? '#3d111e' : '#321c0e';
     ctx.fillRect(171, 159, 42, 42);
     ctx.fillStyle = flame ? (pulse ? '#fff1aa' : '#ff824b') : (pulse ? '#ffe991' : '#deb15e');
@@ -124,11 +134,48 @@
     ctx.fillStyle = flame ? (pulse ? '#a7382f' : '#7b262f') : (pulse ? '#784d25' : '#654126');
     ctx.fillRect(173, 160, 38, 40);
     pixelIcon(hand, 176, 161, 2, [null, '#231510', '#fff0bd', '#e5b16b']);
+    if (BOX_ACTIONS[frame.event?.response]) {
+      ctx.fillStyle = '#321c0e';
+      ctx.fillRect(136, 200, 112, 12);
+      drawText('TAP · ' + BOX_ACTIONS[frame.event.response], 192, 202, { align: 'center', size: 7 });
+    }
+    ctx.restore();
+  }
+
+  function drawTapConfirmation(frame) {
+    if (frame.mode !== 'play') return;
+    const cue = frame.events.findLast(event => (event.platform || event.skull || event.blade || event.breach || event.action === 'box')
+      && frame.time - (frame.inputs[event.id] ?? -Infinity) < .15);
+    if (!cue) return;
+    const age = Math.max(0, frame.time - frame.inputs[cue.id]);
+    const spread = Math.round(age * 45);
+    const left = 170 + tapOffset(cue.id) - spread;
+    const right = left + 42 + spread * 2;
+    const top = 157 - spread, bottom = 201 + spread;
+    ctx.save();
+    ctx.globalAlpha = 1 - age / .15;
+    ctx.fillStyle = '#fff1aa';
+    for (const [x, direction] of [[left, 1], [right, -1]]) {
+      ctx.fillRect(x, top, direction * 11, 2);
+      ctx.fillRect(x, bottom, direction * 11, 2);
+      ctx.fillRect(x, top, 2, 9);
+      ctx.fillRect(x, bottom - 7, 2, 9);
+    }
+    if (cue.action === 'box') {
+      ctx.strokeStyle = '#fff1aa';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(184, 179);
+      ctx.lineTo(190, 185);
+      ctx.lineTo(201, 173);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   function paint(frame, ui = true) {
     const recovery = frame.recovery;
+    const injury=boxingDamage(frame);
     const grayscale = recovery ? clamp((recovery.fadeUntil - frame.time) / (recovery.fadeUntil - recovery.until), 0, 1) : 0;
     const filter = grayscale > 0 ? `grayscale(${Math.round(grayscale * 32) / 32})` : '';
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
@@ -142,7 +189,11 @@
 
     const reaction = frame.last;
     const elapsed = reaction && frame.time - reaction.at;
-    if (boxing && reaction?.result === 'miss' && elapsed < .17) {
+    if (frame.section.id === 'bulldog' && reaction?.result === 'miss' && elapsed < .12) {
+      ctx.strokeStyle = elapsed < .046 ? '#e4615366' : '#b5465533';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1, 1, 382, 214);
+    } else if (boxing && frame.section.id !== 'bulldog' && reaction?.result === 'miss' && elapsed < .17) {
       ctx.fillStyle = elapsed < .055 ? '#a523294e' : '#8f1b1f26';
       ctx.fillRect(0, 0, 384, 216);
       ctx.fillStyle = '#f56a4236';
@@ -157,15 +208,42 @@
       ctx.fillStyle = '#110d10d9';
       ctx.fillRect(277, 8, 99, 14);
       drawText(`СЧЁТ ${points(frame.score)}`, 372, 11, { align: 'right', size: 8 });
-      if (reaction?.result === 'success' && elapsed < .43 && reaction.event.section === frame.section.id) {
-        const pointsX = reaction.event.wallFlame ? 142 : 242;
+      if (reaction?.result === 'success' && elapsed < .43 && reaction.event.score !== 0 && reaction.event.section === frame.section.id) {
+        const pointsX = reaction.event.wallFlame ? 142 : reaction.event.blade ? 316 : 242;
         drawText(`+${reaction.event.score ?? 100}`, pointsX, 105 - Math.floor(elapsed * 29), { color: '#ffe46e', size: 9 });
       }
-    } else if (OPPONENTS[frame.section.id]) {
-      healthBar(9, 'МФ ГУК', frame.gukHP, false);
-      healthBar(249, OPPONENTS[frame.section.id], frame.opponentHP, true);
+    } else if (OPPONENTS[frame.section.id] && !chart.bulldogVerdict(frame)) {
+      const underRopes = frame.section.id === 'bulldog' && !frame.knockout;
+      if (underRopes) {
+        ctx.fillStyle = '#211622';
+        ctx.fillRect(0, 184, 384, 32);
+        ctx.fillStyle = '#9b5b58';
+        ctx.fillRect(0, 184, 384, 1);
+      }
+      const y = underRopes ? 190 : 8;
+      healthBar(9, 'МФ ГУК', frame.gukHP, false, y);
+      if (frame.section.id==='doberman' && frame.time<chart.clubMoments.dobermanArrival) {
+        const rear=frame.time>=chart.clubMoments.rearArrival+.10;
+        if (frame.time>=chart.clubMoments.land) {
+          const cue=rear ? 'club-rear' : 'doberman-1';
+          healthBar(249,rear ? 'ОХРАННИК' : 'КЛЁПКА',frame.results[cue]==='success' ? 0 : 100,true,y);
+        }
+      } else {
+        healthBar(249, OPPONENTS[frame.section.id], frame.opponentHP, true, y);
+      }
     }
     if (frame.promptId && (state === 'running' || state === 'review')) drawHand(frame);
+    drawTapConfirmation(frame);
+    const desaturation=Math.round((injury?.grayscale ?? 0)*32)/32;
+    if (desaturation>0) {
+      ctx.save();
+      ctx.filter=`grayscale(${desaturation})`;
+      ctx.drawImage(canvas,0,0);
+      ctx.restore();
+    }
+    if (injury?.fatal && injury.age>=boxingDefeat.bloodAt) {
+      ChumaDefeat.paintBlood(ctx,injury.age-boxingDefeat.bloodAt+boxingDefeat.landAt*.55,boxingDefeat.landAt);
+    }
   }
 
   function showFrame(frame) {
@@ -211,21 +289,29 @@
         const edge = 135 + Math.sin(x * .16) * 31 + Math.cos(x * .37) * 17;
         ctx.fillRect(x, 0, 16, Math.floor(amount ** 1.4 * (edge + 107)));
       }
+    } else {
+      const time=Math.min(frame.time+elapsed,frame.knockout.at+boxingDefeat.end);
+      const loss={...frame,time};
+      showFrame(loss);
+      audio.step(loss,[]);
     }
-    if (elapsed < (runner ? .82 : .48)) {
+    const duration=runner ? .82 : boxingDefeat.end-(frame.time-frame.knockout.at);
+    if (elapsed < duration) {
       frameHandle = requestAnimationFrame(next => drawDefeat(next, frame));
     } else {
       track.pause();
       track.playbackRate = 1;
-      if (campaignFlow?.remaining() === 0 && mode === 'play') {
+      stage.dataset.defeatKind=runner ? 'runner' : 'boxing';
+      if (campaignFlow && mode === 'play' && campaignFlow.remaining() === 0) {
         campaignFlow.end('Game Over');
         return;
       }
       elements['defeat-title'].textContent = runner ? 'Жизни закончились' : 'Нокаут';
       elements['defeat-score'].value = points(frame.score);
-      const remaining = document.getElementById('defeat-continues');
-      remaining.hidden = !campaignFlow || mode !== 'play';
-      if (!remaining.hidden) remaining.querySelector('output').value = String(campaignFlow.remaining()).padStart(2, '0');
+      if (campaignFlow && mode === 'play') {
+        elements['defeat-continues'].hidden = false;
+        elements['continues-left'].value = String(campaignFlow.remaining()).padStart(2, '0');
+      }
       panel('defeated');
       elements.continue.focus();
     }
@@ -233,12 +319,12 @@
 
   function finish(frame) {
     if (frame.phase === 'complete') {
-      recordAttempt('complete', frame);
-      campaignEvent('campaign_clear');
-      if (mode === 'play') campaignEnded = true;
       track.pause();
       if (campaignFlow && mode === 'play') {
-        campaignFlow.end('Game Clear');
+        recordAttempt('complete', frame);
+        campaignEvent('stage3_clear');
+        panel('transition');
+        location.replace('../level4/index.html?v=campaign');
         return;
       }
       elements['result-score'].value = points(frame.score);
@@ -264,16 +350,27 @@
     showFrame(frame);
     audio.step(frame, run.takeSignals());
     collect(frame, wall, performance.now() - startDraw);
-    if (frame.phase === 'running') frameHandle = requestAnimationFrame(animate);
+    if (frame.phase === 'running' && frame.knockout?.winner!=='opponent') frameHandle = requestAnimationFrame(animate);
     else finish(frame);
   }
 
-  async function begin(nextMode, checkpoint) {
+  function createLaunchRun(nextMode, checkpoint, breach) {
+    const launch = Level3Core.createRun(chart, { mode: nextMode, checkpoint });
+    if (breach) {
+      const wall = chart.events.find(cue => cue.breach);
+      if (nextMode === 'play') launch.tap(wall.hit);
+      launch.advance(chart.moments.wallLaunch - .025);
+      launch.takeSignals();
+    }
+    return launch;
+  }
+
+  async function begin(nextMode, checkpoint, breach) {
     cancelAnimationFrame(frameHandle);
     mode = nextMode;
     scoreTaps = [];
     attemptRecorded = false;
-    run = Level3Core.createRun(chart, { mode, checkpoint });
+    run = createLaunchRun(mode, checkpoint, breach);
     track.pause();
     track.playbackRate = 1;
     if (campaign && track.src !== trackSource) {
@@ -308,7 +405,7 @@
     cancelAnimationFrame(frameHandle);
     track.pause();
     track.playbackRate = 1;
-    run = Level3Core.createRun(chart, { mode: 'watch' });
+    run = createLaunchRun('watch', previewBreach ? previewCheckpoint : undefined, previewBreach);
     stage.dataset.prompt = '';
     panel('ready');
     paint(run.frame(), false);
@@ -335,9 +432,22 @@
 
   function tap() {
     if (state !== 'running') return;
-    const time = Math.min(chart.duration, Math.max(timeFromTrack(performance.now()), run.frame().time));
+    const before = run.frame();
+    const displayed = before.event;
+    const cutoff = displayed?.action === 'box' && displayed.id === before.promptId && displayed.id === stage.dataset.prompt
+      ? displayed.inputEnd ?? displayed.end : chart.duration;
+    const time = Math.max(before.time, Math.min(timeFromTrack(performance.now()), cutoff, chart.duration));
     if (campaignFlow && mode === 'play') scoreTaps.push(time);
-    run.tap(time);
+    if (!run.tap(time)) return;
+    const frame = run.frame();
+    const accepted = frame.events.find(event => frame.inputs[event.id] === frame.time);
+    if (accepted?.action === 'box' || accepted?.blade || accepted?.breach) {
+      audio.play('courseTap', .52);
+      showFrame(frame);
+    } else if (accepted?.platform || accepted?.skull) {
+      audio.play('courseTap', .71);
+      drawTapConfirmation(frame);
+    }
   }
 
   function inspect({ at, scene, event: eventId, miss } = {}) {
@@ -345,32 +455,49 @@
     const event = chart.events.find(item => item.id === eventId);
     const goal = clamp(Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)), 0, chart.duration);
     const sample = Level3Core.createRun(chart);
+    const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {
       if (cue.action === 'run-under') {
-        if (cue.id === miss && cue.hit - .09 <= goal) sample.tap(cue.hit - .09);
+        if (misses.has(cue.id) && cue.hit - .09 <= goal) sample.tap(cue.hit - .09);
         continue;
       }
       const inputTime = cue.start + Math.min(.035, (cue.end - cue.start) / 3);
       if (inputTime > goal) break;
-      if (cue.id !== miss) sample.tap(inputTime);
+      if (!misses.has(cue.id)) sample.tap(inputTime);
     }
     sample.advance(goal);
     panel('review');
-    const snapshot = sample.frame();
+    const frame=sample.frame();
+    const snapshot=frame.knockout?.winner==='opponent'
+      ? {...frame,time:Math.min(goal,frame.knockout.at+boxingDefeat.end)} : frame;
     showFrame(snapshot);
     return snapshot;
   }
 
-  elements.play.addEventListener('click', () => begin('play'));
-  elements.watch.addEventListener('click', () => begin('watch'));
+  const previewBreach = !campaign && review && query.get('from') === 'breach';
+  const previewSection = previewBreach ? 'wall'
+    : !campaign && review && ['intro', 'bulldog', 'doberman', 'efim'].includes(query.get('from')) ? query.get('from') : null;
+  const previewCheckpoint = previewSection ? { section: previewSection, score: 0, gukHP: 100 } : undefined;
+  elements.play.addEventListener('click', () => begin('play', previewCheckpoint, previewBreach));
+  elements.watch.addEventListener('click', () => begin('watch', previewCheckpoint, previewBreach));
   elements.replay.addEventListener('click', titleScreen);
-  for (const exit of [elements.exit, elements['pause-exit']]) exit.addEventListener('click', () => {
+  function exit(event) {
+    if (!campaignFlow) {
+      titleScreen();
+      return;
+    }
+    event.preventDefault();
     recordAttempt('exit');
     campaignEvent('stage3_exit');
-    if (mode === 'play') campaignEnded = true;
-    if (campaignFlow && mode === 'play') campaignFlow.end('Итог забега');
-    else titleScreen();
-  });
+    campaignFlow.end('Итог забега');
+  }
+  elements.exit.addEventListener('click', exit);
+  elements['pause-exit'].addEventListener('click', exit);
+  if (campaignFlow) {
+    elements.watch.hidden = true;
+    elements['pause-exit'].textContent = 'Exit';
+    elements['launch-menu'].addEventListener('click', exit);
+  }
   elements.pause.addEventListener('click', pause);
   elements.resume.addEventListener('click', resume);
   elements.continue.addEventListener('click', () => {
@@ -378,7 +505,12 @@
     campaignEvent('stage3_continue');
     void begin(mode, run.checkpoint);
   });
-  elements.tap.addEventListener('click', tap);
+  elements.tap.addEventListener('pointerdown', event => {
+    if (event.isPrimary && event.button === 0) tap();
+  });
+  elements.tap.addEventListener('click', event => {
+    if (event.detail === 0) tap();
+  });
   canvas.addEventListener('pointerdown', tap);
   track.addEventListener('ended', () => {
     if (state !== 'running') return;
@@ -416,9 +548,14 @@
     inspect({ at: query.get('at'), scene: query.get('scene'), event: query.get('event'), miss: query.get('miss') });
   } else if (campaign) panel('loading');
   else titleScreen();
-  Promise.all([document.fonts.ready, Level3BoxingView.ready, window.Level3RunnerWorld.ready, window.Level3RunnerSprites.ready]).then(() => {
-    if (campaign && state === 'loading') campaign.start.then(() => begin(campaign.mode));
-    else if (state === 'ready') paint(run.frame(), false);
+  Promise.all([document.fonts.ready, Level3BoxingView.ready, Level3RunnerView.ready, window.Level3RunnerWorld.ready, window.Level3RunnerSprites.ready]).then(() => {
+    if (campaign && state === 'loading') return campaign.start.then(() => begin(campaign.mode));
+    if (state === 'ready') paint(run.frame(), false);
     else if (state === 'review') inspect({ at: query.get('at'), scene: query.get('scene'), event: query.get('event'), miss: query.get('miss') });
+  }).catch(error => {
+    console.error(error);
+    panel('ready');
+    elements.error.hidden = false;
+    elements.error.textContent = 'Не удалось загрузить графику Dungeon Rap.';
   });
 })();

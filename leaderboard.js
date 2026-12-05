@@ -4,6 +4,8 @@
   const { version, toTick } = window.RankedRun;
   const origin = window.LeaderboardApiOrigin;
   const scoreLabel = document.querySelector("#submit-score");
+  const placeLabel = document.querySelector("#player-place");
+  const scoreValue = document.querySelector("#submit-score-value");
   const board = document.querySelector("#leaderboard");
   const title = document.querySelector("#leaderboard-title");
   const form = document.querySelector("#score-form");
@@ -16,6 +18,7 @@
   const saveButton = document.querySelector("#save-score");
   const skipButton = document.querySelector("#skip-score");
   const retryButton = document.querySelector("#retry-leaderboard");
+  const moreButton = document.querySelector("#more-leaderboard");
   let session;
   let screen;
   let requestId = 0;
@@ -72,15 +75,18 @@
         const result = await response.json().catch(() => ({}));
         remove(key);
         const saved = response.ok && result.saved !== false;
-        const resultText = saved ? "Рекорд сохранён" : response.status === 409 || result.saved === false
-          ? "Этот результат уже вне топ-10" : "Сервер не смог подтвердить результат";
+        if (saved && Number.isSafeInteger(result.place)) {
+          write("personal", { runId: score.runId, place: result.place, score: result.score });
+        }
+        const resultText = saved ? "Результат сохранён" : "Сервер не смог подтвердить результат";
         status.textContent = resultText;
         if (screen) {
-          if (screen.submitted?.runId === score.runId) {
+          if (screen.proposal?.proof.runId === score.runId) {
             screen.feedback = resultText;
-            if (!saved) {
-              screen.rejected = true;
-              screen.submitted = undefined;
+            screen.submitted = saved;
+            if (saved) {
+              screen.place = result.place;
+              screen.proposal.score = result.score ?? screen.proposal.score;
             }
           }
           void refreshScores();
@@ -180,48 +186,47 @@
   }
 
   function renderBoard() {
-    const entries = screen.scores.slice(0, 10);
-    const placing = screen.proposal ? entries.filter(entry => entry.score >= screen.proposal.score).length : 10;
-    const canEnter = placing < 10 && !screen.loading && !screen.submitted && !screen.rejected;
-    const ownEntry = canEnter ? screen.proposal : screen.submitted;
-    if (ownEntry && !entries.some(entry => entry.name === ownEntry.name && entry.score === ownEntry.score)) {
-      entries.splice(entries.filter(entry => entry.score >= ownEntry.score).length, 0, ownEntry);
-    }
-
-    const inputWasFocused = document.activeElement === nameInput;
-    form.append(nameInput);
+    const canEnter = Boolean(screen.proposal && !screen.submitted);
+    const personal = screen.proposal ?? screen.personal;
     list.replaceChildren();
-    for (let index = 0; index < 10; index++) {
-      const entry = entries[index];
+    for (let index = 0; index < Math.max(10, screen.scores.length); index++) {
+      const entry = screen.scores[index];
       const row = list.insertRow();
-      if (entry === ownEntry && ownEntry) row.dataset.player = "";
+      if ((screen.submitted || screen.personal) && screen.place === index + 1) row.dataset.player = "";
       row.insertCell().textContent = String(index + 1).padStart(2, "0");
-      const nameCell = row.insertCell();
-      if (canEnter && entry === ownEntry) nameCell.append(nameInput);
-      else nameCell.textContent = entry?.name ?? "—";
+      row.insertCell().textContent = entry?.name ?? "—";
       row.insertCell().textContent = entry?.score ?? "—";
     }
+    if (personal) {
+      scoreValue.textContent = String(personal.score);
+      placeLabel.textContent = Number.isSafeInteger(screen.place) ? String(screen.place)
+        : screen.checkingPlace ? "считаем…" : "уточнится онлайн";
+    }
     nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
-    if (inputWasFocused && canEnter) nameInput.focus({ preventScroll: true });
     skipButton.textContent = canEnter ? "Пропустить" : "В меню";
-    retryButton.hidden = !screen.failed;
+    retryButton.hidden = !screen.failed && !screen.placeFailed;
+    moreButton.hidden = !screen.more;
+    moreButton.disabled = screen.loading;
     message.textContent = screen.feedback ?? (screen.loading ? "Загружаем топ-10…"
       : screen.failed ? (screen.scores.length ? "Последняя загруженная таблица. Связь с сервером недоступна."
         : "Связь с сервером недоступна. Можно повторить.")
-      : screen.proposal && placing === 10 ? "Результат вне топ-10."
       : screen.scores.length ? "" : "Пока нет записей.");
   }
 
-  async function refreshScores() {
+  async function refreshScores(append = false) {
+    if (!screen) return;
     const id = ++requestId;
+    screen.loading = true;
+    moreButton.disabled = true;
+    const offset = append ? screen.scores.length : 0;
     try {
-      const response = await send("scores");
+      const response = await send("scores?offset=" + offset);
       if (!response.ok) throw new Error("Leaderboard unavailable");
-      const { scores } = await response.json();
+      const { scores, more } = await response.json();
       if (!Array.isArray(scores)) throw new Error("Incomplete leaderboard");
-      write("cached", scores);
       if (screen && id === requestId) {
-        Object.assign(screen, { scores, failed: false, loading: false });
+        if (!append) write("cached", scores);
+        Object.assign(screen, { scores: append ? screen.scores.concat(scores) : scores, more, failed: false, loading: false });
         renderBoard();
       }
     } catch {
@@ -232,22 +237,55 @@
     }
   }
 
+  async function refreshPlace() {
+    const current = screen;
+    if (!current || !(current.proposal || current.personal) ||
+        current.checkingPlace || current.submitted || !navigator.onLine) return;
+    current.checkingPlace = true;
+    renderBoard();
+    try {
+      const response = current.proposal ? await send("scores?preview=1", current.proposal.proof)
+        : await send("scores?run=" + encodeURIComponent(current.personal.runId));
+      if (!response.ok) throw new Error("Place unavailable");
+      const result = await response.json();
+      if (!Number.isSafeInteger(result.place) || !Number.isSafeInteger(result.score)) throw new Error("Incomplete rank");
+      if (!current.submitted) {
+        current.place = result.place;
+        if (current.proposal) current.proposal.score = result.score;
+        else Object.assign(current.personal, result);
+      }
+      current.placeFailed = false;
+    } catch { current.placeFailed = true; }
+    finally {
+      current.checkingPlace = false;
+      if (screen === current) renderBoard();
+    }
+  }
+
   function openBoard(heading, complete, proposal) {
     const cached = read("cached");
-    screen = { complete, proposal, scores: Array.isArray(cached) ? cached : [], loading: true };
+    const personal = proposal ? null : read("personal");
+    screen = { complete, proposal, personal, place: personal?.place,
+      scores: Array.isArray(cached) ? cached : [], loading: true };
     title.textContent = heading;
-    scoreLabel.hidden = !proposal;
-    if (proposal) document.querySelector("#submit-score-value").textContent = String(proposal.score);
+    scoreLabel.hidden = !proposal && !personal;
     formError.textContent = "";
     nameInput.value = "";
     board.hidden = false;
     renderBoard();
     skipButton.focus({ preventScroll: true });
     void refreshScores();
+    void refreshPlace();
   }
 
   function offer(heading, complete) {
-    openBoard(heading, complete, session?.attempts.length ? { score: totalScore() } : undefined);
+    let proposal;
+    if (session?.attempts.length) {
+      const { runId, attempts, chapter2, chapter3 } = session;
+      proposal = { score: totalScore(), proof: { runId, version, dungeon: 2, attempts,
+        chapter2: chapter2.map(item => item.attempt), chapter3: chapter3.map(item => item.attempt) } };
+    }
+    openBoard(heading, complete, proposal);
   }
 
   function closeBoard() {
@@ -268,14 +306,12 @@
       formError.textContent = "Имя до 8 букв или цифр. Можно добавить дефис или подчёркивание.";
       return;
     }
-    const { runId, attempts, chapter2, chapter3 } = session;
-    const score = screen.proposal.score;
-    if (!write("score." + runId, { runId, version, name, attempts,
-      chapter2: chapter2.map(item => item.attempt), chapter3: chapter3.map(item => item.attempt) })) {
+    const { proof } = screen.proposal;
+    if (!write("score." + proof.runId, { ...proof, name })) {
       formError.textContent = "Браузер не смог сохранить результат на устройстве.";
       return;
     }
-    screen.submitted = { runId, name, score };
+    screen.submitted = true;
     screen.feedback = "Результат сохранён на устройстве. Ждём подтверждения сервера.";
     formError.textContent = "";
     renderBoard();
@@ -288,10 +324,17 @@
     formError.textContent = "";
   });
   skipButton.addEventListener("click", closeBoard);
-  retryButton.addEventListener("click", () => { void refreshScores(); });
+  retryButton.addEventListener("click", () => {
+    void refreshScores();
+    void refreshPlace();
+  });
+  moreButton.addEventListener("click", () => { void refreshScores(true); });
   window.addEventListener("online", () => {
     void flush();
-    if (screen) void refreshScores();
+    if (screen) {
+      void refreshScores();
+      void refreshPlace();
+    }
   });
   window.addEventListener("pageshow", flush);
   if ("serviceWorker" in navigator) {

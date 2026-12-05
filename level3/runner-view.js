@@ -1,58 +1,615 @@
 (function () {
   "use strict";
 
-  const { goblin, enemy, shadow, stroke } = window.Level3RunnerSprites;
-  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute } = window.Level3Chart;
+  const { goblin, swampSwordswoman, pyromancer, pyromancerImpact, pyromancerBody, pyromancerSkeleton, fireSkull, shadow, stroke } = window.Level3RunnerSprites;
+  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute, fireTravel, pyroWaterPose, skullDeck, skullRoute, riverJump, riverWatchInput, swampBlade, swampStrikeOffsets, swampEvade, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit } = window.Level3Chart;
   const { draw: drawGuard, drawHammer, drawHammerGlow, drawFirePlume, drawBurningGuard, drawRollingHit, drawRollingDebris, hammerPose } = window.Level3GuardSprites;
-  const { project, shape, plane, hash, rockFace, material, materialFacet, palettes, mineLens, mineHorizon, clipMineRidge, mineCorner, drawMineDoor, mineEntranceLamps, mineLightAt, drawMineLighting, mineWallLane, mineTexture, rollingLogMesh, draw: drawWorld } = window.Level3RunnerWorld;
-  const FOOT = 1.42;
-  const SPEED = 8.6;
+  const { project, fireProject, runnerFoot:FOOT, shape, plane, hash, rockFace, material, materialFacet, palettes, mineLens, mineHorizon, mineRidge, clipMineRidge, mineCorner, platformWellFloor, drawMineDoor, mineEntranceLamps, mineLightAt, drawMineLighting, mineWallLane, mineTexture, rollingLogMesh, draw: drawWorld } = window.Level3RunnerWorld;
+  const SPEED = window.Level3Chart.runnerSpeed;
   const turnStart=window.Level3Chart.sections.find(section=>section.id==="turn").start;
+  const fireStart=window.Level3Chart.moments.bloodVeil;
+  const {bloodAbyss,pyroKick,pyroDrop,pyroSplash:waterStart,surfLaunch}=window.Level3Chart.moments;
+  const checkerSteps=window.Level3Chart.events.filter(event=>event.platform);
+  const skullAttacks=window.Level3Chart.events.filter(event=>event.skull);
+  const waterHeartCue=window.Level3Chart.events.find(event=>event.river==="heart");
+  const waterHeartBase=waterHeartCue.height-2;
+  const waterfallCue=window.Level3Chart.events.find(event=>event.river==="waterfall");
+  const swampCues=window.Level3Chart.events.filter(event=>event.blade && event.section!=="chase");
+  const pursuitCues=window.Level3Chart.events.filter(event=>event.section==="chase" && event.blade);
+  const swampTrench=window.Level3Chart.events.find(event=>event.trench);
+  const venomFlower=new Image();
+  venomFlower.src="assets/swamp-venom-flower.png";
+  const ready=venomFlower.decode().catch(()=>undefined);
   const solid = ["#543831","#745248","#996c50","#b28659"];
   const clamp = value => Math.max(0, Math.min(1, value));
   const smooth = value => { const p = clamp(value); return p * p * (3 - 2 * p); };
 
-  function boxPlatform(ctx, z, back, lane, width, height, turn, moss = false) {
-    const surface = moss ? ["#736437", "#484735", "#938347", "#413a2a"] : ["#bb7435", "#643d2a", "#d3904c", "#523230"];
+  function casterFlight(time) {
+    const lastCast=skullAttacks.at(-1).skull.release;
+    const approach=smooth((time-fireStart-.17)/(lastCast-fireStart-.17));
+    const dive=smooth((time-lastCast)/(pyroKick-lastCast));
+    const land=smooth((time-pyroKick+.36)/.36);
+    const drift=-.23+.46*Math.sin((time-fireStart)*2.1-.55);
+    const hover=91-39*approach+9*Math.sin((time-fireStart)*4.3);
+    const brace=smooth((time-31.84)/.46);
+    const align=smooth((time-pyroKick+.15)/.15);
+    const lane=(drift*(1-brace)+.44*brace)*(1-align)+.19*align;
+    return {z:FOOT+19-11.2*approach-7.8*dive,
+      lane,height:hover*(1-land)+2*land};
+  }
+
+  function drawCaster(ctx,time,opacity,gap) {
+    const {z,lane,height}=casterFlight(time);
+    const [x,y,s]=fireProject(z,lane,height);
+    ctx.save();
+    ctx.globalAlpha*=opacity;
+    if (z<Math.min(gap.near,mineRidge(lane))) {
+      const [groundX,groundY]=fireProject(z,lane,0);
+      shadow(ctx,groundX,groundY,21*s,4*s,.38);
+    }
+    const flare=smooth(height/22);
+    if (flare>0) {
+      const reach=(10+4*Math.sin(time*23))*s;
+      fireHalo(ctx,x,y+4*s,31*s,.34*flare);
+      shape(ctx,"#cb473a",[[x-9*s,y-1],[x+8*s,y-1],[x+4*s,y+reach*.75],
+        [x-2*s,y+reach],[x-5*s,y+reach*.49]]);
+      shape(ctx,"#ffaf55",[[x-6*s,y-1],[x+5*s,y],[x+s,y+reach*.56],[x-2*s,y+reach*.62]]);
+      for (let i=0;i<5;i++) {
+        const trail=(time*2.7+i*.22)%1;
+        ctx.fillStyle=i%2 ? "#f38049" : "#ffd98a";
+        ctx.fillRect(Math.round(x+(hash(i*33+12)-.5)*(8+19*trail)*s),
+          Math.round(y+(3+trail*18)*s),Math.max(1,Math.round((1.8-trail)*s)),1);
+      }
+    }
+    pyromancer(ctx,x,y,s*1.12,time,casterPose(time));
+    ctx.restore();
+  }
+
+  function casterPose(time) {
+    const attack=skullAttacks.find(event=>time<event.skull.release+.14) ?? skullAttacks.at(-1);
+    const age=time-attack.skull.release;
+    return {side:attack.skull.side,wind:smooth((age+.23)/.17)*(1-smooth((age+.045)/.055)),
+      throwing:smooth((age+.04)/.05)*(1-smooth((age-.025)/.10)),recoil:smooth(age/.08)*(1-smooth((age-.08)/.12)),
+      crouch:smooth((time-31.89)/.46)};
+  }
+
+  function skullFlight(time,event,sample=time) {
+    const {release,side,height}=event.skull;
+    const u=clamp((sample-release)/(event.hit-release-.18));
+    const merge=u*u*(3-2*u);
+    const caster=casterFlight(release);
+    const startZ=caster.z-.33+fireTravel(release)-fireTravel(time);
+    const startLane=caster.lane+side*.24;
+    const startHeight=caster.height+44;
+    const deck=skullDeck(event,time);
+    const arc=Math.sin(Math.PI*u);
+    return {z:startZ*(1-merge)+(FOOT+deck.near+.22)*merge,
+      lane:startLane*(1-merge)+deck.lane*merge+side*.28*arc,
+      height:startHeight*(1-merge)+(height-9)*merge+15*arc};
+  }
+
+  function fireHalo(ctx,x,y,radius,opacity) {
+    const glow=ctx.createRadialGradient(x,y,0,x,y,radius);
+    glow.addColorStop(0,"#ffdd8e");
+    glow.addColorStop(.31,"#ff8b40ad");
+    glow.addColorStop(.64,"#f0494c4a");
+    glow.addColorStop(1,"#e33c4600");
+    ctx.save();
+    ctx.globalCompositeOperation="screen";
+    ctx.globalAlpha*=opacity;
+    ctx.fillStyle=glow;
+    ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+    ctx.restore();
+  }
+
+  function drawSkullShot(ctx,time,event) {
+    const {release,side}=event.skull;
+    const opacity=smooth((time-release)/.075)*(1-smooth((time-event.hit+.27)/.15));
+    if (opacity<=0) return;
+    const point=skullFlight(time,event);
+    ctx.save();
+    ctx.globalAlpha*=opacity;
+    for(let i=8;i>=1;i--) {
+      const t=time-i*.019;
+      if(t<release) continue;
+      const sample=skullFlight(time,event,t);
+      const [x,y,s]=fireProject(sample.z,sample.lane,sample.height);
+      const spark=hash(i*107+Math.floor(time*15)*71);
+      const w=(2.7+spark*3.1)*s*(1-i*.064);
+      ctx.fillStyle=i%3 ? "#dc4a36" : "#ffc166";
+      ctx.fillRect(Math.round(x+(spark-.5)*12*s),Math.round(y-5*s+spark*8*s),Math.max(1,Math.round(w)),Math.max(1,Math.round(w*.48)));
+    }
+    const [x,y,s]=fireProject(point.z,point.lane,point.height);
+    fireHalo(ctx,x,y,36*s,.65);
+    fireSkull(ctx,x,y,s*1.20,time,side>0?1:0);
+    ctx.restore();
+  }
+
+  function drawSkullDeck(ctx,time,event,miss) {
+    const deck=skullDeck(event,time);
+    const near=FOOT+deck.near, far=FOOT+deck.far;
+    const age=time-event.end;
+    if (miss && age>=0) {
+      if (age<.24) {
+        const [x,y,s]=fireProject(FOOT,deck.lane,event.skull.height-12);
+        dust(ctx,x,y,age,1.3*s,["#bd3546","#ef7341","#ffe49e"]);
+      }
+      return;
+    }
+    if (far<-.4) return;
+    const light=smooth((time-event.hit+.37)/.18)*(1-smooth((.5-far)/.9));
+    if (light<=0) return;
+    const {height,side}=event.skull;
+    const z=(a)=>Math.max(-2.6,near+(far-near)*a);
+    const at=(u,lane,h=0)=>fireProject(z(u),deck.lane+lane,height+h);
+    const rim=[at(0,-.18),at(.16,-.35),at(.62,-.34),at(.95,-.22),at(1,.02),
+      at(.91,.25),at(.62,.34),at(.16,.35),at(0,.18)];
+    const belly=[at(0,-.15,-16),at(.18,-.31,-12),at(.62,-.27,-9),at(.95,-.15,-6),at(1,.02,-5),
+      at(.91,.18,-6),at(.62,.27,-9),at(.16,.31,-12),at(0,.15,-16)];
+    ctx.save();
+    ctx.globalAlpha*=light;
+    const [glowX,glowY,scale]=at(.44,0);
+    const phase=time*7+event.hit;
+    fireHalo(ctx,glowX,glowY,54*scale,.39+.10*Math.sin(phase));
+    for (const [index,direction] of [-1,1].entries()) {
+      const start=index*4;
+      shape(ctx,index ? "#761c33" : "#9c2938",[...rim.slice(start,start+5),...belly.slice(start,start+5).reverse()]);
+      for (let i=0;i<5;i++) {
+        const u=(i+.3)/5.5;
+        const flare=2+5*(.5+.5*Math.sin(time*31+i*4+side));
+        shape(ctx,i%2 ? "#ed5238" : "#c83135",[at(u,direction*.23,-5),
+          at(u+.10,direction*.40,-6),at(u+.17,direction*.39,flare),at(u+.19,direction*.27,-3)]);
+        stroke(ctx,i%2 ? "#ff974d" : "#e7603f",1.3,[at(u+.035,direction*.31,-4),
+          at(u+.10,direction*.36,-1),at(u+.16,direction*.39,flare-1)]);
+      }
+    }
+    const [x,y,s]=at(.085,0,-12);
+    fireSkull(ctx,x,y,s*1.04,time,side>0?1:0);
+    const hot=ctx.createRadialGradient(glowX,glowY,1,glowX,glowY,Math.max(3,37*scale));
+    hot.addColorStop(0,"#ffdb85");
+    hot.addColorStop(.34,"#ffae53");
+    hot.addColorStop(.72,"#d85a37");
+    hot.addColorStop(1,"#a83a37");
+    shape(ctx,hot,rim);
+    const flow=(u,lane)=>Math.sin(phase-u*10.4+lane*16)*.048;
+    for (const [i,lane] of [-.20,-.11,-.01,.10,.20].entries()) {
+      const center=lane+flow(.52,lane);
+      const points=[at(.11,lane*.54),at(.31,lane+flow(.31,lane)),at(.52,center),
+        at(.69,lane+flow(.69,lane)),at(.88,lane*.52)];
+      stroke(ctx,i%2 ? "#fff0a5" : "#b84637",i%2 ? 1.65 : 1.1,points);
+      if (i%2) stroke(ctx,"#fff9cb",1,[points[2],points[3]]);
+    }
+    for (let i=0;i<11;i++) {
+      const u=.13+.70*hash(i*35+17);
+      const lane=(hash(i*73+21)-.5)*.49;
+      const flicker=.5+.5*Math.sin(phase*2.35+i*1.6);
+      const [sx,sy,ss]=at(u,lane,-1+flicker*4);
+      ctx.fillStyle=i%3===0 ? "#fff5bd" : "#b44b39";
+      ctx.fillRect(Math.round(sx),Math.round(sy),i%4===0 ? Math.max(1,Math.round(ss*3)) : 1,1);
+    }
+    ctx.restore();
+  }
+
+  function pyroWaterSteam(ctx,x,y,s,age) {
+    if(age<0 || age>1.55) return;
+    ctx.save();
+    const alpha=ctx.globalAlpha;
+    for(let i=0;i<18;i++) {
+      const delay=i*.034;
+      if(age<delay) continue;
+      const drift=age-delay;
+      const opacity=(1-smooth(drift/(.69+hash(i*79)*.53)))*smooth(drift/.14);
+      const xx=x+(hash(i*13+2)-.5)*(26+73*drift)*s;
+      const yy=y-6*s-drift*(36+hash(i*227)*44)*s;
+      const w=(7+20*drift)*s, h=(4+13*drift)*s;
+      ctx.globalAlpha=alpha*opacity*(i%3 ? .61 : .39);
+      shape(ctx,i%3 ? "#c2afbd" : "#e4d7d4",[[xx-w,yy],[xx-w*.52,yy-h*.8],[xx-w*.03,yy-h],
+        [xx+w*.52,yy-h*.68],[xx+w,yy],[xx+w*.45,yy+h*.62],[xx-w*.50,yy+h*.48]]);
+    }
+    ctx.restore();
+  }
+
+  function pyroDescent(ctx,time,travel,lens,riding) {
+    const age=time-pyroKick;
+    const fallAge=Math.max(0,time-pyroDrop);
+    const fall=clamp(fallAge/(waterStart-pyroDrop));
+    const plunge=fall*fall;
+    if(fallAge<.25) drawWorld(ctx,"fire",time,travel,0,false,Infinity,lens,{near:FOOT+fireTravel(bloodAbyss)-fireTravel(time),far:Infinity});
+    ctx.save();
+    ctx.globalAlpha*=smooth(fallAge/.25);
+    const well=ctx.createRadialGradient(192,190,7,192,185,194);
+    well.addColorStop(0,"#a6334c");
+    well.addColorStop(.53,"#571833");
+    well.addColorStop(1,"#1b1124");
+    ctx.fillStyle=well;
+    ctx.fillRect(0,0,384,216);
+    for(const side of [-1,1]) {
+      for(let i=0;i<11;i++) {
+        const n=i*719+side*13;
+        const x=192+side*(104+hash(n+21)*94), y=218-(fallAge*(96+hash(n+27)*94)+i*31)%257;
+        const w=17+hash(n+31)*67,h=13+hash(n+36)*49;
+        shape(ctx,i%3 ? "#381329" : "#531b33",[[x-w,y+h],[x-w*.72,y],[x+w*.37,y-h*.51],[x+w,y+h*.94],[x+w*.26,y+h*1.33]]);
+        if(i%2===0) stroke(ctx,"#9d2c4c",1.5,[[x-w*.7,y+h],[x-w*.4,y+h*.24],[x+w*.31,y-h*.42]]);
+      }
+    }
+    for(let i=0;i<37;i++) {
+      const n=i*457;
+      const x=25+hash(n+16)*333, y=227-(fallAge*(121+hash(n+32)*207)+i*37)%244;
+      ctx.fillStyle=i%4 ? "#ab3a53" : "#ef7577";
+      ctx.fillRect(Math.floor(x),Math.floor(y),1+i%3,4+(i%5)*2);
+    }
+    ctx.restore();
+    const water=smooth((fall-.52)/.48);
+    if(water>0) {
+      const tide=216-114*water;
+      const surface=ctx.createLinearGradient(0,tide,0,216);
+      surface.addColorStop(0,"#39294b");
+      surface.addColorStop(1,"#15314d");
+      ctx.fillStyle=surface;
+      ctx.fillRect(0,tide,384,216-tide);
+      for(let i=0;i<24;i++) {
+        const x=hash(i*135+59)*384, y=tide+hash(i*731+37)*(216-tide);
+        stroke(ctx,i%3 ? "#51648b" : "#927da0",1,[[x,y],[x+5+hash(i*116)*20,y-.5]]);
+      }
+    }
+    const surfaceBlend=smooth((time-waterStart+.31)/.31);
+    if(surfaceBlend>0) {
+      if(!waterLandingLayer) {
+        const canvas=document.createElement("canvas");
+        canvas.width=384;
+        canvas.height=216;
+        waterLandingLayer=canvas.getContext("2d");
+      }
+      drawWorld(waterLandingLayer,"water",time,time*SPEED,0,false,Infinity,0);
+      ctx.save();
+      ctx.globalAlpha*=surfaceBlend;
+      ctx.drawImage(waterLandingLayer.canvas,0,0);
+      ctx.restore();
+    }
+    const surface=waterRaft(surfDepth(waterStart),0,time);
+    const [impactX,impactY,impactScale]=fireProject(FOOT,.19,24);
+    const s=(impactScale+.20*fall)*(1-surfaceBlend)+surface.s*surfaceBlend;
+    const settle=smooth((age-.085)/(pyroDrop-pyroKick-.085));
+    const fallingX=192+(impactX-192)*(1-smooth(fallAge/.31))+Math.sin(fallAge*12)*3*(1-fall);
+    const x=fallingX*(1-surfaceBlend)+surface.x*surfaceBlend;
+    const kneeBend=5*s*Math.sin(Math.PI*clamp(age/.23));
+    const fallingY=(impactY+8*impactScale)*(1-plunge)+182*plunge+kneeBend+settle*4*(1-fall);
+    const y=fallingY*(1-surfaceBlend)+surface.y*surfaceBlend;
+    const angle=(-.16+.08*Math.sin(fallAge*8))*(1-surfaceBlend)+surface.angle*surfaceBlend;
+    const roll=smooth(fallAge/.20);
+    const riderScale=.90*((1-surfaceBlend)+surface.s/project(FOOT)[2]*surfaceBlend);
+    if (!riding) {
+      pyromancerBody(ctx,x+37*(1-surfaceBlend),y-13*(1-surfaceBlend),s,angle+.27*(1-fall));
+      goblin(ctx,x-31*(1-surfaceBlend),y-8-20*(1-surfaceBlend),riderScale,"back",time,"fall",.73);
+      return;
+    }
+    const [riderX,riderY]=raftFoot({x,y,s,angle},0);
+    if (roll<.72) {
+      const recoil=.14*Math.sin(Math.PI*clamp(age/.23));
+      pyromancerImpact(ctx,riderX,riderY+2*s,s*1.10,recoil+.12*settle+.64*roll);
+    } else {
+      pyromancerBody(ctx,x,y,s,angle+.34*(1-roll));
+    }
+    goblin(ctx,riderX,riderY,riderScale,"back",time,"stand");
+    if(age<.21) {
+      dust(ctx,riderX,riderY+2,age,1.05,["#a34657","#ed765f","#efa481"]);
+      ctx.save();
+      ctx.globalAlpha*=1-smooth(age/.13);
+      for (const side of [-1,1]) stroke(ctx,"#ffc28a",1.5,[
+        [riderX+side*7,riderY+2],[riderX+side*15,riderY-.5],[riderX+side*(17+age*38),riderY-5],
+      ]);
+      ctx.restore();
+    }
+  }
+
+  function drawPyroSplash(ctx,raft,time) {
+    const age=time-waterStart;
+    if (age<0 || age>.61) return;
+    const {x,y,s}=raft;
+    const width=(25+115*age)*s;
+    ctx.save();
+    ctx.globalAlpha*=1-smooth((age-.23)/.38);
+    for (let i=0;i<3;i++) {
+      ctx.strokeStyle=["#4889bb","#80c4e7","#c9f1fb"][i];
+      ctx.lineWidth=i===2 ? 1 : 2;
+      ctx.beginPath();
+      ctx.ellipse(x,y+3+i,width*(1-.12*i),Math.max(1,width*(.19-.034*i)),0,0,2*Math.PI);
+      ctx.stroke();
+    }
+    for (const side of [-1,1]) {
+      const step=side<0 ? age : Math.max(0,age-.019);
+      const crest=smooth(step/.084)*(1-smooth((step-.083)/.23));
+      if (crest<=.01) continue;
+      const rise=(8+crest*(side<0 ? 57 : 47))*s;
+      const spread=width*(side<0 ? 1.12 : 1);
+      const at=(across,height)=>[x+side*across*spread,y-height*rise];
+      liquidShape(ctx,"#519ccc",[at(.08,-.12),at(.28,.14),at(.36,.43),at(.60,.54),at(.78,1.08),
+        at(.91,.83),at(.88,.52),at(1.13,.23),at(1.22,-.07),at(.63,-.17)]);
+      liquidShape(ctx,"#a7def2",[at(.29,.15),at(.43,.48),at(.60,.58),at(.78,1.07),
+        at(.90,.80),at(.73,.73),at(.58,.42),at(.53,.19),at(.69,.06)]);
+      stroke(ctx,"#e3f7f6",1.3,[at(.43,.38),at(.59,.53),at(.77,.94),at(.84,.91)]);
+    }
+    for (let i=0;i<34;i++) {
+      const n=hash(i*733+87), p=hash(i*391+32);
+      const dx=(i%2 ? 1 : -1)*(12+age*(47+149*n))*s;
+      const dy=(-age*(132+161*p)+age*age*(244+167*n))*s;
+      if (dy>3) continue;
+      const radius=(1.1+2.7*n)*s;
+      const bx=x+dx, by=y+dy;
+      shape(ctx,i%3 ? "#9cd7ec" : "#e0f6f7",
+        [[bx-radius,by],[bx,by-radius*(1.9-p)],[bx+radius,by],[bx+.55*radius,by+radius]]);
+    }
+    ctx.restore();
+  }
+
+  function drawRaftHeat(ctx,raft,time) {
+    const age=time-(surfLaunch-.05);
+    if (age<0 || age>1.46) return;
+    const {x,y,s}=raft;
+    const warm=1-smooth(age/.61);
+    if (warm>0) {
+      fireHalo(ctx,x+21*s,y-5*s,24*s,.28*warm);
+      ctx.save();
+      ctx.globalAlpha*=warm*smooth(age/.08)*.42;
+      for (let i=0;i<4;i++) {
+        const rise=(age*(33+i*9)+i*4)*s;
+        const xx=x+(8+i*5+Math.sin(age*20+i)*2)*s;
+        const yy=y-6*s-rise;
+        stroke(ctx,i%2 ? "#f5c5a5" : "#c4e7ee",1,[[xx-2*s,yy+7*s],[xx+s,yy+3*s],[xx,yy]]);
+      }
+      ctx.restore();
+    }
+    pyroWaterSteam(ctx,x+22*s,y-3*s,.80*s,age);
+    pyroWaterSteam(ctx,x-8*s,y+2*s,.92*s,age-.095);
+  }
+
+  function pyroWaterEntry(ctx,time,turn,riding) {
+    const phase=pyroWaterPose(time);
+    const raft=waterRaft(surfDepth(time),turn,time);
+    const {x,y,s,angle}=raft;
+    const bodyY=y+29*phase.bodyDip;
+    if (phase.bones<1) {
+      ctx.save();
+      ctx.globalAlpha*=(1-phase.bones)*(1-.83*phase.bodyDip);
+      pyromancerBody(ctx,x,bodyY,s,angle);
+      ctx.restore();
+    }
+    if (phase.bones>0) {
+      ctx.save();
+      ctx.globalAlpha*=phase.bones*(1-.72*phase.bodyDip);
+      pyromancerSkeleton(ctx,x,bodyY,s,angle);
+      ctx.restore();
+    }
+    const [riderX,riderY]=raftFoot(raft,phase.bones);
+    ctx.save();
+    ctx.globalAlpha*=1-.76*phase.riderDip;
+    const drift=riding ? 0 : 1-smooth(phase.age/.26);
+    goblin(ctx,riderX-drift*17,riderY+43*phase.riderDip,.90*s/project(FOOT)[2],"back",time,drift>.40 ? "fall" : "stand",drift*.7);
+    ctx.restore();
+    drawPyroSplash(ctx,raft,time);
+    drawRaftHeat(ctx,raft,time);
+  }
+
+  let checkerExitLayer;
+  let waterLandingLayer;
+  function fireGlow(ctx,corner,time,opacity) {
+    const [x,y]=corner.at(mineRidge(0)-.5,0,9);
+    const glow=ctx.createRadialGradient(x,y,1,x,y,49);
+    glow.addColorStop(0,"#ffa44c");
+    glow.addColorStop(.37,"#b7492e");
+    glow.addColorStop(1,"rgba(126,30,16,0)");
+    ctx.save();
+    ctx.globalCompositeOperation="screen";
+    ctx.globalAlpha*=opacity*(.74+.12*Math.sin(time*23));
+    ctx.fillStyle=glow;
+    ctx.fillRect(x-49,y-49,98,98);
+    ctx.restore();
+  }
+
+  const veilRows=Array.from({ length: 15 }, (_,i)=>i/14);
+
+  function liquidShape(ctx, color, points) {
+    ctx.beginPath();
+    const last=points.at(-1);
+    ctx.moveTo((last[0]+points[0][0])/2,(last[1]+points[0][1])/2);
+    for (let i=0;i<points.length;i++) {
+      const [x,y]=points[i], [nx,ny]=points[(i+1)%points.length];
+      ctx.quadraticCurveTo(x,y,(x+nx)/2,(y+ny)/2);
+    }
+    ctx.closePath();
+    ctx.fillStyle=color;
+    ctx.fill();
+  }
+
+  function bloodVeil(ctx,corner,time,jumpAt) {
+    const age=time-fireStart;
+    if (age< -1.02 || age>=.47) return;
+    const z=FOOT-age*SPEED;
+    const reveal=smooth((age+1.02)/.28);
+    const pressure=smooth((age+.17)/.17)*(1-smooth(age/.13));
+    const recoil=smooth((age-.045)/.36);
+    const jumpLead=fireStart-(jumpAt ?? -Infinity);
+    const contact=jumpLead>=0 && jumpLead<.34 ? .38 : .24;
+    const point=(side,v,u)=>{
+      const zone=Math.max(0,1-Math.abs(v-contact)*2.3);
+      const part=smooth((age-Math.abs(v-contact)*.16)/.27);
+      const rim=2.02-.11*smooth((v-.89)/.11);
+      const stretch=part*(1.08+.80*zone+.09*Math.sin(v*42+side*2));
+      const lane=side*(stretch+(rim-stretch)*u);
+      const ripple=Math.sin(v*17-u*6+time*8)*.16*Math.sin(u*Math.PI);
+      const billow=(1-u)*(pressure*zone*1.14-recoil*zone*.75);
+      return corner.at(z+billow+ripple,lane,
+        v*212+Math.sin(v*Math.PI)*(5*Math.sin(u*2.7+side*.4)-recoil*(1-u)*26));
+    };
+    const bottom=corner.at(z,0,0);
+    const top=corner.at(z,0,212);
+    const glaze=ctx.createLinearGradient(bottom[0],bottom[1],top[0],top[1]+.01);
+    glaze.addColorStop(0,"#350c20");
+    glaze.addColorStop(.18,"#790b2d");
+    glaze.addColorStop(.43,"#9f1236");
+    glaze.addColorStop(.72,"#750b2c");
+    glaze.addColorStop(1,"#480e27");
+    ctx.save();
+    ctx.globalAlpha*=reveal*(1-smooth((age-.28)/.19));
+    const edge=side=>veilRows.map(v=>point(side,v,1));
+    if (age<=.012) liquidShape(ctx,glaze,[...edge(-1),...edge(1).reverse()]);
+    for (const side of [-1,1]) {
+      if (age>.012) liquidShape(ctx,glaze,[...veilRows.map(v=>point(side,v,0)),...edge(side).reverse()]);
+      const glints=[.16,.33,.51,.73];
+      for (const [i,v] of glints.entries()) {
+        const wobble=.04*Math.sin(v*13+side+time*4.3);
+        liquidShape(ctx,i%2 ? "#a82446" : "#c23953",[
+          point(side,v-wobble,.03),point(side,v-.05,.38),point(side,v-.01,.74),point(side,v+.015,.99),
+          point(side,v+.035,.78),point(side,v+.014,.32),point(side,v-wobble+.014,.03),
+        ]);
+        if (i===1 || i===3) stroke(ctx,side<0 ? "#df6980" : "#d35369",1.3,[
+          point(side,v-.024,.27),point(side,v-.028,.51),point(side,v-.005,.69),
+        ]);
+      }
+      if (age>.025) {
+        const lit=veilRows.filter(v=>age>Math.abs(v-contact)*.16);
+        if (lit.length>1) stroke(ctx,"#f46b7b",2,lit.map(v=>point(side,v,.05)));
+      }
+    }
+    ctx.restore();
+  }
+
+  function veilPaintOnRoad(ctx,time,camera,lens,jumpAt) {
+    const age=time-fireStart;
+    if (age<.13 || age>=1) return;
+    const depth=FOOT-age*SPEED;
+    ctx.save();
+    for (let i=0;i<9;i++) {
+      const side=i%2 ? 1 : -1;
+      const spread=hash(i*131+3), travel=hash(i*89+42);
+      const appear=smooth((age-.13-.13*travel)/.15);
+      const lane=side*(.35+spread*.65);
+      const z=depth+.19+travel*2.35;
+      const width=(.08+spread*.16)*(.3+.7*appear);
+      const length=(.30+travel*.95)*(.3+.7*appear);
+      ctx.globalAlpha=appear*(1-smooth((age-.66)/.34));
+      liquidShape(ctx,"#5b0b27",[
+        project(z-length*.70,lane,.8,camera,lens),project(z-length*.18,lane-width,1,camera,lens),
+        project(z+length,lane-width*.43,1,camera,lens),project(z+length*.74,lane+width*.73,1,camera,lens),
+        project(z-length*.24,lane+width,1,camera,lens),
+      ]);
+      stroke(ctx,"#db384b",1,[
+        project(z-length*.14,lane-width*.61,1,camera,lens),project(z+length*.35,lane-width*.43,1,camera,lens),
+        project(z+length*.62,lane-width*.18,1,camera,lens),
+      ]);
+    }
+    const airborne=fireStart-jumpAt>=0 && fireStart-jumpAt<.34;
+    for (let i=0;i<8;i++) {
+      const delay=.06*i;
+      const life=age-delay;
+      if (life<=0 || life>=.57) continue;
+      const lane=(i%2 ? -.10 : .10)+.088*Math.sin(i*2.1);
+      const h=airborne ? Math.max(1,21-delay*49-life*14) : Math.max(1,9-life*20-i);
+      const [x,y,s]=project(depth+delay*SPEED+.4,lane,h,camera,lens);
+      const width=(4+2*hash(i*8+27))*s;
+      ctx.globalAlpha=(1-smooth(life/.57))*smooth(life/.085);
+      liquidShape(ctx,i%2 ? "#df3048" : "#9a1036",[[x,y-2],[x+width,y],[x+width*.69,y+2],[x-width*.58,y+6],[x-width,y+4]]);
+      ctx.fillStyle="#ff7580";
+      ctx.fillRect(Math.round(x-width*.46),Math.round(y+1),Math.max(1,Math.round(width*.80)),1);
+    }
+    ctx.restore();
+  }
+
+  function veilSplash(ctx,time,jumpAt) {
+    const age=time-fireStart;
+    if (age<0 || age>=1.08) return;
+    ctx.save();
+    const burst=1-smooth((age-.10)/.39);
+    const origin=fireStart-jumpAt>=0 && fireStart-jumpAt<.34 ? 106 : 139;
+    for (let i=0;i<26 && burst>0;i++) {
+      const side=i%2 ? 1 : -1;
+      const speed=hash(i*243+16);
+      const x=192+side*(7+speed*29+age*(100+286*speed));
+      const y=origin+(hash(i*139+4)-.56)*(28+258*age)+420*age*age;
+      const size=2+hash(i*97+4)*7.6;
+      ctx.globalAlpha=burst*(.72+speed*.28);
+      const tail=side*(size+age*29)*burst;
+      liquidShape(ctx,i%3 ? "#9d1335" : "#d9324e",[
+        [x-tail,y+size*.22],[x-side*size*.34,y-size*.61],[x+side*size*.83,y-size*.39],
+        [x+side*size,y+size*.37],[x,y+size*.75],
+      ]);
+      ctx.fillStyle=i%3 ? "#df495d" : "#ff9a87";
+      ctx.fillRect(Math.round(x+side*size*.09),Math.round(y-size*.26),Math.max(1,Math.round(size*.41)),size>7?2:1);
+    }
+    for (let i=0;i<11;i++) {
+      const n=hash(i*119+41), side=i%2 ? 1 : -1;
+      const appear=smooth((age-.025-n*.10)/.08);
+      const opacity=appear*(1-smooth((age-.33-n*.12)/.51));
+      const x=192+side*(92+91*n);
+      const y=29+hash(i*227+71)*161+age*age*(11+n*25);
+      const size=4+n*13;
+      ctx.globalAlpha=opacity*.86;
+      liquidShape(ctx,"#6b102a",[[x-size,y],[x-size*.31,y-size*.64],[x+size*.7,y-size*.47],[x+size,y+size*.28],
+        [x+size*.20,y+size*(.54+age*.68)],[x-size*.53,y+size*.46]]);
+      ctx.globalAlpha=opacity*.48;
+      stroke(ctx,"#ed5a68",1.2,[[x-size*.72,y],[x-size*.24,y-size*.45],[x+size*.42,y-size*.33]]);
+    }
+    ctx.restore();
+  }
+
+  function boxPlatform(ctx, front, back, lane, width, height, turn, lens) {
+    const surface=["#647648", "#4e6143", "#abbb69", "#344237"];
+    const at=(depth,side,lift)=>project(depth,side,lift,turn,lens);
     const left = lane - width;
     const right = lane + width;
-    shape(ctx, surface[3], [project(z,left,height,turn),project(z,right,height,turn),project(z,right,0,turn),project(z,left,0,turn)]);
+    const z=Math.max(-.8,front), far=Math.min(mineRidge(right),back);
+    if (far<=z) return;
+    if(z===front) {
+      const face=[at(z,left,height),at(z,right,height),at(z,right,0),at(z,left,0)];
+      shape(ctx,surface[3],face);
+      materialFacet(ctx,4,face,.63,566);
+    }
     for (let col=0;col<3;col++) {
       const a=left+(right-left)*col/3;
       const b=left+(right-left)*(col+1)/3;
-      const middle=(back+z)/2;
-      plane(ctx,surface[col%2],z,middle,a,b,turn,height);
-      plane(ctx,surface[(col+1)%2],middle,back,a,b,turn,height);
-      stroke(ctx,solid[1],1.2,[project(z,a,height,turn),project(z,a,0,turn)]);
+      for (let row=0;row<3;row++) {
+        const near=Math.max(z,front+(back-front)*row/3);
+        const end=Math.min(far,front+(back-front)*(row+1)/3);
+        if(end<=near) continue;
+        plane(ctx,surface[(col+row)%2],near,end,a,b,turn,height,lens);
+        materialFacet(ctx,4,[at(near,a,height),at(near,b,height),at(end,b,height),at(end,a,height)],.23,31+row*173+col*71);
+        stroke(ctx,"#657450",.9,[at(end,a,height),at(end,b,height)]);
+      }
     }
-    for (let i=0;i<42;i++) {
-      const w=hash(i+44);
-      const [x,y,s]=project(z,left+(right-left)*w,hash(i*79)*height,turn);
-      ctx.fillStyle=solid[i%3];
-      ctx.fillRect(x|0,y|0,Math.max(1,3*s),1);
+    for (let i=0;i<58;i++) {
+      const depth=front+(back-front)*hash(i*79+14);
+      if (depth<z || depth>far) continue;
+      const side=left+(right-left)*hash(i*89+44);
+      const [x,y,s]=at(depth,side,height+.2);
+      ctx.fillStyle=i%4 ? "#78914b" : "#435843";
+      ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round((1+i%4)*s)),1);
     }
-    stroke(ctx,surface[2],1.2,[project(z,left,height,turn),project(z,right,height,turn)]);
-    stroke(ctx,solid[2],1.35,[project(z,right,height,turn),project(back,right,height,turn),project(back,left,height,turn),project(z,left,height,turn)]);
+    if(z===front) stroke(ctx,surface[2],1.2,[at(z,left,height),at(z,lane,height),at(z,right,height)]);
+    stroke(ctx,surface[2],1,[at(z,right,height),at(far,right,height),at(far,left,height),at(z,left,height)]);
   }
 
 
   function stonePlatform(ctx,front,{height,width,length},at,signal,seed) {
     const back=front+length;
-    const floor=(z,x)=>at(z,x,0);
+    const thickness=17+(height-28)*.29;
+    const underside=height-thickness;
+    const floor=(z,x)=>at(z,x,underside);
     const top=(z,x)=>at(z,x,height);
     const polygon=(ink,z0,z1,a,b,h=height)=>shape(ctx,ink,[at(z0,a,h),at(z0,b,h),at(z1,b,h),at(z1,a,h)]);
     const foot=floor(front,0);
-    const stone=[top(front,-width),top(front,width),floor(front,width),floor(front,-width)];
-    shadow(ctx,foot[0],foot[1]+4,111*foot[2],11*foot[2],.70);
+    const toe=.16;
+    const stone=[top(front,-width),top(front,width),at(front,width-toe,underside),at(front,-width+toe,underside)];
     shape(ctx,"#3e373e",stone);
-    shape(ctx,"#342b30",[top(front,width),top(back,width),floor(back,width),floor(front,width)]);
+    const side=foot[0]<192 ? width : -width;
+    shape(ctx,"#342b30",[top(front,side),top(back,side),floor(back,side*.77),floor(front,side*.77)]);
 
     for (let row=0;row<2;row++) {
-      const high=height-4-row*(height-4)/2;
-      const low=height-4-(row+1)*(height-4)/2;
+      const high=height-4-row*(thickness-4)/2;
+      const low=high-(thickness-4)/2;
       for (let col=0;col<4;col++) {
-        const a=-width+.04+(2*width-.08)*col/4;
-        const b=-width+.04+(2*width-.08)*(col+1)/4;
+        const half=width-.04-toe*(row+.4)/2;
+        const a=-half+2*half*col/4;
+        const b=-half+2*half*(col+1)/4;
         const bevel=(b-a)*.10;
         const n=seed+row*389+col*119;
         const block=[at(front,a,low+1.6),at(front,a+bevel,high-1),at(front,b-bevel,high-1.6),
@@ -104,11 +661,11 @@
     polygon("#504646",back-.13,back,-width,width);
     for (const side of [-1,1]) {
       const x=side*width, end=x-side*.19;
-      const plate=[top(front,x),top(front,end),at(front,end,1),at(front,x,3)];
+      const plate=[top(front,x),top(front,end),at(front,end-side*toe*.85,underside+1),at(front,x-side*toe*.85,underside+3)];
       shape(ctx,"#6c6163",plate);
       stroke(ctx,"#ad9c90",Math.max(1,2*foot[2]),[plate[3],plate[0],plate[1]]);
-      for (const h of [height-5,6]) {
-        const [rx,ry,rs]=at(front,x-side*.087,h);
+      for (const h of [height-5,underside+4]) {
+        const [rx,ry,rs]=at(front,x-side*(.087+toe*(height-h)/thickness),h);
         ctx.fillStyle="#2e272e";
         ctx.fillRect(Math.round(rx-2.6*rs),Math.round(ry-2.3*rs),Math.ceil(rs*6),Math.ceil(rs*5));
         ctx.fillStyle="#d0b596";
@@ -693,6 +1250,102 @@
     ctx.restore();
   }
 
+  function swampWarning(ctx,cue,pose,at) {
+    if (pose.windup<=.015 || pose.elapsed>0) return;
+    const depth=FOOT-pose.elapsed*SPEED;
+    const wide=!cue.side;
+    const ledge=cue.deck && swampDeck(cue.hit+pose.elapsed,cue);
+    const near=ledge ? FOOT+ledge.near : depth-(wide ? 1.22 : 1.48);
+    const width=cue.deck?.halfWidth ?? (wide ? 1.48 : cue.blade==="storm" ? .74 : .52);
+    const center=cue.blade==="lunge" ? 0 : (cue.side ?? 0)*-.52;
+    const far=Math.min(ledge ? FOOT+ledge.far : depth+(wide ? 1.14 : 4.6),mineRidge(width));
+    if (far<=near) return;
+    const edge=(z,lane)=>at(z,lane+center,(cue.deck?.height ?? 0)+.8);
+    const rim=[edge(near,-width),edge(near,0),edge(near,width),edge(far,width),edge(far,0),edge(far,-width)];
+    const fire=cue.section==="chase";
+    ctx.save();
+    ctx.globalAlpha*=pose.windup*.51;
+    shape(ctx,fire ? "#a64525" : "#b83b52",rim);
+    ctx.globalAlpha=pose.windup*.48;
+    stroke(ctx,fire ? "#ff742b" : "#ca4564",4,[...rim,rim[0]]);
+    ctx.globalAlpha=pose.windup*.92;
+    stroke(ctx,fire ? "#ffe58d" : "#ffc39a",1.2,[...rim,rim[0]]);
+    for(let i=0;i<5;i++) {
+      const z=near+.17+i*(far-near-.5)/5;
+      stroke(ctx,"#ffb592",.8,[edge(z,-width*.88),edge(z+.32,-width*.53)]);
+      stroke(ctx,"#ffb592",.8,[edge(z,width*.88),edge(z+.32,width*.53)]);
+    }
+    ctx.restore();
+  }
+
+  function swampCutStorm(ctx,cue,elapsed,at) {
+    const slashes=swampStrikeOffsets(cue);
+    if(elapsed<0 || elapsed>slashes.at(-1)+.14) return;
+    const low=!cue.side;
+    const fire=cue.section==="chase";
+    const center=cue.blade==="lunge" ? 0 : (cue.side ?? 0)*-.49;
+    for (const [index,offset] of slashes.entries()) {
+      const age=elapsed-offset;
+      if(age<0 || age>.14) continue;
+      const sign=(index%2 ? -1 : 1)*(cue.side ?? 1);
+      const progress=clamp(age/.14);
+      const radius=(low ? .87 : .39)+smooth(age/.081)*(low ? .63 : .39)+(fire ? .075 : 0);
+      const height=(low ? 4 : 7)+(index%4)*(low ? 2 : 12)+(cue.deck ? 8 : 0);
+      const arc=[];
+      for(let point=0;point<=10;point++) {
+        const phase=point/10;
+        const lane=center+sign*(1-2*phase)*radius;
+        const z=FOOT+.19+(index%4)*.26+(low ? .30 : 1.04)*phase-1.27*Math.sin(phase*Math.PI);
+        const tilt=low ? 4 : 17+(index%3)*16;
+        arc.push(at(z,lane,height+tilt*phase+12*Math.sin(phase*Math.PI)));
+      }
+      const accent=index%4===0;
+      const thickness=accent ? 1.63 : 1.04;
+      ctx.save();
+      ctx.globalAlpha*=(1-progress)**1.15;
+      for(let i=1;i<arc.length-1;i++) {
+        const [x,y]=arc[i];
+        const [px,py]=arc[i+1];
+        const taper=Math.sin(i*Math.PI/11)*thickness;
+        shape(ctx,fire ? "#e4452f" : "#c23768",[[x,y-5.3*taper],[px,py-5.3*taper],[px,py+5.3*taper],[x,y+5.3*taper]]);
+      }
+      stroke(ctx,accent ? "#ffac6b" : fire ? "#ff9550" : "#ef7ba6",3.5*thickness,arc);
+      stroke(ctx,accent ? "#ffffda" : fire ? "#fff0a7" : "#ffdee6",1.2*thickness,arc.slice(1,-1));
+      if (accent && progress<.52) {
+        const [tipX,tipY]=arc[8];
+        swampBladeGlint(ctx,tipX,tipY,.63,1-progress);
+      }
+      for (let j=1;j<=3;j++) {
+        const offset=j*(3+7*progress);
+        stroke(ctx,j%2 ? "#ffb8a5" : fire ? "#ff723f" : "#dc6b9b",1.2,
+          arc.slice(j*2-1,11-j).map(([x,y],i)=>[x-sign*offset,y+offset*(.54+i*.045)]));
+      }
+      for(let i=0;i<11;i++) {
+        const [qx,qy]=arc[i];
+        const drift=age*(18+hash(i*79+index*11)*74);
+        ctx.fillStyle=i%3 ? "#f2a194" : "#fff3c1";
+        ctx.fillRect(Math.round(qx+drift*sign),Math.round(qy+drift*(hash(i*73)-.64)),1+i%3,1);
+      }
+      ctx.restore();
+    }
+  }
+
+  function swampBladeGlint(ctx,x,y,scale,amount) {
+    if (amount<=0) return;
+    ctx.save();
+    ctx.globalAlpha*=amount;
+    const glow=ctx.createRadialGradient(x,y,0,x,y,Math.max(1,18*scale));
+    glow.addColorStop(0,"#fff1ae");
+    glow.addColorStop(.28,"#ffa262a0");
+    glow.addColorStop(1,"#e64a7800");
+    ctx.fillStyle=glow;
+    const radius=18*scale;
+    ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+    stroke(ctx,"#fff4d2",Math.max(1,scale),[[x-9*scale,y+3*scale],[x+10*scale,y-3*scale]]);
+    stroke(ctx,"#ffe5ac",1,[[x-2*scale,y-6*scale],[x+2*scale,y+6*scale]]);
+    ctx.restore();
+  }
+
   function dust(ctx,x,y,age,strength,tone=["#8a5033", "#c98e57", "#f0aa68"]) {
     if(age<0 || age>.72 || strength<=0) return;
     ctx.save();
@@ -707,6 +1360,20 @@
       ctx.fillRect(ox|0,oy|0,size,Math.max(1,size*.7));
     }
     ctx.restore();
+  }
+
+  function airStepDust(ctx,x,y,scale,age) {
+    if(age<0 || age>.23) return;
+    const spread=scale*(7+97*age);
+    const fall=age*17*scale;
+    ctx.save();
+    ctx.globalAlpha*=1-smooth(age/.23);
+    for (const side of [-1,1]) {
+      stroke(ctx,"#fff1c1",1.25,[[x+side*2*scale,y+fall],
+        [x+side*spread*.53,y+fall+4*scale],[x+side*spread,y+fall+scale]]);
+    }
+    ctx.restore();
+    dust(ctx,x,y+fall,age*2.6,.57,["#bd8e76","#e9ce9d","#fff0c8"]);
   }
 
   function television(ctx,z,corner,time) {
@@ -732,80 +1399,59 @@
     ctx.restore();
   }
 
-  function cereal(ctx,z,turn,height,time,at=(depth,lane,level)=>project(depth,lane,level,turn)) {
-    const [x,y,s]=at(z,0,height+12+Math.sin(time*11)*2);
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.scale(s,s);
-    ctx.rotate(Math.sin(time*4)*.1);
-    shape(ctx,"#371d26",[[-23,-8],[23,-8],[23,7],[-24,7]]);
-    shape(ctx,"#783e72",[[-22,-6],[22,-6],[22,5],[-22,5]]);
-    stroke(ctx,"#e9ad63",1,[[-21,-6],[21,-6]]);
-    if (s>.38) {
-      ctx.font="bold 7px monospace";
-      ctx.fillStyle="#f3bb62";
-      ctx.textAlign="center";
-      ctx.fillText("ХРУТКА",0,2.7);
+  function drawCheckerSteps(ctx,steps,corner,time,outcome,collected) {
+    const visibleAroundBend=smooth((corner.yaw-1.10)/.36);
+    if (visibleAroundBend<=0) return;
+    for(let i=steps.length-1;i>=0;i--) {
+      const {ev,pose,front,back}=steps[i];
+      const {lane,height}=ev.platform;
+      const distance=corner.depth(front,lane);
+      const reveal=visibleAroundBend*smooth((mineRidge(lane)+.4-distance)/2.4)*smooth((back+1.6)/.65);
+      if (reveal<=0) continue;
+      const at=(depth,across,lift)=>corner.at(depth,lane+across,lift);
+      ctx.save();
+      ctx.globalAlpha*=reveal;
+      stonePlatform(ctx,front,ev.platform,at,outcome(ev) ? 0 : pose.vigil,170+i*337);
+      if (ev.reward==="heart") {
+        const depth=front+1.85;
+        const age=time-(collected?.[ev.id] ?? Infinity);
+        if (age<0) {
+          const [sx,sy,scale]=at(depth,0,height);
+          shadow(ctx,sx,sy,9*scale,3*scale,.42);
+          heart(ctx,depth,0,time,true,at,height);
+        } else if (age<.24) {
+          const [x,y,scale]=at(depth,0,height+29);
+          ctx.globalAlpha*=1-smooth(age/.24);
+          for(let j=0;j<5;j++) {
+            const angle=j*2*Math.PI/5;
+            const radius=scale*(7+age*73);
+            ctx.fillStyle=j%2 ? "#ed574c" : "#ffd5a0";
+            ctx.fillRect(Math.round(x+Math.cos(angle)*radius),Math.round(y+Math.sin(angle)*radius),2,2);
+          }
+        }
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
-  function woodenCross(ctx,z,turn,tilt,raise=0) {
-    const [x,y,s]=project(z,0,raise,turn);
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.scale(s,s);
-    const up=1-clamp(tilt);
-    shadow(ctx,0,6,36,up*3+4,.37);
-    const head=-10-up*69;
-    const leg=(1-up)*31;
-    const beam=up?13:14;
-    const bar=head*.6;
-    shape(ctx,"#352029",[[-beam/2,leg],[-beam/2+tilt*7,head],[beam/2+tilt*7,head],[beam/2,leg+1]]);
-    shape(ctx,"#905633",[[-beam/2+2,leg-1],[-beam/2+2+tilt*7,head+1],[beam/2+tilt*7-1,head+1],[beam/2-2,leg-1]]);
-    stroke(ctx,"#ba7549",1.4,[[-3,leg-2],[2,head+3]]);
-    shape(ctx,"#502d29",[[-34,bar-4],[34,bar-7],[36,bar+5],[-34,bar+7]]);
-    shape(ctx,"#ac6842",[[-32,bar-3],[32,bar-6],[33,bar+2],[-32,bar+5]]);
-    stroke(ctx,"#e3a071",1.4,[[-31,bar-3],[31,bar-5]]);
-    stroke(ctx,"#55332b",1.1,[[-26,bar+1],[22,bar-1]]);
-    stroke(ctx,"#e09a67",1,[[-3,bar-6],[2,bar+7]]);
-    ctx.restore();
+  function surfDepth(time) {
+    return FOOT+Math.max(0,surfLaunch+.1-time)*SPEED*.32;
   }
 
-  function waterMouth(ctx,z,turn,time,opacity) {
-    const [x,y,s]=project(z,0,0,turn);
-    ctx.save();
-    ctx.globalAlpha=opacity;
-    const blue=ctx.createRadialGradient(x,y-4*s,0,x,y,100*s);
-    blue.addColorStop(0,"#78ceee99");
-    blue.addColorStop(.4,"#4c91c575");
-    blue.addColorStop(1,"#417ab100");
-    ctx.fillStyle=blue;
-    ctx.fillRect(x-100*s,y-100*s,200*s,106*s);
-    plane(ctx,"#173d66",z,42,-1.55,1.55,turn);
-    for(let i=0;i<36;i++) {
-      const wave=project(z+hash(i*79)*(42-z),(hash(i*37)-.5)*2.9,0,turn);
-      const width=(2+hash(i*31)*11)*wave[2];
-      const ww=wave[0]+Math.sin(time*8+i)*wave[2]*2;
-      stroke(ctx,i%2?"#387496":"#6fb3d5",1,[[ww-width,wave[1]],[ww,wave[1]-.5],[ww+width,wave[1]]]);
-    }
-    ctx.restore();
+  function waterRaft(z,turn,time,tilt=0,lens=0) {
+    const [x,y,s]=project(z,0,0,turn,lens);
+    return {x,y:y+(5+Math.sin(time*8)*1.6)*s,s,angle:tilt+Math.sin(time*5)*.045};
   }
 
-  function ramp(ctx,z,turn) {
-    const a=project(z,-.79,0,turn),b=project(z,.79,0,turn);
-    const c=project(z+1.6,.79,15,turn),d=project(z+1.6,-.79,15,turn);
-    shape(ctx,"#40303a",[a,b,c,d]);
-    for(let i=0;i<7;i++) {
-      const f=i/7;
-      stroke(ctx,i%2?"#905b45":"#b17f53",2,[[a[0]+(d[0]-a[0])*f,a[1]+(d[1]-a[1])*f],[b[0]+(c[0]-b[0])*f,b[1]+(c[1]-b[1])*f]]);
-    }
-    stroke(ctx,"#b09a90",2,[a,d,c,b]);
+  function raftFoot({x,y,s,angle},bones=1) {
+    const across=(-2+7*bones)*s, above=(-8+3*bones)*s;
+    return [x+across*Math.cos(angle)-above*Math.sin(angle),
+      y+across*Math.sin(angle)+above*Math.cos(angle),s];
   }
 
-  function heart(ctx,z,turn,time,visible) {
+  function heart(ctx,z,turn,time,visible,at=(depth,lane,height)=>project(depth,lane,height,turn),base=0) {
     if (!visible) return;
-    const [x,y,s]=project(z,0,29+Math.sin(time*7)*4,turn);
+    const [x,y,s]=at(z,0,base+29+Math.sin(time*7)*4);
     ctx.save();
     ctx.translate(x,y);
     ctx.scale(s,s);
@@ -838,23 +1484,8 @@
     ctx.restore();
   }
 
-  function pit(ctx,z,turn) {
-    const left=project(z,-1.45,0,turn),right=project(z,1.45,0,turn);
-    const far=project(z+2.8,1.45,0,turn),farLeft=project(z+2.8,-1.45,0,turn);
-    shape(ctx,"#211b25",[left,right,far,farLeft]);
-    const low=7+left[2]*8;
-    shape(ctx,"#4d3e2d",[farLeft,far,[far[0],far[1]+low],[farLeft[0],farLeft[1]+low]]);
-    stroke(ctx,"#b08e51",2,[farLeft,far]);
-    for(let i=0;i<13;i++) {
-      const x=left[0]+(right[0]-left[0])*i/13;
-      const xf=farLeft[0]+(far[0]-farLeft[0])*i/13;
-      shape(ctx,i%2?"#715941":"#897248",[[x-3,left[1]],[x-6,left[1]-2],[x+9,left[1]],[x+4,left[1]+5]]);
-      stroke(ctx,i%2?"#3c322b":"#6e5337",1,[[xf,far[1]],[xf+3,far[1]+low*.71]]);
-    }
-  }
-
-  function flower(ctx,z,turn,open,time) {
-    const [x,y,s]=project(z,0,0,turn);
+  function flower(ctx,z,turn,open,time,lens=0) {
+    const [x,y,s]=project(z,0,0,turn,lens);
     const flare=smooth(open);
     ctx.save();
     ctx.translate(x,y);
@@ -885,129 +1516,288 @@
     ctx.restore();
   }
 
-  function brick(ctx,warm,time) {
-    ctx.fillStyle=warm?"#351f21":"#422426";
-    ctx.fillRect(0,0,384,216);
-    for(let j=0;j<14;j++) for(let i=-1;i<12;i++) {
-      const n=j*53+i*219;
-      const x=34*i-(j%2)*16;
-      const y=j*15;
-      const lum=hash(n);
-      ctx.fillStyle=["#743c31","#8f442f","#9c4c34","#aa5737"][Math.floor(lum*4)];
-      ctx.fillRect(x+1,y+1,32-hash(n+17)*2,13);
-      stroke(ctx,lum>.4?"#bf7247":"#a3563c",1,[[x+2,y+2],[x+30,y+2],[x+32,y+4]]);
-      for(let k=0;k<8;k++) {
-        ctx.fillStyle=k%2?"#63312c":"#ad643e";
-        ctx.fillRect(Math.floor(x+2+hash(n+k*23)*28),Math.floor(y+4+hash(n+k*43)*9),1+hash(n+k*71)*4,1);
+  function venomBloom(ctx,time,pose,at,turn,lens) {
+    if (pose.age<0) return;
+    const z=FOOT+pose.z;
+    const [x,y,s]=at(z,0,0);
+    const size=Math.min(1.20,s)*(.88+.67*smooth(pose.bloom));
+    const growth=pose.age<.045 ? .18+.82*smooth(pose.age/.045) : 1;
+    ctx.save();
+    shadow(ctx,x,y,56*size*growth,9*size*growth,.44);
+    if (venomFlower.naturalWidth) {
+      const step=pose.bloom>.56 ? 2 : pose.bloom>.20 ? 1 : 0;
+      const width=Math.round(192*size*growth), height=Math.round(160*size*growth);
+      ctx.drawImage(venomFlower,step*192,0,192,160,Math.round(x-width*.5),Math.round(y-height*.91),width,height);
+    } else flower(ctx,z,turn,pose.bloom,time,lens);
+    ctx.restore();
+    const burst=pose.age;
+    if (burst<.83) {
+      ctx.save();
+      const opacity=ctx.globalAlpha;
+      if (burst<.31) {
+        const ring=(radius)=>Array.from({length:25},(_,i)=>{
+          const angle=i*Math.PI/12;
+          return at(z+Math.sin(angle)*radius,Math.cos(angle)*radius*.48,.6);
+        });
+        ctx.globalAlpha=opacity*(1-burst/.31);
+        stroke(ctx,"#b9d65b",2,ring(.30+burst*11));
+        stroke(ctx,"#f6db86",1,ring(.17+burst*8.6));
       }
-    }
-    for(let row=0;row<3;row++) for(let col=0;col<4;col++) material(ctx,7,col*120-(row%2)*30,row*78,120,78,.62);
-    const shadowing=ctx.createLinearGradient(0,0,0,216);
-    shadowing.addColorStop(0,warm?"#2819216b":"#301e2350");
-    shadowing.addColorStop(.49,"#4e2e2100");
-    shadowing.addColorStop(1,"#291b26c9");
-    ctx.fillStyle=shadowing;
-    ctx.fillRect(0,0,384,216);
-    if(warm) {
-      const flicker=.88+Math.sin(time*11)*.03;
-      for (const x of [70,334]) {
-        const light=ctx.createRadialGradient(x,58,2,x,71,79);
-        light.addColorStop(0,`rgba(255,179,73,${flicker*.44})`);
-        light.addColorStop(1,"#e7a14b00");
-        ctx.fillStyle=light;
-        ctx.fillRect(x-82,0,164,168);
-        stroke(ctx,"#211821",2,[[x,0],[x,24]]);
-        shape(ctx,"#654438",[[x-13,33],[x-8,25],[x+8,25],[x+13,33]]);
-        stroke(ctx,"#ffd498",2,[[x-13,33],[x+13,33]]);
+      for(let i=0;i<38;i++) {
+        const angle=i*2.39996;
+        const speed=.4+hash(i*79)*4.2;
+        const spread=(.12+burst)*speed;
+        const [px,py]=at(z+Math.sin(angle)*spread,Math.cos(angle)*spread*.55,
+          4+burst*(41+hash(i*173)*108)-burst*burst*116);
+        ctx.globalAlpha=opacity*(1-burst/.83);
+        ctx.fillStyle=i%4 ? "#adba51" : "#ffe294";
+        ctx.fillRect(Math.round(px),Math.round(py),2+i%3,1+i%2);
       }
+      ctx.restore();
     }
   }
 
-  let roomRoute;
-  function room(ctx, time, p, outcome) {
-    brick(ctx,true,time);
-    shape(ctx,"#68412e",[[0,164],[384,164],[384,216],[0,216]]);
-    for(let i=0;i<9;i++) {
-      const y=165+i*i*.78;
-      if (y>217) continue;
-      stroke(ctx,i%2?"#a86d42":"#4a3228",1,[[0,y],[384,y]]);
-    }
-    const hole=clamp((p-.43)/.23);
+  function petalTurn(ctx,time,pose) {
+    const {burstAge:age}=pose;
+    const split=smooth(age/.205);
+    const cover=pose.cover*(1-split);
+    if (cover<=0) return;
     ctx.save();
-    ctx.translate(122,112);
-    ctx.scale(hole,hole);
-    shape(ctx,"#311f22",[[-75,-8],[-65,-40],[-43,-52],[-31,-63],[8,-61],[22,-55],[39,-50],[64,-42],[66,-22],[80,-10],[71,7],[66,28],[38,41],[15,45],[-20,44],[-52,31],[-69,15]]);
-    const holeEdge=[[-66,-5],[-57,-34],[-29,-49],[5,-53],[30,-45],[56,-34],[67,-11],[61,12],[32,31],[-18,34],[-47,25]];
-    if(hole>.01) {
-      if(!roomRoute) {
-        roomRoute=document.createElement("canvas");
-        roomRoute.width=384;
-        roomRoute.height=216;
-        const plate=roomRoute.getContext("2d");
-        plate.imageSmoothingEnabled=false;
-        drawWorld(plate,"chase",time,time*SPEED,0,true);
+    ctx.fillStyle=`rgba(33,8,26,${cover*.94})`;
+    ctx.fillRect(0,0,384,216);
+    if (venomFlower.naturalWidth) {
+      ctx.globalAlpha=cover;
+      const heldPulse=age<0 ? 1.5*Math.sin(time*22) : 0;
+      const width=400+302*pose.cover;
+      for (const side of [-1,1]) {
+        ctx.save();
+        ctx.translate(192+side*246*split,126-21*split+heldPulse);
+        ctx.rotate(side*split*.24);
+        ctx.drawImage(venomFlower,384+(side>0 ? 96 : 0),0,96,160,
+          side<0 ? -width*.5 : 0,-width*.43,width*.5,width*160/192);
+        ctx.restore();
       }
-      ctx.beginPath();
-      holeEdge.forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(roomRoute,-73,-58,150,108);
+    }
+    if (pose.inside) {
+      ctx.globalAlpha=.42;
+      for (let i=0;i<18;i++) {
+        const x=145+94*hash(i*79+12);
+        const y=108+((hash(i*83+11)*102-time*(8+i%6))%102+102)%102;
+        ctx.fillStyle=i%4 ? "#d8874b" : "#ffd98a";
+        ctx.fillRect(x|0,y|0,1+i%3,1+i%2);
+      }
     }
     ctx.restore();
-    if(p<.55) crack(ctx,122,105,.7+smooth((p-.23)/.25),false);
-    const ringProgress=smooth((p-.5)/.5);
-    const ring=235-ringProgress*28;
-    shape(ctx,"#202842",[[ring,157],[384,157],[384,193],[ring,193]]);
-    shape(ctx,"#253970",[[ring,156],[384,156],[384,174],[ring,179]]);
-    stroke(ctx,"#52618c",2,[[ring,177],[384,173]]);
-    for (let i=0;i<65;i++) {
-      const x=ring+hash(i*97)*(384-ring);
-      const y=157+hash(i*33)*17;
-      ctx.fillStyle=i%2?"#334b85":"#516091";
-      ctx.fillRect(x|0,y|0,1+hash(i)*4,1);
+  }
+
+  function flowerSpit(ctx,age,at) {
+    if (age<0 || age>.43) return;
+    const [x,y]=at(FOOT+.92,0,14);
+    const decay=1-smooth(age/.43);
+    const shock=1-smooth(age/.135);
+    ctx.save();
+    ctx.globalAlpha=shock*.67;
+    const aura=ctx.createRadialGradient(x,y,0,x,y,61+200*age);
+    aura.addColorStop(0,"#fff4b7");
+    aura.addColorStop(.28,"#ffab5d");
+    aura.addColorStop(1,"#f94d8c00");
+    ctx.fillStyle=aura;
+    ctx.fillRect(0,0,384,216);
+    ctx.globalAlpha=decay*.76;
+    const ring=Array.from({length:25},(_,i)=>{
+      const angle=Math.PI*i/12;
+      return [x+Math.cos(angle)*(9+270*age),y+Math.sin(angle)*(4+145*age)];
+    });
+    stroke(ctx,"#ffbc74",1+3*shock,ring);
+    for(let i=0;i<32;i++) {
+      const angle=i*2.39996, speed=hash(i*431+5);
+      const dx=Math.cos(angle), dy=Math.sin(angle);
+      const distance=7+age*(130+speed*270);
+      const px=x+dx*distance, py=y+dy*distance*.65-53*age+95*age*age;
+      const size=(2+speed*10)*decay;
+      const color=["#ffd07e","#e96960","#ad365f","#ffedac"][i%4];
+      shape(ctx,color,[[px,py],[px-size*dy,py+size*dx],[px+size*2.5*dx,py+size*1.6*dy],[px+size*dy,py-size*dx]]);
     }
-    for (const y of [114,133,150]) {
-      stroke(ctx,"#2e1a23",5,[[ring+8,y+5],[384,y]]);
-      stroke(ctx,y===114?"#be443d":"#c4a49a",3,[[ring+8,y+5],[384,y]]);
-      stroke(ctx,"#edc0a2",.7,[[ring+8,y+4],[384,y-1]]);
+    ctx.restore();
+  }
+
+  function pursuitFlames(ctx,x,y,s,time,heat,front=false) {
+    ctx.save();
+    const opacity=ctx.globalAlpha;
+    const count=front ? 9 : 13;
+    if (!front) {
+      const centerY=y-44*s;
+      const radius=36*s;
+      const glow=ctx.createRadialGradient(x,centerY,0,x,centerY,radius);
+      glow.addColorStop(0,"#ffbd4970");
+      glow.addColorStop(.46,"#fb612832");
+      glow.addColorStop(1,"#e9442200");
+      ctx.fillStyle=glow;
+      ctx.fillRect(x-radius,centerY-radius,radius*2,radius*2);
     }
-    stroke(ctx,"#3e252a",13,[[ring+8,109],[ring+8,173]]);
-    stroke(ctx,"#963f3e",8,[[ring+8,109],[ring+8,173]]);
-    stroke(ctx,"#de8275",1.5,[[ring+6,108],[ring+6,172]]);
-    stroke(ctx,"#30202b",3,[[30,39],[31,67]]);
-    shape(ctx,"#552327",[[19,64],[37,62],[44,72],[45,128],[41,138],[25,140],[18,131],[16,74]]);
-    shape(ctx,"#a54340",[[21,67],[35,66],[40,73],[41,127],[36,135],[25,136],[19,128],[20,75]]);
-    stroke(ctx,"#db7059",2,[[22,75],[23,126],[28,131]]);
-    ctx.fillStyle="#bf895b";
-    ctx.fillRect(288,55,47,44);
-    ctx.fillStyle="#6f352a";
-    ctx.font="bold 10px sans-serif";
-    ctx.fillText("БОКС",298,67);
-    shape(ctx,"#934634",[[299,74],[307,71],[312,74],[312,83],[306,90],[298,85]]);
-    shape(ctx,"#a84f38",[[313,73],[322,73],[326,78],[325,85],[319,89],[313,84]]);
-    if(p<.44) return;
-    const age=clamp((p-.44)/.56);
-    dust(ctx,128,171,age*.71,1.35);
-    for(let i=0;i<22;i++) {
-      const x=122+(hash(i*83)-.5)*(55+age*211);
-      const y=146-Math.sin(age*Math.PI)*(43+hash(i*183)*48)+age*(24+hash(i*175)*31);
-      const size=2+hash(i*177)*11;
+    for(let i=0;i<count;i++) {
+      const seed=i*157+(front ? 57 : 3);
+      const life=(time*(1.36+hash(seed)*.82)+hash(seed*13))%1;
+      const lift=life*(31+hash(seed*79)*58);
+      const sway=9*Math.sin(time*8+i*1.3)*life;
+      const px=x+((hash(seed*97)-.5)*(front ? 43 : 75)+sway)*s;
+      const py=y-(10+hash(seed*331)*34+lift)*s;
+      const size=(1-life)*(1+hash(seed*67)*3.2)*s*(1+.58*heat);
+      ctx.globalAlpha=opacity*(1-life)*(.62+.32*heat);
+      ctx.fillStyle=i%3 ? "#ff8032" : "#ffec9d";
+      ctx.fillRect(Math.round(px),Math.round(py),Math.max(1,Math.round(size)),Math.max(1,Math.round(size*1.7)));
+    }
+    ctx.restore();
+  }
+
+  function chasingSwordswoman(ctx,time,at,outcome) {
+    const cue=pursuitCues.findLast(attack=>time>=attack.start && time<attack.hit+swampStrikeOffsets(attack).at(-1)+.22);
+    const pursuit=swampPursuit(time,cue,cue && outcome(cue)==="success");
+    if (pursuit.opacity<=0) return;
+    const {depth,lane,lift,lean,pose,attack,opacity}=pursuit;
+    const [x,y,s]=at(depth,lane,lift);
+    const [,ground]=at(depth,lane,0);
+    if (cue) swampWarning(ctx,cue,attack,at);
+    ctx.save();
+    ctx.globalAlpha*=opacity;
+    shadow(ctx,x,ground,20*s,3.8*s,.68);
+    const heat=Math.max(attack?.windup ?? 0,attack?.advance ?? 0);
+    pursuitFlames(ctx,x,y,s,time,heat);
+    if (attack?.cutting) {
       ctx.save();
-      ctx.translate(x,y);
-      ctx.rotate((hash(i*139)-.5)*age*5);
-      ctx.fillStyle=i%3?"#a65940":"#583431";
-      ctx.fillRect(-size*.5,-size*.3,size,size*.6);
-      ctx.fillStyle="#c3885e";
-      ctx.fillRect(-size*.5,-size*.3,size,1);
+      ctx.globalAlpha*=.40;
+      const side=cue.side ?? 1;
+      swampSwordswoman(ctx,x+side*13*s,y-9*s,s*1.25,pose,time,true);
       ctx.restore();
     }
-    const missed=outcome === "miss";
-    const x=101+age*36;
-    const y=115+age*63-Math.sin(Math.PI*age)*19;
-    shadow(ctx,x,178,15+age*5,4,.45);
-    const flip=clamp(age/.8);
-    goblin(ctx,x,y,.85+age*.18,"front",time,age>.8?"run":missed?"fall":"jump",
-      missed ? .72 : Math.sin(Math.PI*flip),flip);
+    ctx.translate(x,y);
+    ctx.rotate(lean);
+    if (cue?.blade==="counter") ctx.scale(-1,1);
+    swampSwordswoman(ctx,0,0,s*1.25,pose,time,true);
+    if (attack && pose===7) swampBladeGlint(ctx,48*s,-64*s,s,attack.windup*.88);
+    pursuitFlames(ctx,0,0,s,time,heat,true);
+    ctx.restore();
+    for (const strike of pursuitCues) swampCutStorm(ctx,strike,time-strike.hit,at);
+  }
+
+  const breachCenter=[143,104];
+  const breachOutline=[
+    [-62,-7],[-58,-31],[-47,-34],[-43,-48],[-29,-47],[-23,-60],[-4,-61],[4,-55],
+    [20,-56],[29,-46],[43,-46],[47,-32],[60,-28],[62,-12],[69,-8],[66,11],
+    [61,14],[57,33],[43,36],[40,48],[20,52],[9,58],[-23,58],[-34,54],[-52,53],[-54,40],[-65,32],[-63,15]
+  ];
+  let breachBackdrop;
+
+  function breachOpening(ctx,time,age) {
+    if (!breachBackdrop) {
+      breachBackdrop=document.createElement("canvas");
+      breachBackdrop.width=384;
+      breachBackdrop.height=216;
+      const ink=breachBackdrop.getContext("2d");
+      ink.imageSmoothingEnabled=false;
+      drawWorld(ink,"chase",time,time*SPEED,0,true);
+    }
+    const [cx,cy]=breachCenter;
+    const spread=.24+.76*smooth(age/.128);
+    const outer=breachOutline.map(([x,y])=>[cx+x*spread,cy+y*spread]);
+    const inner=outer.map(([x,y])=>[cx+(x-cx)*.865-4*spread,cy+(y-cy)*.901-4*spread]);
+    const rim=[...outer,outer[0]];
+    const fracture=1-smooth(age/.145);
+    if(fracture>0) {
+      ctx.save();
+      ctx.globalAlpha*=fracture;
+      crack(ctx,cx,cy,1.52,false);
+      ctx.restore();
+    }
+    shape(ctx,"#291b26",outer);
+    for(let i=0;i<outer.length;i++) {
+      const next=(i+1)%outer.length;
+      const side=outer[i][0]+outer[next][0]>cx*2;
+      shape(ctx,side ? ["#8b4e3b","#684035","#ae694c"][i%3] : ["#4c2b2c","#38242a","#593234"][i%3],
+        [outer[i],outer[next],inner[next],inner[i]]);
+    }
+    ctx.save();
+    ctx.beginPath();
+    inner.forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(breachBackdrop,72,37,144,131);
+    ctx.restore();
+    stroke(ctx,"#45262a",2,[...inner,inner[0]]);
+    stroke(ctx,"#bd7951",1,rim);
+    return inner;
+  }
+
+  function fallingBricks(ctx,age,foreground) {
+    const [cx,cy]=breachCenter;
+    for(let i=0;i<27;i++) {
+      if((i%3===0)!==foreground) continue;
+      const spin=hash(i*139+3)-.5;
+      const seed=i*59+37;
+      const [edgeX,edgeY]=breachOutline[i%breachOutline.length];
+      const step=Math.max(0,age-hash(seed)*.035);
+      const side=Math.sign(edgeX || 1);
+      const x=cx+edgeX*.44+side*(28+hash(seed*37)*155)*step;
+      const floor=163+hash(seed*107)*43;
+      const flight=cy+edgeY*.42-(15+hash(seed*111)*175)*step+(546+hash(seed*73)*485)*step*step;
+      const y=Math.min(floor,flight);
+      const size=(4+hash(seed*13)*10)*(foreground ? 1+.93*step : .80+.58*step);
+      if(flight>=floor) shadow(ctx,x,y+2,size*.62,2,.56);
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(spin*(.9+Math.min(step,.34)*11));
+      const w=size*.56,h=size*.33,d=size*.25;
+      shape(ctx,"#a66145",[[-w,-h],[-w+d,-h-d],[w+d,-h-d],[w,-h]]);
+      shape(ctx,i%3 ? "#944530" : "#ac573c",[[-w,-h],[w,-h],[w,h],[-w,h]]);
+      material(ctx,7,-w,-h,w*2,h*2,.41,seed);
+      shape(ctx,"#572d31",[[w,-h],[w+d,-h-d],[w+d,h-d],[w,h]]);
+      stroke(ctx,"#db976d",.75,[[-w+d,-h-d],[w+d,-h-d],[w,-h]]);
+      ctx.restore();
+    }
+  }
+
+  function drawArenaBreach(ctx,time,{wallBreak,wallLand},missed,fatal) {
+    const age=time-wallBreak;
+    const travel=clamp(age/(wallLand-wallBreak));
+    const impact=1-smooth(age/.16);
+    ctx.save();
+    if(impact>.01 && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      ctx.translate(192+impact*Math.sin(age*87)*2,108+impact*Math.sin(age*98+.7)*2);
+      ctx.scale(1+.021*impact,1+.021*impact);
+      ctx.translate(-192,-108);
+    }
+    window.Level3BoxingView.drawEntranceRoom(ctx);
+    const opening=breachOpening(ctx,wallBreak,age);
+    fallingBricks(ctx,age,false);
+    dust(ctx,145,151,age*1.65,1.25,["#805047","#bb8868","#eec49a"]);
+    const x=150+(missed ? 28 : 47)*travel;
+    const floor=186+(missed ? 9 : 0);
+    const y=missed ? 128+(floor-128)*smooth(travel) : 126+(floor-126)*travel-42*Math.sin(Math.PI*travel);
+    const airborne=travel<1;
+    shadow(ctx,x,floor+1,14+4*travel,3.8,.39+.26*travel);
+    ctx.save();
+    if (age<.045) {
+      ctx.beginPath();
+      opening.forEach(([px,py],i)=>i ? ctx.lineTo(px,py) : ctx.moveTo(px,py));
+      ctx.closePath();
+      ctx.clip();
+    }
+    if (fatal) {
+      ctx.translate(x,y-2);
+      ctx.rotate(-.8*smooth((travel-.35)/.65));
+      ctx.translate(-x,-y+2);
+    }
+    const pose=missed && (fatal || airborne) ? 'fall' : airborne ? 'jump' : time<wallLand+.038 ? 'surf' : 'stand';
+    if (airborne && !missed) {
+      ctx.translate(x,y);
+      ctx.rotate(-.13*(1-travel));
+      ctx.translate(-x,-y);
+    }
+    goblin(ctx,x,y,1.04+travel*.13,"front",time,pose,missed ? .64 : .10);
+    ctx.restore();
+    fallingBricks(ctx,age,true);
+    dust(ctx,x,floor+.5,time-wallLand,missed ? 1.08 : .79,["#765345","#ad8466","#e3bc94"]);
+    ctx.restore();
   }
 
   function draw(ctx, frame) {
@@ -1028,15 +1818,28 @@
     const zAt=ev=>FOOT-motion(ev)*SPEED;
     const visual=(ev,before=.57,after=.44)=>Math.sin(Math.PI*clamp((motion(ev)+before)/(before+after)));
     const inputEase=ev=>frame.inputs?.[ev.id] === undefined ? 1 : smooth((time-frame.inputs[ev.id])/.105);
-    const chase=id==="chase" || id==="wall";
-    const preturn=id==="chase"?smooth(p/.18):1;
-    const swerving=id==="chase"&&preturn<1;
-    const camera=swerving ? Math.sin(Math.PI*preturn)*.93 : 0;
-    const inTunnel=id==="mine" || id==="guard" || id==="turn";
-    const front=chase&&preturn>.57;
     const {moments,mineEntrance,fogGate,fogTraversal}=window.Level3Chart;
-    const lens=inTunnel ? Math.max(mineLens(time),smooth((time-moments.fogGateStart+.27)/.98)) : 0;
-    const corner=id==="guard" || id==="turn" ? mineCorner((time-turnStart)*SPEED,fogTraversal(turnStart).travelTime*SPEED) : null;
+    const inTunnel=id==="mine" || id==="guard" || id==="turn";
+    const camera=0;
+    const swamp=id==="rot" || id==="platform";
+    const pursuing=(id==="platform" || id==="chase" || id==="wall") && time>=moments.flowerFlip;
+    const front=pursuing;
+    const lens=inTunnel ? Math.max(mineLens(time),smooth((time-moments.fogGateStart+.27)/.98))
+      : id==="fire" || swamp || front ? 1
+      : id==="rock" ? smooth((time-35.84)/1.32)
+      : 0;
+    const fireArrival=id==="fire" ? smooth((time-fireStart)/.48) : 1;
+    const steps=id==="turn" || fireArrival<1 ? checkerSteps.map(ev=>{
+      const pose=stepPlatformPose(time,ev);
+      const front=zAt(ev)-pose.front;
+      return {ev,pose,front,back:front+ev.platform.length};
+    }) : [];
+    const well=steps.length ? {near:steps[0].front-.40,far:steps.at(-1).back+.37} : null;
+    const poseLens=Math.max(lens,1-fireArrival);
+    const actorAt=id==="fire" ? fireProject
+      : (z,lane,height)=>project(z,lane,height,camera,poseLens);
+    const corner=id==="guard" || id==="turn" || fireArrival<1
+      ? mineCorner((time-turnStart)*SPEED,fogTraversal(turnStart).travelTime*SPEED,well) : null;
     const entrance=id==="mine" && time<moments.mineRunFull ? mineEntrance(time) : null;
     const passage=inTunnel ? fogTraversal(time) : null;
     const fogAge=time-moments.fogGateCrossing;
@@ -1053,7 +1856,16 @@
     const dodge=dashCue && (dashPress!==undefined || frame.mode==="watch")
       ? guardDash(time,dashCue.hit,dashPress) : null;
     const hammerShake=hammerAge>=0 ? .9*(1-smooth(hammerAge/.19)) : 0;
-    const shake=Math.max(entrance?.shake ?? 0,exit?.shake ?? 0,logShake,hammerShake);
+    const veilImpact=id==="fire" ? .64*(1-smooth((time-fireStart)/.17)) : 0;
+    const kickImpact=id==="fire" && time>=pyroKick ? .93*(1-smooth((time-pyroKick)/.16)) : 0;
+    const waterImpact=id==="water" ? .70*(1-smooth((time-waterStart)/.20)) : 0;
+    const rollHit=stage("guard-roll")?.rolling.victim ?? Infinity;
+    const rollAge=time-rollHit;
+    const rollShake=rollAge>=0 ? 1.24*(1-smooth(rollAge/.23)) : 0;
+    const bloomScene=id==="platform" ? swampBloomPose(time) : null;
+    const bloomImpact=bloomScene?.age>=0 ? 1.10*(1-smooth(bloomScene.age/.22)) : 0;
+    const spitImpact=bloomScene?.burstAge>=0 ? 1.23*(1-smooth(bloomScene.burstAge/.25)) : 0;
+    const shake=Math.max(entrance?.shake ?? 0,exit?.shake ?? 0,logShake,hammerShake,veilImpact,kickImpact,waterImpact,rollShake,bloomImpact,spitImpact);
     if (shake && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       const zoom=1+.036*shake;
       const jitterX=Math.round(2.1*shake*Math.sin(time*47));
@@ -1076,27 +1888,14 @@
       ctx.translate(-192,-108);
     }
     const wall=stage("wall");
-    const breakAt=moments.wallBreak ?? (wall ? beat(wall)+.39 : section.start+(section.end-section.start)*.74);
-    const wallClose=breakAt-.25;
-    const wallReverse=breakAt-.14;
-    if(id==="wall" && time>wallClose && !fatal) {
-      if(time<wallReverse) {
-        brick(ctx,false,time);
-        crack(ctx,190,103,smooth((time-wallClose)/(wallReverse-wallClose)),false);
-      } else {
-        const roomProgress=time<breakAt ? .4+.04*clamp((time-wallReverse)/(breakAt-wallReverse))
-          : .44+.56*clamp((time-breakAt)/(section.end-breakAt));
-        room(ctx,time,roomProgress,wall?outcome(wall):null);
-      }
+    if(id==="wall" && time>=moments.wallBreak) {
+      drawArenaBreach(ctx,time,moments,outcome(wall)==="miss",fatal);
       ctx.restore();
       return;
     }
-    const strideTime=entrance?.travelTime ?? passage?.travelTime ?? time;
-    const travel=corner?.travel ?? (front ? section.start*SPEED-(time-section.start)*SPEED : strideTime*SPEED);
-    const launching=moments.surfLaunch ?? (section.start+.1);
-    const landDepth=Math.max(.001,FOOT+(launching+.18-time)*SPEED);
-    const shore=id==="rock" ? Math.max(0,39*(1-smooth((p-.28)/.46))-.35)
-      : id==="water" ? -landDepth : Infinity;
+    const strideTime=entrance?.travelTime ?? passage?.travelTime ?? bloomScene?.travelTime ?? time;
+    const travel=id==="fire" ? fireTravel(time) : (inTunnel ? corner?.travel : null) ?? strideTime*SPEED;
+    const onRiver=id==="water" || id==="rock";
     let gap=null;
     if (inTunnel) {
       const horizon=mineHorizon(lens);
@@ -1136,7 +1935,44 @@
       }
     }
     const redFloorStart=moments.fogGateCrossing*SPEED+FOOT+3.0;
-    drawWorld(ctx,id,time,travel,camera,front,shore,lens,gap,arrowPorts,redFloorStart,corner);
+    if(id==="fire") {
+      gap={near:FOOT+fireTravel(bloodAbyss)-travel,far:Infinity};
+      if(time>=pyroKick && !fatal) {
+        pyroDescent(ctx,time,travel,lens,frame.results?.pyro==="success" || frame.mode==="watch");
+        ctx.restore();
+        return;
+      }
+    }
+    if (onRiver) {
+      gap={near:zAt(waterfallCue),far:FOOT+(waterfallCue.landAt-time)*SPEED};
+    }
+    if(id==="platform" && !pursuing) {
+      const near=zAt(swampTrench), far=near+swampTrench.trench;
+      if (near<mineRidge(0) && far>-.18) gap={near,far};
+    }
+    drawWorld(ctx,id,time,travel,camera,front,Infinity,lens,gap,arrowPorts,redFloorStart,inTunnel ? corner : null);
+    if (id==="water" && time<surfLaunch && !fatal) {
+      pyroWaterEntry(ctx,time,camera,frame.results?.pyro==="success" || frame.mode==="watch");
+      ctx.restore();
+      return;
+    }
+    if (fireArrival<1) {
+      if (!checkerExitLayer) {
+        const canvas=document.createElement("canvas");
+        canvas.width=384;
+        canvas.height=216;
+        checkerExitLayer=canvas.getContext("2d");
+      }
+      drawWorld(checkerExitLayer,"turn",time,corner.travel,0,false,Infinity,1,null,[],Infinity,corner);
+      drawCheckerSteps(checkerExitLayer,steps,corner,time,outcome,frame.collected);
+      drawMineLighting(checkerExitLayer,corner.travel,0,1,.56,[],192,176,0,time,null,[],[],null,corner);
+      fireGlow(checkerExitLayer,corner,time,.66);
+      ctx.save();
+      ctx.globalAlpha*=1-fireArrival;
+      ctx.drawImage(checkerExitLayer.canvas,0,0);
+      ctx.restore();
+    }
+    if (id==="turn") bloodVeil(ctx,corner,time,frame.jumpAt);
     const flameAhead=flamePort && flamePort.z>FOOT+.54;
     if (flameAhead) drawWallFlame(ctx,flamePort,time,camera,lens);
     const distantFog=exit ? {z:fogDepth+1.6,opacity:smooth((time-moments.fogReveal)/.86)} : null;
@@ -1156,9 +1992,17 @@
       }
     }
 
-    const [charX,charY,charScale]=project(FOOT,0,0,camera,lens);
+    const [charX,charY,charScale]=corner && inTunnel ? corner.at(FOOT,0,0) : actorAt(FOOT,0,0);
     let vertical=0;
     let platformRun;
+    let skullRun;
+    let waterSupport;
+    let riverMove;
+    let swampMove;
+    let swampLean=0;
+    let swampPlatformMove;
+    let trenchLandAge=-1;
+    let surfRaft;
     let lateral=0;
     let move=entrance && entrance.pace<.035 ? "stand" : "run";
     let power=0;
@@ -1169,6 +2013,7 @@
       if(age<-.42 || age>.68) continue;
       const result=outcome(ev);
       if(result==="success") {
+        if (ev.skull || ev.river || ev.blade || ev.trench) continue;
         if (ev.platform || ev.quickDodge || ev.action==="run-under" || ((ev.spikes || ev.jumpClearance !== undefined) && frame.mode!=="watch")) continue;
         let strength=visual(ev,.32,.55)*inputEase(ev);
         let turn=clamp((age+.32)/.87);
@@ -1198,6 +2043,34 @@
       move="dash";
       power=.55+.45*dodge.speed;
       vertical=Math.max(vertical,dodge.speed*4);
+    }
+    if (swamp || pursuing) {
+      const inputs=frame.inputs ?? {};
+      for (const cue of events) {
+        if (cue.deck || !(cue.blade || cue.trench)) continue;
+        const press=inputs[cue.id] ?? (frame.mode==="watch" ? cue.hit-.19 : Infinity);
+        const evade=swampEvade(time,cue,press,swampEvadeLead(cue,press,events,inputs,frame.mode==="watch"));
+        if (!evade) continue;
+        swampMove=evade;
+        lateral=charX-actorAt(FOOT,evade.lane,0)[0];
+        if (cue.side) {
+          swampLean=cue.side;
+        }
+        const [,ground]=actorAt(FOOT,evade.lane,0);
+        vertical=ground-actorAt(FOOT,evade.lane,evade.height)[1];
+        move=evade.airborne ? "jump" : "dash";
+        flip=evade.progress;
+        power=evade.power;
+      }
+      if (id==="platform") {
+        trenchLandAge=time-swampTrench.hit-swampTrench.trench/SPEED;
+        if (time>=swampTrench.hit && trenchLandAge<0 && outcome(swampTrench)==="skipped") {
+          const phase=(time-swampTrench.hit)*SPEED/swampTrench.trench;
+          vertical=-31*Math.sin(Math.PI*phase);
+          move="fall";
+          power=.63;
+        }
+      }
     }
     let nearLog;
     let guardHammer;
@@ -1299,7 +2172,10 @@
       const shot={...roll,beam:rolling,rolling:true,z:travelToContact+roll.lead,
         mountZ:travelToContact+roll.anchorLead,strikeZ:travelToContact+roll.impactLead};
       if (time>wallFire.hit+.08) {
+        ctx.save();
+        ctx.globalAlpha*=smooth((turnStart-time)/.23);
         logMounts(ctx,shot,time,camera,lens);
+        ctx.restore();
         logImpactDust(ctx,shot,camera,lens);
         rollingWake(ctx,shot,camera,lens);
       }
@@ -1324,175 +2200,204 @@
     }
     if(id==="turn") {
       const tv=corner.joint+6.6;
-      if(corner.yaw>.92 && corner.depth(tv,-1.76)>.63 && tv<20) television(ctx,tv,corner,time);
-      const steps=events.filter(ev=>ev.platform);
-      platformRun=stepRoute(time,steps,frame.inputs ?? {},frame.results,frame.mode==="watch");
-      for(let i=steps.length-1;i>=0;i--) {
-        const ev=steps[i];
-        const pose=stepPlatformPose(time,ev);
-        const z=zAt(ev)-pose.front;
-        if(z+ev.platform.length>-.85 && z<19) {
-          const at=(depth,lane,height)=>corner.at(depth,ev.platform.lane+lane,height);
-          stonePlatform(ctx,z,ev.platform,at,outcome(ev) ? 0 : pose.vigil,170+i*337);
-          if(ev.reward && !outcome(ev) && z>-.5) cereal(ctx,z+1.25,camera,ev.platform.height,time,corner.at);
-        }
-      }
-    }
-    if(id==="fire") {
-      const sword=stage("swordsman");
-      const flames=stage("flame");
-      const caster=stage("pyro");
-      if(p>.66) {
-        const launch=moments.surfLaunch ?? (section.end+.1);
-        const crossDepth=FOOT+Math.max(0,launch+.25-time)*SPEED;
-        waterMouth(ctx,crossDepth+.64,camera,time,smooth((p-.66)/.33));
-        woodenCross(ctx,crossDepth,camera,0);
-      }
-      if(caster && zAt(caster)>-1) {
-        const [x,y,s]=project(Math.min(43,zAt(caster)),0,0,camera);
-        shadow(ctx,x,y,19*s,4*s,.72);
-        enemy(ctx,"pyro",x,y,s*(motion(caster)>.18?.7:.97),time,"throw",flames?visual(flames,.41,.3):.17);
-      }
-      if(sword && zAt(sword)>-1) {
-        const [x,y,s]=project(zAt(sword),.72,0,camera);
-        shadow(ctx,x,y,18*s,4*s,.63);
-        enemy(ctx,"knight",x,y,s,time,"center",visual(sword));
-        if(Math.abs(motion(sword))<.3) crack(ctx,charX,charY-3,smooth((motion(sword)+.1)/.2),true);
-      }
-      if(flames && zAt(flames)>-1 && motion(flames)>-.58) {
-        const [x,y,s]=project(zAt(flames),0,1,camera);
-        for(let i=0;i<32;i++) {
-          const xx=x+(i-16)*5*s;
-          const h=7+Math.sin(time*19+i*.6)*4+hash(i*79)*7;
-          shape(ctx,i%3?"#f78336":"#fdbb65",[[xx-4*s,y],[xx-2*s,y-3*s],[xx+4*s,y-h*s],[xx+3*s,y-3*s],[xx+7*s,y]]);
-        }
-        stroke(ctx,"#ffeebc",1.5*s,[[x-79*s,y+1],[x+79*s,y+1]]);
-      }
-    }
-    if(id==="water") {
-      const launch=moments.surfLaunch ?? (section.start+.1);
-      const reward=moments.surfHeart ?? (section.end-.65);
-      const mounting=smooth((time-launch+.04)/.48);
-      const rampIn=FOOT+(reward-.24-time)*SPEED;
-      const rampFlight=clamp((time-reward+.33)/.65);
-      const jump=Math.max(0,Math.sin(Math.PI*rampFlight));
-      if(rampIn>-.8) ramp(ctx,rampIn,camera);
-      if(time<reward) heart(ctx,FOOT+(reward-time)*SPEED,camera,time,true);
-      vertical=jump*35;
-      const crossDepth=FOOT+Math.max(0,launch+.25-time)*SPEED*(1-mounting*.3);
-      woodenCross(ctx,crossDepth,camera,mounting,vertical);
-      if(mounting>.29) {
-        move=jump>.12?"jump":"surf";
-        power=jump;
-        flip=rampFlight;
-        if(FOOT>=landDepth) {
-          const waterline=project(landDepth,0,0,camera)[1];
-          wake(ctx,charX,charY+7,time,(1-jump*.87)*mounting,waterline);
-        }
-      }
-      if(p>.77){
-        const [rx,ry,rs]=project(10+28*(1-p),0,0,camera);
-        rockFace(ctx,rx,ry,31*rs,17*rs,palettes.water,197);
-      }
-    }
-    if(id==="rock") {
-      const obstacle=stage("rock");
-      const age=obstacle?motion(obstacle):-1;
-      const win=obstacle?outcome(obstacle)==="success":false;
-      const [rx,ry,rs]=project(Math.max(-.8,obstacle?zAt(obstacle):5),0,0,camera);
-      if(age<.4) rockFace(ctx,rx,ry,35*rs,21*rs,palettes.water,197);
-      if(age<.1) {
-        woodenCross(ctx,FOOT,camera,1);
-        if(move==="run") move="surf";
-      } else if(age<.75) {
-        woodenCross(ctx,Math.max(-.8,FOOT-age*4.4),camera,.94+(win?.05:0),win?0:Math.sin(age*12)*13);
-        if(!win) dust(ctx,rx,ry,age-.1,1.6,["#88cbf5","#c6e7ed","#4c94c8"]);
-      }
-      wake(ctx,charX,charY+7,time,clamp(1-age*4));
-      if(p>.25) fog(ctx,192,camera+94,148+p*90,80+p*40,smooth((p-.25)/.75),time);
-    }
-    if(id==="rot" || id==="platform" || id==="chase") {
-      const center=stage("warrior-center") ?? stage("chase-center") ?? stage("chase-dash");
-      const low=stage("warrior-low") ?? stage("chase-low");
-      const second=stage("chase-dash");
-      const leap=stage("chase-jump");
-      const high=stage("warrior-platform");
-      const gap=stage("gap");
-      const strike=ev=>ev?visual(ev,.32,.35):0;
-      const central=Math.max(strike(center),strike(second));
-      const sweep=Math.max(strike(low),strike(leap));
-      if(id==="platform") {
-        if(high && zAt(high)>-3) {
-          const near=Math.max(-.8,zAt(high)-.9);
-          boxPlatform(ctx,near,near+5.9,0,1.28,24,camera,true);
-          if(outcome(high)==="success") vertical+=18*visual(high,.11,.7)*inputEase(high);
-        }
-        if(gap && zAt(gap)>-1.6) pit(ctx,Math.max(-.8,zAt(gap)-1),camera);
-      }
-      if(id==="chase" && leap && second && outcome(second)==="success" && motion(leap)<.6 && motion(leap)>-.5) {
-        const hold=smooth((motion(second)+.17)/.29)*(1-smooth((motion(leap)-.19)/.39))*inputEase(second);
-        lateral=Math.max(lateral,40*hold);
-      }
-      let woman=p<.28&&id==="rot" ? 16-9*smooth(p/.28):4.7;
-      woman=woman-(central+sweep)*1.1+(id==="platform"?smooth((p-.39)/.27)*12:0);
-      if(id!=="chase" || preturn>.42) {
-        const [x,y,s]=project(woman,.53,0,camera);
+      const tvDepth=corner.depth(tv,-1.76);
+      const tvReveal=smooth((corner.yaw-.83)/.31)*smooth((tvDepth-.3)/.65);
+      if(tvReveal>0 && tv<20) {
         ctx.save();
-        if(id==="chase") ctx.globalAlpha=smooth((preturn-.42)/.55)*.91;
-        if(id==="platform") ctx.globalAlpha=1-smooth((p-.60)/.15);
-        shadow(ctx,x,y,22*s,5*s,.61);
-        enemy(ctx,id==="chase"?"ghost":"warrior",x,y,s*1.3,time,central>sweep?"center":"sweep",Math.max(central,sweep));
-        if(sweep>.12) arc(ctx,x-19*s,y-12*s,s,sweep,id==="chase");
-        if(central>.5) crack(ctx,charX,charY-11,(central-.47)*1.8,true);
+        ctx.globalAlpha*=tvReveal;
+        television(ctx,tv,corner,time);
         ctx.restore();
       }
-      const bloom=moments.flowerBloom ?? (section.start+(section.end-section.start)*.65);
-      if(id==="platform" && time>bloom-.13) {
-        const approach=smooth((time-bloom+.13)/(section.end-bloom+.13));
-        flower(ctx,FOOT+11*(1-approach),camera,smooth((approach-.3)/.7),time);
+      platformRun=stepRoute(time,checkerSteps,frame.inputs ?? {},frame.results,frame.mode==="watch");
+      drawCheckerSteps(ctx,steps,corner,time,outcome,frame.collected);
+    }
+    if(id==="fire") {
+      drawCaster(ctx,time,fireArrival,gap);
+      for(let i=skullAttacks.length-1;i>=0;i--) {
+        const skull=skullAttacks[i];
+        if(time<skull.skull.release) continue;
+        drawSkullShot(ctx,time,skull);
+        drawSkullDeck(ctx,time,skull,outcome(skull)==="miss");
       }
-      if(id==="chase" && preturn<.82) flower(ctx,FOOT+smooth(preturn)*9,camera,1-smooth(preturn/.45),time);
-      if(id==="rot" && p<.13) fog(ctx,192,119,178,84,1-smooth(p/.13),time);
+      if(time>=skullAttacks[0].inputStart) {
+        skullRun=skullRoute(time,skullAttacks,frame.inputs ?? {},frame.results,frame.mode==="watch");
+      }
+      if(fireArrival<1) bloodVeil(ctx,corner,time,frame.jumpAt);
+      veilPaintOnRoad(ctx,time,camera,lens,frame.jumpAt);
     }
-    if(id==="wall") {
-      const close=smooth((time-section.start)/(wallClose-section.start));
-      const [x,y,s]=project(13*(1-close),0,0,camera);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x-225*s,y-251*s,450*s,252*s);
-      ctx.clip();
-      ctx.translate(x-225*s,y-251*s);
-      ctx.scale(Math.max(.25,s*1.48),Math.max(.25,s*1.32));
-      brick(ctx,false,time);
-      ctx.restore();
+    if(onRiver) {
+      const cue=id==="water" ? waterHeartCue : waterfallCue;
+      const press=frame.inputs?.[cue.id] ?? (frame.mode==="watch" ? riverWatchInput(cue) : Infinity);
+      riverMove=riverJump(time,cue,press);
+      const age=time-waterfallCue.hit;
+      if(age<0) {
+        const waterline=actorAt(FOOT+.06,0,0)[1];
+        wake(ctx,charX,charY+7,time,1,waterline);
+        surfRaft=waterRaft(surfDepth(time),camera,time,0,lens);
+        pyromancerSkeleton(ctx,surfRaft.x,surfRaft.y,surfRaft.s,surfRaft.angle);
+        waterSupport=raftFoot(surfRaft);
+        move="surf";
+      } else if(age<.58) {
+        const drop=smooth(age/.56);
+        const rig=waterRaft(FOOT+Math.min(.62,age*2.9),camera,time,0,lens);
+        ctx.save();
+        ctx.globalAlpha*=1-smooth((age-.33)/.25);
+        pyromancerSkeleton(ctx,rig.x-5*drop,rig.y+81*drop,rig.s*(1-.15*drop),rig.angle+.92*drop);
+        wake(ctx,rig.x,rig.y+drop*68,time,.82*(1-drop));
+        ctx.restore();
+      }
+      if (id==="water") {
+        const heartDepth=FOOT+(waterHeartCue.rewardAt-time)*SPEED;
+        const pickupAge=time-(frame.collected?.[waterHeartCue.id] ?? Infinity);
+        if(heartDepth>-.58 && pickupAge<0) {
+          ctx.save();
+          ctx.globalAlpha*=smooth((heartDepth+.58)/.54);
+          heart(ctx,heartDepth,camera,time,true,actorAt,waterHeartBase);
+          ctx.restore();
+        }
+      }
+      if (riverMove) {
+        const ground=actorAt(FOOT,riverMove.lane,0);
+        if(id==="water" && waterSupport) {
+          const release=smooth(Math.min(time-press,cue.landAt-time)/.085);
+          waterSupport=ground.map((at,index)=>waterSupport[index]+(at-waterSupport[index])*release);
+        } else waterSupport=ground;
+        vertical=ground[1]-actorAt(FOOT,riverMove.lane,riverMove.height)[1];
+        move="jump";
+        power=riverMove.power;
+        flip=riverMove.progress;
+      } else if (age>=0 && time<waterfallCue.landAt) {
+        // The fall starts at the lip. Core applies the hit on the next beat.
+        move="fall";
+        vertical=-26*smooth(age/.19)*(1-smooth((age-.19)/.39));
+        power=.65;
+      }
     }
-
-    const jumpPower=frame.jumpPower ?? 0;
-    vertical=Math.max(vertical,jumpPower*35);
-    if (jumpPower>.08 && (move==="stand" || move==="run" || move==="surf" || move==="jump")) {
+    if(id==="rot" || id==="platform" || id==="chase" || id==="wall") {
+      const high=stage("warrior-platform");
+      if(id==="platform" && !pursuing) {
+        if(high) {
+          const press=frame.inputs?.[high.id] ?? (frame.mode==="watch" ? high.hit-.24 : Infinity);
+          swampPlatformMove=swampDeck(time,high,press);
+          boxPlatform(ctx,FOOT+swampPlatformMove.near,FOOT+swampPlatformMove.far,0,high.deck.halfWidth,high.deck.height,camera,lens);
+          if (swampPlatformMove.lift>0) vertical=charY-actorAt(FOOT,0,swampPlatformMove.lift)[1];
+          if (swampPlatformMove.air) {
+            move="jump";
+            power=swampPlatformMove.power;
+            flip=swampPlatformMove.progress;
+          }
+        }
+      }
+      if (swamp && !pursuing) {
+        const blade=swampCues.findLast(cue=>cue.start<=time) ?? swampCues[0];
+        const pose=swampBlade(time,blade);
+        const bloom=bloomScene ?? swampBloomPose(time);
+        const depart=smooth((time-44.94)/1.39);
+        const retreat=4.65+9.1*smooth((39.41-time)/.99)+depart*2.8;
+        const side=blade.blade==="counter" ? -1 : 1;
+        const flick=pose.cutting ? .64*side*Math.sin((pose.index+.5)*2.4)*(1-smooth((pose.strokeAge+.022)/.10)) : 0;
+        const align=smooth((bloom.push-.26)/.74);
+        const depth=retreat-2.60*pose.advance+(FOOT+bloom.z-retreat)*align;
+        const lane=(side*(.70-.22*pose.advance)+flick)*(1-align);
+        const deckLift=swampPlatformMove ? high.deck.height*smooth((depth-FOOT-swampPlatformMove.near)/.66)
+          *(1-smooth((depth-FOOT-swampPlatformMove.far)/.74)) : 0;
+        const lift=bloom.flight ? bloom.height : deckLift+(blade.blade==="storm" ? 16*pose.advance : 0);
+        const [x,y,s]=actorAt(depth,lane,lift);
+        swampWarning(ctx,blade,pose,actorAt);
+        if (bloom.age<.055) {
+          const arrival=id==="rot" ? smooth((time-section.start)/.42) : 1;
+          ctx.save();
+          ctx.globalAlpha*=arrival*(1-smooth(bloom.age/.055));
+          const groundY=actorAt(depth,lane,deckLift)[1];
+          shadow(ctx,x,groundY,23*s,4*s,.69*(1-lift/250));
+          const sprite=bloom.flight ? (bloom.drop>.02 ? 2 : 1) : pose.pose;
+          if (pose.cutting || bloom.flight) {
+            ctx.save();
+            ctx.globalAlpha*=bloom.flight ? .28 : .38;
+            swampSwordswoman(ctx,x-side*(8+13*pose.advance),y+(bloom.flight ? (bloom.drop>0 ? -18 : 19) : -4),s*1.22,sprite,time);
+            ctx.restore();
+          }
+          ctx.translate(x,y);
+          ctx.rotate(bloom.flight && bloom.drop>0 ? -.66*(1-bloom.drop) : (pose.cutting ? side*.12 : 0));
+          ctx.scale(side,1);
+          swampSwordswoman(ctx,0,0,s*1.22,sprite,time);
+          if (!bloom.flight && sprite===1) swampBladeGlint(ctx,54*s,-96*s,s,pose.windup*.91);
+          ctx.restore();
+        }
+        for(const attack of swampCues) swampCutStorm(ctx,attack,time-attack.hit,actorAt);
+        if (bloomScene && bloom.z>=-.18) venomBloom(ctx,time,bloom,actorAt,camera,lens);
+      } else if (pursuing) {
+        chasingSwordswoman(ctx,time,actorAt,outcome);
+      }
+    }
+    const onSkullCourse=skullRun && (skullRun.airborne || skullRun.onDeck || time>=bloodAbyss);
+    const swampDodgeOverridesJump=swampMove && (frame.jumpAt ?? -Infinity)<=swampMove.launchAt;
+    const jumpPower=onSkullCourse || onRiver || platformRun?.falling || swampDodgeOverridesJump || swampPlatformMove?.air ? 0 : frame.jumpPower ?? 0;
+    if (jumpPower>0) vertical=Math.max(vertical,(swampPlatformMove?.ride ? vertical : 0)+jumpPower*35);
+    if (jumpPower>.08 && (move==="stand" || move==="run" || move==="surf" || move==="jump" || swampMove && move==="dash")) {
       move="jump";
       power=Math.max(power,jumpPower);
       flip=frame.jumpRotation ?? 0;
     }
-    if (platformRun?.airborne) {
+    if (wall && outcome(wall)==="success" && time>=moments.wallLaunch) {
+      const progress=smooth((time-moments.wallLaunch)/(moments.wallBreak-moments.wallLaunch));
+      lateral=32*progress;
+      vertical=50*progress;
+      move="jump";
+      power=.43-.30*progress;
+      flip=progress*.15;
+    }
+    if (platformRun?.falling) {
+      move="fall";
+      power=.25+.65*smooth(platformRun.fallAge/.24);
+      vertical=0;
+    } else if (platformRun?.airborne) {
       move="jump";
       power=Math.sin(Math.PI*platformRun.progress);
       flip=platformRun.progress;
       vertical=0;
-    } else if (platformRun?.height>0 && frame.jumpAt===platformRun.press) {
+    } else if (platformRun?.footing>0 && (jumpPower<=.08 || frame.jumpAt===platformRun.press || frame.jumpAt===platformRun.queuedPress)) {
       move="run";
       vertical=0;
     }
-    const jumpDepth=move==="jump" && !platformRun?.airborne ? .62*power*(front ? -1 : 1) : 0;
-    const [baseX,baseY,baseScale]=platformRun ? corner.at(FOOT+jumpDepth,platformRun.lane,platformRun.height)
-      : jumpDepth ? project(FOOT+jumpDepth,0,0,camera,lens) : [charX,charY,charScale];
-    let x=baseX-lateral;
+    let skullFoot;
+    if(onSkullCourse) {
+      const depth=FOOT+skullRun.offset;
+      skullFoot=actorAt(depth,skullRun.lane,skullRun.height);
+      vertical=actorAt(depth,skullRun.lane,0)[1]-skullFoot[1];
+      lateral=skullRun.finishing ? -17*smooth(skullRun.progress) : 0;
+      move=skullRun.airborne ? "jump" : skullRun.onDeck ? "run" : "fall";
+      power=skullRun.falling ? .24+.69*smooth(skullRun.fallAge/.24)
+        : skullRun.finishing ? .07 : Math.sin(Math.PI*skullRun.progress);
+      flip=skullRun.progress;
+    }
+    const onFlower=bloomScene?.jumping && !frame.recovery;
+    if (onFlower) {
+      const depth=FOOT+bloomScene.heroDepth;
+      vertical=actorAt(depth,0,0)[1]-actorAt(depth,0,bloomScene.heroHeight)[1];
+      move="jump";
+      power=pursuing ? .67 : .5;
+    }
+    const jumpDepth=onSkullCourse ? skullRun.offset : onFlower ? bloomScene.heroDepth
+      : move==="jump" && !platformRun?.airborne && !swampMove ? .62*power*(front ? -1 : 1) : 0;
+    const footDepth=FOOT+jumpDepth;
+    const deck=platformRun && steps.find(({ev,front,back})=>footDepth>=front && footDepth<=back
+      && Math.abs(platformRun.lane-ev.platform.lane)<=ev.platform.width);
+    const trench=well && footDepth>well.near && footDepth<well.far;
+    const groundLevel=trench ? platformWellFloor*smooth((footDepth-well.near)/.85)*smooth((well.far-footDepth)/.85) : 0;
+    const cornerFeet=platformRun && (platformRun.falling ? platformRun.height
+      : platformRun.height+groundLevel*(platformRun.airborne ? 1-platformRun.progress : 1-(platformRun.footing ?? 0)));
+    const [baseX,baseY,baseScale]=onSkullCourse ? actorAt(footDepth,skullRun.lane,0)
+      : platformRun ? corner.at(footDepth,platformRun.lane,cornerFeet)
+      : waterSupport ?? (jumpDepth ? actorAt(FOOT+jumpDepth,0,0) : [charX,charY,charScale]);
+    let x=(skullFoot?.[0] ?? baseX)-lateral;
     let y=baseY-vertical;
-    const groundY=platformRun ? corner.at(FOOT+jumpDepth,platformRun.lane,platformRun.floor)[1] : baseY;
+    const groundY=platformRun ? corner.at(footDepth,platformRun.lane,deck?.ev.platform.height ?? groundLevel)[1] : baseY;
     const jumpLift=Math.max(0,groundY-baseY)+vertical;
     let shadowX=x,shadowY=groundY+1,shadowWidth=18-jumpLift*.13;
     const recovery=frame.recovery && (fatal || frame.time<frame.recovery.until) ? frame.recovery : null;
-    let recoveryScale=1, reentry=0, falling=false, hidden=false;
+    const supportDrop=platformRun?.falling ? platformRun : skullRun?.falling ? skullRun : null;
+    let recoveryScale=1, reentry=0, falling=Boolean(supportDrop), hidden=supportDrop?.fallAge>.31;
     if (recovery) {
       const phase=clamp((frame.time-recovery.at)/(recovery.until-recovery.at));
       if (phase<.38) {
@@ -1500,7 +2405,9 @@
         move="fall";
         power=.24+.91*drop;
         recoveryScale=1-.23*drop;
-        if (recovery.kind==="pit") {
+        if (recovery.supportLoss && supportDrop) {
+          hidden=supportDrop.fallAge>.31;
+        } else if (recovery.kind==="pit") {
           x=charX+7*drop;
           y=charY+126*drop*drop;
           falling=true;
@@ -1514,19 +2421,23 @@
       } else if (phase<.44 || fatal) {
         hidden=true;
       } else {
+        falling=false;
+        hidden=false;
         reentry=(phase-.44)/.56;
         x=charX-(charX+27)*(1-reentry)**2;
-        y=60+(charY-60)*reentry**1.56-Math.sin(Math.PI*reentry)*14;
+        const returnY=platformRun ? corner.at(FOOT,0,groundLevel)[1] : charY;
+        y=60+(returnY-60)*reentry**1.56-Math.sin(Math.PI*reentry)*14;
         move=reentry>.94 ? "run" : "fall";
         power=.68*(1-reentry);
         recoveryScale=.71+.29*smooth(reentry);
         shadowX=x;
-        shadowY=charY+1;
+        shadowY=returnY+1;
         if (reentry>.92) dust(ctx,x,charY,(reentry-.92)*1.8,.53,["#513a35","#986950","#c2956c"]);
       }
     }
-    const footing=!gap || FOOT+jumpDepth<gap.near || FOOT+jumpDepth>gap.far;
-    const showShadow=footing && (!recovery || reentry>.86);
+    const footing=skullRun?.onDeck || !gap || FOOT+jumpDepth<gap.near || FOOT+jumpDepth>gap.far;
+    const showShadow=!bloomScene?.inside && !falling && footing && (!trench || deck && cornerFeet>=deck.ev.platform.height-.5 || cornerFeet<=groundLevel+1)
+      && (!recovery || reentry>.86);
     const light=inTunnel ? mineLightAt(travel,FOOT+jumpDepth,time) : null;
     if (light?.strength>.06 && showShadow && !fatal) {
       const [tipX,tipY]=project(FOOT+jumpDepth+light.shadowDepth,light.shadowLane,0,camera,lens);
@@ -1540,16 +2451,38 @@
         [jointX+width*.69,jointY],[shadowX+width,shadowY]]);
       ctx.restore();
     }
-    if (showShadow) shadow(ctx,shadowX,shadowY,shadowWidth,4,clamp(.62-vertical*.009));
-    const turnLean=id==="turn" ? -.10*Math.sin(2*corner.yaw) : 0;
-    const heroScale=(.90+(chase ? .32*smooth((preturn-.47)/.53) : 0))*baseScale/charScale*recoveryScale;
-    const poseTime=move==="stand" ? time : strideTime;
-    const heroView=swerving&&preturn>.24&&preturn<.68 ? "side" : front ? "front" : "back";
+    if (showShadow && swampPlatformMove?.ride && !recovery) {
+      const [,deckY]=actorAt(FOOT,0,swampPlatformMove.lift);
+      shadow(ctx,x,deckY+1,14*baseScale,2.4*baseScale,.70);
+    }
+    else if (showShadow && skullRun?.onDeck && !recovery) shadow(ctx,x,y+1,13*baseScale,2.7*baseScale,.70);
+    else if (showShadow && waterSupport && !recovery) {
+      if (vertical<2) shadow(ctx,x,baseY,9*baseScale,1.3*baseScale,.55);
+    }
+    else if (showShadow) shadow(ctx,shadowX,shadowY,shadowWidth,4,clamp(.62-vertical*.009));
+    if (onSkullCourse && !recovery && skullRun.landAge<.12) {
+      dust(ctx,x,y,skullRun.landAge,.62,["#a03546","#e96d56","#ffc179"]);
+    }
+    if (swampMove?.boosted && !recovery) {
+      const [burstX,burstY,s]=actorAt(FOOT,swampMove.fromLane,swampMove.fromHeight);
+      airStepDust(ctx,burstX,burstY,s,time-swampMove.launchAt);
+    }
+    const turnLean=corner && inTunnel ? -.08*Math.sin(2*corner.yaw) : 0;
+    const heroScale=(front ? 1.13 : .90)*baseScale/charScale*recoveryScale;
+    const plantAge=platformRun?.footing===1 ? platformRun.landAge : skullRun?.onDeck ? skullRun.landAge
+      : swampPlatformMove?.ride ? time-swampPlatformMove.landAt
+      : trenchLandAge>=0 && trenchLandAge<.20 && outcome(swampTrench)==="success" ? trenchLandAge : null;
+    const planted=move==="run" && plantAge!==null;
+    const poseTime=planted ? (Math.PI/2+(swampPlatformMove?.ride ? plantAge/.115 : Math.min(plantAge,.20)/.10)*Math.PI)/17
+      : move==="stand" ? time : strideTime;
+    const heroView=front ? "front" : "back";
     let streaks;
-    if (!hidden) {
+    if (!hidden && !bloomScene?.inside) {
       ctx.save();
-      if (falling && gap && gap.near>-.1) {
-        const [,rimY]=project(gap.near,0,0,camera,lens);
+      if (onFlower && !pursuing) ctx.globalAlpha*=1-bloomScene.cover;
+      const fallLip=well?.near ?? gap?.near;
+      if (falling && fallLip>-.1) {
+        const [,rimY]=well ? corner.at(fallLip,platformRun?.lane ?? 0,0) : project(fallLip,0,0,camera,lens);
         ctx.beginPath();
         ctx.rect(0,0,384,rimY+1);
         ctx.clip();
@@ -1565,25 +2498,60 @@
         ctx.rotate(turnLean);
         ctx.translate(-x,-y);
       }
-      const lean=move==="dash" && dodge?.direction===1 ? -power : power;
-      goblin(ctx,x,y,heroScale,heroView,poseTime,move,lean,flip,passage?.pace ?? 1);
+      const lean=move==="dash" && (dodge?.direction===1 || swampLean===1) ? -power : power;
+      goblin(ctx,x,y,heroScale,heroView,poseTime,move,lean,flip,planted ? 0 : passage?.pace ?? 1);
       ctx.restore();
     }
+    if (bloomScene && !pursuing && bloomScene.z<-.18) venomBloom(ctx,time,bloomScene,actorAt,camera,lens);
+    if (bloomScene) {
+      petalTurn(ctx,time,bloomScene);
+      flowerSpit(ctx,bloomScene.burstAge,actorAt);
+      const landAge=time-moments.flowerLand;
+      if (landAge>=0 && landAge<.12) dust(ctx,charX,charY,landAge,.5,["#3f5b39","#82a963","#cad185"]);
+    }
     for (const {z,amount,ceiling,age} of nearSpikes) spikeRow(ctx,z,camera,amount,lens,ceiling,age);
+    if(surfRaft) {
+      drawPyroSplash(ctx,surfRaft,time);
+      drawRaftHeat(ctx,surfRaft,time);
+    }
+    const pickupAge=time-(frame.collected?.[waterHeartCue.id] ?? Infinity);
+    if (id==="water" && pickupAge>=0 && pickupAge<.20) {
+      const height=waterHeartBase+29+Math.sin(waterHeartCue.rewardAt*7)*4;
+      const [pickupX,pickupY]=actorAt(FOOT-pickupAge*SPEED,0,height);
+      ctx.save();
+      ctx.globalAlpha*=1-smooth(pickupAge/.20);
+      for(let i=0;i<7;i++) {
+        const angle=i*2*Math.PI/7;
+        const radius=7+pickupAge*72;
+        ctx.fillStyle=i%2 ? "#ffd391" : "#ff8667";
+        ctx.fillRect(Math.round(pickupX+Math.cos(angle)*radius),Math.round(pickupY+Math.sin(angle)*radius),2,2);
+      }
+      ctx.restore();
+    }
     if (nearLog) log(ctx,nearLog,camera,lens,time);
     if (guardHammer?.frontWeapon) drawHammer(ctx,...guardHammer.position);
     for(const ev of events) {
       const since=motion(ev);
-      if (!ev.platform && outcome(ev)==="success" && ev.action!=="dash" && since>.21 && since<.6) dust(ctx,x,charY,since-.21,.56);
+      if (!ev.platform && !ev.river && !ev.deck && outcome(ev)==="success" && ev.action!=="dash" && since>.21 && since<.6) dust(ctx,x,charY,since-.21,.56);
+    }
+    if (swampPlatformMove?.ride && !recovery && time-swampPlatformMove.landAt<.15) {
+      dust(ctx,x,y,time-swampPlatformMove.landAt,.48,["#475a43","#839654","#aab568"]);
+    }
+    if (trenchLandAge>=0 && trenchLandAge<.20 && outcome(swampTrench)==="success") {
+      dust(ctx,x,y,trenchLandAge,.67,["#475a43","#839654","#aab568"]);
+    }
+    const bankAge=time-waterfallCue.landAt;
+    if (id==="rock" && !recovery && outcome(waterfallCue)==="success" && bankAge>=0 && bankAge<.20) {
+      dust(ctx,x,y,bankAge,.72,["#465a4a","#8a9b70","#c8d191"]);
     }
     if (!recovery && platformRun?.landAge>=0 && platformRun.landAge<.22) {
       dust(ctx,shadowX,shadowY,platformRun.landAge,.62,["#726d70","#9c999b","#d4cfc5"]);
     }
-    if(id==="rock" && p>.74) fog(ctx,192,111,225,129,.67*smooth((p-.74)/.26),time);
     if(light) {
       const ambient=.88-.24*smooth((time-16.05)/1.20)-.08*smooth((time-moments.fogGateCrossing)/.83);
       drawMineLighting(ctx,travel,camera,lens,ambient,entryLamps,x,y,light.strength,time,gap,trapLights,arrowPorts,distantFog,corner);
     }
+    if(id==="turn" && time>fireStart-.43) fireGlow(ctx,corner,time,.66*smooth((time-fireStart+.43)/.43));
     if (passage?.density>0) {
       veil(ctx,passage.density,time);
     }
@@ -1599,8 +2567,9 @@
       sideArrow(ctx,FOOT,lane,camera,lens,age/(event.end-event.hit),heartsLost(event),height);
       ctx.restore();
     }
+    if (id==="fire") veilSplash(ctx,time,frame.jumpAt);
     ctx.restore();
   }
 
-  window.Level3RunnerView={ draw };
+  window.Level3RunnerView={ draw,ready,drawBreachOpening:breachOpening, drawArenaBreach };
 })();

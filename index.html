@@ -155,14 +155,19 @@
       <section class="overlay continue-screen campaign-board" id="leaderboard" aria-labelledby="leaderboard-title" hidden>
         <div class="campaign-board-inner">
           <h2 id="leaderboard-title">Рекорды</h2>
-          <p id="submit-score" class="campaign-board-score" hidden>Ваш счёт <strong id="submit-score-value"></strong></p>
           <form id="score-form">
             <table>
-              <caption>Топ-10</caption>
+              <caption>Таблица лидеров</caption>
               <thead><tr><th scope="col">Место</th><th scope="col">Имя</th><th scope="col">Очки</th></tr></thead>
               <tbody id="leaderboard-list"></tbody>
             </table>
-            <input id="score-name" name="name" aria-label="Имя до восьми символов" autocomplete="off" maxlength="24" placeholder="Введи имя" disabled hidden>
+            <div class="campaign-board-actions">
+              <button type="button" class="continue-option" id="more-leaderboard" hidden>Показать ещё</button>
+            </div>
+            <div id="submit-score" class="campaign-board-score" hidden>
+              <p>Ваше место <strong id="player-place" aria-live="polite">—</strong> · Очки <strong id="submit-score-value"></strong></p>
+              <input id="score-name" name="name" aria-label="Имя до восьми символов" autocomplete="off" maxlength="24" placeholder="Введи имя" disabled hidden>
+            </div>
             <p id="leaderboard-message" role="status"></p>
             <p id="score-error" role="alert"></p>
             <div class="campaign-board-actions">

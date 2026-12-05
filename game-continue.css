@@ -59,7 +59,8 @@
 }
 .campaign-board-inner { width: min(100%, 34rem); margin: 0 auto; }
 .campaign-board h2 { color: #bbdc9e; font-weight: normal; text-align: center; }
-.campaign-board-score { color: #9db58b; text-align: center; padding: .5em 0; }
+.campaign-board-score { color: #9db58b; text-align: center; padding: .65em .5em; border-block: 1px solid #29382c; margin-top: .55em; }
+.campaign-board-score p { line-height: 1.65; }
 .campaign-board strong { color: #e1efc9; font-weight: normal; }
 .campaign-board table { width: 100%; color: #e1efc9; border-collapse: collapse; table-layout: fixed; }
 .campaign-board caption { padding: .35em 0; color: #bbdc9e; }
@@ -70,7 +71,9 @@
 .campaign-board :is(th, td):last-child { text-align: right; }
 .campaign-board tbody tr[data-player] { color: #e1ff9d; background: #131e13; }
 .campaign-board input {
-  width: 100%;
+  width: min(100%, 16rem);
+  margin-top: .38em;
+  text-align: center;
   color: #e1ff9d;
   background: transparent;
   border: 0;

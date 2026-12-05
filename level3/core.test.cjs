@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createRun } = require('./core.js');
+const { createRun, boxingDamage, boxingDefeat } = require('./core.js');
 
 const sections = ['mine', 'turn', 'rot', 'intro', 'bulldog', 'doberman', 'efim', 'victory']
   .map((id, index) => ({ id, start: index * 10, end: (index + 1) * 10 }));
@@ -11,6 +11,8 @@ const fightEvents = sections.slice(4, 7).flatMap(({ id, start }) => [1, 3, 5, 7]
   ...runnerEvent(`${id}-${index + 1}`, id, start + offset, 'box'), final: index === 3,
 })));
 const chart = { sections, events: [...runnerEvents, ...fightEvents], duration: 80 };
+const defeatChart = { ...chart, events: [runnerEvents[0], runnerEvent('spikes', 'mine', 3.4),
+  runnerEvent('spikes-b', 'mine', 6), ...chart.events.slice(3)] };
 
 function hit(run, event) {
   assert.equal(run.tap(event.start + .1), true);
@@ -48,7 +50,7 @@ test('a late valid input retains the real input time for animation after it reso
 });
 
 test('three missed traps lose the run and Continue restores the runner checkpoint', () => {
-  const run = createRun(chart);
+  const run = createRun(defeatChart);
   run.advance(20);
   assert.equal(run.phase, 'defeated');
   assert.equal(run.frame().hearts, 0);
@@ -84,6 +86,36 @@ test('a missed last tap is a loss even after three perfect counters', () => {
   assert.equal(run.checkpoint.gukHP, 100);
 });
 
+test('a boxing hit briefly desaturates the scene and a successful counter keeps the color', () => {
+  const shipping=require('./chart.js');
+  const checkpoint={section:'doberman',score:0,gukHP:100};
+  const jab=shipping.events.find(event=>event.id==='doberman-1');
+  const missed=createRun(shipping,{checkpoint});
+  missed.advance(jab.hit);
+  assert.deepEqual(boxingDamage(missed.frame()),{age:0,fatal:false,grayscale:1});
+  missed.advance(jab.hit+.38);
+  assert.ok(boxingDamage(missed.frame()).grayscale<1 && boxingDamage(missed.frame()).grayscale>0);
+  missed.advance(jab.hit+.84);
+  assert.equal(boxingDamage(missed.frame()),null);
+  const blocked=createRun(shipping,{checkpoint});
+  hit(blocked,jab);
+  assert.equal(boxingDamage(blocked.frame()),null);
+});
+
+test('a knockout keeps the loss active through the blood wash after the color returns', () => {
+  const shipping=require('./chart.js');
+  const jab=shipping.events.find(event=>event.id==='doberman-1');
+  const run=createRun(shipping,{checkpoint:{section:'doberman',score:0,gukHP:25}});
+  run.advance(jab.hit);
+  const contact=run.frame();
+  assert.deepEqual(boxingDamage(contact),{age:0,fatal:true,grayscale:1});
+  assert.equal(contact.promptId,null);
+  const covered={...contact,time:jab.hit+boxingDefeat.bloodAt+.02};
+  assert.equal(boxingDamage(covered).grayscale,0);
+  assert.equal(boxingDamage(covered).fatal,true);
+  assert.equal(createRun(shipping,{checkpoint:run.checkpoint}).frame().gukHP,25);
+});
+
 test('losing the final reserve prevents a counter and keeps the original fight boundary', () => {
   const run = createRun(chart, { checkpoint: { section: 'doberman', score: 0, gukHP: 25 } });
   assert.equal(run.tap(57.1), false);
@@ -107,8 +139,8 @@ test('watch mode and fully successful play finish with identical outcomes at son
 });
 
 test('a fatal runner miss holds the current scene through its falling animation', () => {
-  const shortSection = { ...sections[0], end: 5.85 };
-  const earlyDeath = createRun({ ...chart, sections: [shortSection, { ...sections[1], start: 5.85 }, ...sections.slice(2)] });
+  const shortSection = { ...sections[0], end: 6.85 };
+  const earlyDeath = createRun({ ...defeatChart, sections: [shortSection, { ...sections[1], start: shortSection.end }, ...sections.slice(2)] });
   earlyDeath.advance(20);
   assert.equal(earlyDeath.phase, 'defeated');
   assert.equal(earlyDeath.frame().section.id, 'mine');
@@ -186,14 +218,14 @@ test('the first snare accepts a jump and a missed pit only costs one heart', () 
   miss.advance(gap.end + gap.recoverFor + .02);
   assert.equal(miss.frame().phase, 'running');
   assert.equal(miss.frame().hearts, 2);
-  const fadeUntil = miss.frame().recovery.fadeUntil;
+  const protectedUntil = miss.frame().recovery.protectedUntil;
   assert.equal(miss.tap(shipping.events[1].hit), true);
-  miss.advance(fadeUntil + .01);
-  assert.equal(miss.frame().recovery, null);
   assert.equal(miss.tap(9.42), true);
+  miss.advance(protectedUntil + .01);
+  assert.equal(miss.frame().recovery, null);
 });
 
-test('the two mine gaps use alternate snares and each miss costs one heart', () => {
+test('the two mine gaps use alternate snares and a separate miss costs one heart', () => {
   const shipping = require('./chart.js');
   const [first, second] = shipping.events;
   assert.equal(second.id, 'mine-gap-two');
@@ -210,15 +242,16 @@ test('the two mine gaps use alternate snares and each miss costs one heart', () 
   assert.equal(clear.frame().hearts, 3);
 
   const miss = createRun(shipping);
+  assert.equal(miss.tap(first.hit),true);
   miss.advance(second.end);
-  assert.equal(miss.frame().hearts, 1);
+  assert.equal(miss.frame().hearts, 2);
   assert.equal(miss.frame().recovery.at, second.end);
   assert.equal(miss.tap(9.20), false);
   assert.equal(miss.frame().promptId, null);
   assert.equal(miss.tap(9.42), true);
   miss.advance(9.86);
   assert.equal(miss.frame().results['mine-log'], 'success');
-  assert.equal(miss.frame().hearts, 1);
+  assert.equal(miss.frame().hearts, 2);
 });
 
 test('the beam strikes on the snare and closes input when it reaches the runner', () => {
@@ -297,8 +330,8 @@ test('floor, ceiling, floor follows the three accents in dark flow under', () =>
 
   const grounded = start();
   grounded.advance(last.end + .01);
-  assert.deepEqual([first, ceiling, last].map(event => grounded.frame().results[event.id]), ['miss', 'success', 'miss']);
-  assert.equal(grounded.frame().hearts, 1);
+  assert.deepEqual([first, ceiling, last].map(event => grounded.frame().results[event.id]), ['miss', 'success', 'skipped']);
+  assert.equal(grounded.frame().hearts, 2);
 });
 
 test('side arrows fire on consecutive snares and require height when they reach the runner', () => {
@@ -581,14 +614,45 @@ test('an ordinary hit ejects the runner, skips contacts during the return and re
   assert.ok(run.tap(3.1));
 });
 
+test('runner protection outlasts the return without blocking successful taps', () => {
+  const shipping=require('./chart.js');
+  const [first,second,log]=shipping.events;
+  const run=createRun(shipping);
+  run.advance(first.end);
+  const recovery=run.frame().recovery;
+  assert.equal(recovery.until,first.end+first.recoverFor);
+  run.advance(second.end);
+  assert.equal(run.frame().results[second.id],'skipped');
+  assert.equal(run.frame().hearts,2);
+  assert.equal(run.frame().recovery.protectedUntil,recovery.fadeUntil+1);
+  run.advance(recovery.protectedUntil+.01);
+  assert.equal(run.frame().recovery,null);
+  run.advance(log.end);
+  assert.equal(run.frame().results[log.id],'miss');
+  assert.equal(run.frame().hearts,1);
+
+  const controlled=createRun(shipping);
+  controlled.advance(first.end);
+  assert.equal(controlled.tap(second.hit),true);
+  controlled.advance(second.end);
+  assert.equal(controlled.frame().results[second.id],'success');
+  assert.equal(controlled.frame().hearts,2);
+
+  const extended=createRun(chart);
+  extended.advance(runnerEvents[1].end);
+  assert.ok(extended.frame().time>extended.frame().recovery.fadeUntil);
+  assert.equal(extended.frame().results.spikes,'skipped');
+  assert.equal(extended.frame().hearts,2);
+});
+
 test('the last heart triggers an ejection without a return to the track', () => {
-  const run=createRun(chart);
-  run.advance(5.801);
+  const run=createRun(defeatChart);
+  run.advance(6.801);
   assert.equal(run.frame().hearts,0);
   assert.equal(run.frame().recovery.kind,'hit');
   assert.equal(run.frame().recovery.fatal,true);
   assert.equal(run.frame().phase,'running');
-  run.advance(7);
+  run.advance(8);
   assert.equal(run.phase,'defeated');
   assert.equal(run.frame().section.id,'mine');
 });
@@ -605,7 +669,99 @@ test('presses between cues jump immediately and retrigger in the air', () => {
   assert.ok(run.frame().jumpPower > height);
   run.advance(.99);
   assert.equal(run.frame().jumpPower, 0);
-  assert.deepEqual(run.takeSignals().map(({ type }) => type), ['jump', 'jump']);
+  assert.deepEqual(run.takeSignals().map(({ type }) => type), ['jump', 'jump', 'land']);
+  run.advance(1.02);
+  assert.deepEqual(run.takeSignals(), []);
+});
+
+test('five fire skulls keep the musical contact and each missed skull can cost a heart', () => {
+  const shipping=require('./chart.js');
+  const skulls=shipping.events.filter(cue=>cue.section==='fire');
+  assert.deepEqual(skulls.map(({hit})=>hit),[30.42,30.85,31.28,31.71,32.13]);
+  assert.ok(skulls.every(cue=>cue.skull.release<cue.hit));
+  for (const [index,cue] of skulls.entries()) {
+    const contact=shipping.skullRoute(cue.hit,skulls,{},{},true);
+    assert.equal(contact.height,cue.skull.height);
+    assert.equal(contact.landAge,0);
+    if(index) {
+      assert.ok(contact.height>skulls[index-1].skull.height);
+      assert.ok(shipping.skullRoute(cue.hit-.12,skulls,{},{},true).airborne);
+    }
+  }
+  assert.ok(skulls.at(-1).end<shipping.moments.pyroKick);
+  assert.equal(shipping.sections.find(section=>section.id==='water').start,34);
+  for (const missed of skulls) {
+    const run=createRun(shipping,{checkpoint:{section:'fire'}});
+    for (const cue of skulls) {
+      if (cue===missed) break;
+      assert.ok(run.tap(cue.inputEnd - .027));
+    }
+    run.advance(missed.end-.01);
+    assert.equal(run.frame().hearts,3);
+    run.advance(missed.end);
+    assert.equal(run.frame().hearts,2);
+    assert.equal(run.frame().recovery.at,missed.end);
+  }
+});
+
+test('the fire approach and skull course move at the normal runner speed', () => {
+  const { fireTravel, events, skullDeck } = require('./chart.js');
+  const baseSpeed = (fireTravel(29) - fireTravel(28)) / 1;
+  assert.ok(Math.abs(baseSpeed - 8.6) < 1e-8);
+  const first = events.find(cue => cue.skull);
+  for (const time of [29.3, 29.76, 30.22, 30.42, 30.85, 31.28, 31.71, 32.13, 32.48]) {
+    const interval = .04;
+    const distance = fireTravel(time + interval) - fireTravel(time);
+    const deckMovement = skullDeck(first, time).near - skullDeck(first, time + interval).near;
+    assert.ok(Math.abs(distance - baseSpeed * interval) < 1e-8, `camera speed at ${time}`);
+    assert.ok(Math.abs(deckMovement - distance) < 1e-8, `deck speed at ${time}`);
+  }
+});
+
+test('the fire platforms provide a grounded step and a full jump across each world-space gap', () => {
+  const shipping = require('./chart.js');
+  const skulls = shipping.events.filter(cue => cue.section === 'fire');
+  const at = time => shipping.skullRoute(time, skulls, {}, {}, true);
+  for (const [index, cue] of skulls.entries()) {
+    const deck = shipping.skullDeck(cue, cue.hit);
+    assert.ok(deck.far - deck.near >= 1.6);
+    assert.equal(at(cue.hit + .11).onDeck, cue);
+    assert.equal(at(cue.hit + .11).lane, deck.lane);
+    assert.equal(at(cue.hit + .11).height, cue.skull.height);
+    assert.equal(at(cue.hit + .11).airborne, false);
+    const next = skulls[index + 1];
+    if (!next) continue;
+    const gap = shipping.skullDeck(next, cue.hit).near - deck.far;
+    assert.ok(gap >= 1.6 && gap < 2.4);
+    assert.notEqual(shipping.skullDeck(next, cue.hit).lane, deck.lane);
+    assert.ok(at(cue.hit + .24).airborne);
+    assert.ok(at(cue.hit + .24).height >= next.skull.height + 16);
+  }
+  const settled = at(skulls.at(-1).hit + .17);
+  assert.equal(settled.onDeck, skulls.at(-1));
+  assert.ok(at(shipping.moments.pyroKick - .10).finishing);
+  const first = skulls[0];
+  const finalTap = first.inputEnd - .01;
+  const lateLanding = Math.max(first.hit, finalTap + .135);
+  const late = shipping.skullRoute(lateLanding, skulls, { [first.id]: finalTap }, {}, false);
+  const lateDeck = shipping.skullDeck(first, lateLanding);
+  assert.equal(late.onDeck, first);
+  assert.ok(late.offset > lateDeck.near && late.offset < lateDeck.far);
+});
+
+test('the pyromancer impact has a hold, then submersion precedes the skeleton', () => {
+  const { moments, pyroWaterPose } = require('./chart.js');
+  assert.equal(moments.pyroKick, 32.56);
+  assert.ok(moments.pyroDrop - moments.pyroKick >= .30);
+  assert.ok(moments.pyroSplash - moments.pyroDrop >= 1);
+  assert.deepEqual(pyroWaterPose(moments.pyroSplash), { age: 0, bodyDip: 0, riderDip: 0, bones: 0 });
+  const firstContact = pyroWaterPose(moments.pyroSplash + .08);
+  assert.ok(firstContact.bodyDip > firstContact.riderDip);
+  assert.equal(firstContact.bones, 0);
+  const underwater = pyroWaterPose(moments.pyroSplash + .14);
+  assert.ok(underwater.bodyDip > .8 && underwater.riderDip > .8);
+  assert.ok(underwater.bones > 0 && underwater.bones < 1);
+  assert.deepEqual([pyroWaterPose(moments.surfLaunch).bodyDip,pyroWaterPose(moments.surfLaunch).bones],[0,1]);
 });
 
 test('a jump cue responds at the press and still resolves on its original beat', () => {
@@ -654,11 +810,807 @@ test('the chess-floor platforms keep their three cues and expose a landing long 
   const afterMiss=stepRoute(26.95,steps,{'step-one':input['step-one'],'step-three':26.90},{'step-two':'miss'});
   assert.equal(afterMiss.lane,0);
   assert.ok(steps[0].platform.height < steps[1].platform.height);
-  assert.ok(steps[2].platform.height < steps[1].platform.height);
+  assert.ok(steps[0].platform.height>=26);
+  assert.ok(steps[2].platform.height > steps[1].platform.height);
+  for (let index=1;index<steps.length;index++) {
+    const previous=steps[index-1], next=steps[index];
+    assert.ok((next.hit-previous.hit)*8.6-previous.platform.length>=2.6);
+  }
+  const early=Object.fromEntries(steps.map(event=>[event.id,event.start+.035]));
+  for (const step of steps.slice(0,2)) {
+    const planted=stepRoute(step.hit+.155,steps,early);
+    assert.equal(planted.airborne,false);
+    assert.equal(planted.height,step.platform.height);
+    assert.equal(planted.lane,step.platform.lane);
+  }
   for (const step of steps) {
     assert.equal(stepPlatformPose(step.start-.14,step).vigil,0);
     assert.ok(stepPlatformPose(step.start,step).vigil>0);
     assert.equal(stepPlatformPose(step.hit+.14,step).footing,1);
+    const edge=(step.platform.length-stepPlatformPose(step.hit,step).front)/8.6;
+    assert.equal(stepPlatformPose(step.hit+edge-.005,step).footing,1);
     assert.equal(stepPlatformPose(step.hit+.43,step).footing,0);
+  }
+});
+
+test('the third checker platform heals once on landing, including a late tap', () => {
+  const shipping = require('./chart.js');
+  const third = shipping.events.find(event => event.id === 'step-three');
+  assert.equal(third.reward, 'heart');
+  for (const press of [third.start + .035, third.inputEnd - .01]) {
+    const run = createRun(shipping, { checkpoint: { section: 'guard' } });
+    for (const cue of shipping.events.filter(event => event.section === 'guard').slice(1)) assert.ok(run.tap(cue.start + .035));
+    for (const cue of shipping.events.filter(event => event.platform).slice(0,2)) assert.ok(run.tap(cue.start + .035));
+    assert.ok(run.tap(press));
+    const landing = shipping.stepPlatformLanding(third, press);
+    run.advance(landing - .002);
+    assert.equal(run.frame().hearts, 2);
+    assert.ok(!run.frame().collected[third.id]);
+    run.advance(landing);
+    assert.equal(run.frame().hearts, 3);
+    assert.equal(run.frame().collected[third.id], landing);
+    run.advance(27.5);
+    assert.deepEqual(run.takeSignals().filter(signal => signal.type === 'reward'),
+      [{ type: 'reward', reward: 'heart', at: landing }]);
+  }
+  const miss = createRun(shipping, { checkpoint: { section: 'turn' } });
+  miss.advance(27.4);
+  assert.ok(!miss.frame().collected[third.id]);
+  assert.ok(!miss.takeSignals().some(signal => signal.type === 'reward'));
+});
+
+test('the blood veil is an automatic transition between the last platform and the fire cues', () => {
+  const shipping=require('./chart.js');
+  const fire=shipping.sections.find(section=>section.id==='fire');
+  const last=shipping.events.find(event=>event.id==='step-three');
+  assert.equal(shipping.moments.bloodVeil,fire.start);
+  assert.ok(last.end<fire.start);
+  assert.equal(shipping.events.some(event=>event.start<=fire.start && fire.start<=event.end),false);
+  const run=createRun(shipping,{checkpoint:{section:'turn'}});
+  for(const cue of shipping.events.filter(event=>event.section==='turn')) assert.ok(run.tap(cue.inputEnd-.025));
+  run.advance(fire.start+.25);
+  assert.equal(run.frame().section.id,'fire');
+  assert.equal(run.frame().hearts,3);
+  assert.equal(run.frame().promptId,null);
+});
+
+test('missed checker and skull takeoffs fall from the previous support and reject very late taps', () => {
+  const shipping=require('./chart.js');
+  for (const [section,route,cues] of [
+    ['turn',shipping.stepRoute,shipping.events.filter(cue=>cue.platform)],
+    ['fire',shipping.skullRoute,shipping.events.filter(cue=>cue.skull)],
+  ]) {
+    for (const index of [0,1]) {
+      const run=createRun(shipping,{checkpoint:{section}});
+      const cue=cues[index];
+      if(index) assert.ok(run.tap(cues[0].start+.04));
+      assert.equal(run.tap(cue.inputEnd+.01),false);
+      assert.equal(run.frame().jumpPower,0);
+      const inputs=run.frame().inputs;
+      const began=route(cue.inputEnd+.011,cues,inputs,{});
+      const deeper=route(cue.inputEnd+.15,cues,inputs,{});
+      assert.equal(began.falling,true);
+      assert.equal(deeper.airborne,false);
+      assert.ok(deeper.height < began.height - 18);
+      assert.equal(deeper.lane,began.lane);
+      run.advance(cue.end);
+      assert.equal(run.frame().hearts,2);
+      assert.equal(run.frame().recovery.kind,'pit');
+      assert.equal(run.frame().recovery.supportLoss,true);
+      const skipped=route(cue.end+.12,cues,inputs,{[cue.id]:'skipped'});
+      assert.equal(skipped.falling,true);
+    }
+  }
+});
+
+test('a tap before landing queues exactly one jump and leaves a short grounded step', () => {
+  const shipping=require('./chart.js');
+  for (const [section,route,cues] of [
+    ['turn',shipping.stepRoute,shipping.events.filter(cue=>cue.platform)],
+    ['fire',shipping.skullRoute,shipping.events.filter(cue=>cue.skull)],
+  ]) {
+    const [first,second]=cues;
+    const run=createRun(shipping,{checkpoint:{section}});
+    const firstPress=first.inputStart+.023;
+    const buffered=second.inputStart+.012;
+    assert.ok(firstPress<first.start && buffered<second.start);
+    assert.ok(run.tap(firstPress));
+    assert.ok(run.tap(buffered));
+    assert.equal(run.frame().inputs[second.id],buffered);
+    assert.equal(run.tap(buffered+.013),false);
+    const inputs=run.frame().inputs;
+    const firstLanding=first.platform ? first.hit+.12 : first.hit;
+    assert.ok(buffered<firstLanding);
+    const grounded=route(firstLanding+.034,cues,inputs,{});
+    assert.equal(grounded.airborne,false);
+    assert.ok(grounded.onDeck===first || grounded.footing===1);
+    const takeoff=route(firstLanding+.105,cues,inputs,{});
+    assert.ok(takeoff.airborne && takeoff.launchAt<firstLanding+.10);
+    assert.ok(takeoff.launchAt>firstLanding);
+    run.advance(second.end);
+    assert.equal(run.frame().results[second.id],'success');
+    assert.equal(run.frame().hearts,3);
+
+    const missing=createRun(shipping,{checkpoint:{section}});
+    const afterMissDeadline=first.inputEnd+.017;
+    assert.ok(afterMissDeadline>second.inputStart && afterMissDeadline<first.end);
+    assert.equal(missing.tap(afterMissDeadline),false);
+    assert.equal(missing.frame().inputs[second.id],undefined);
+  }
+});
+
+test('one jump collects the center river heart, and staying on the raft costs nothing', () => {
+  const shipping = require('./chart.js');
+  const heart = shipping.events.find(event => event.id === 'water-heart');
+  assert.ok(heart);
+  for (const press of [heart.start, heart.start+.3, heart.inputEnd]) {
+    const run = createRun(shipping, { checkpoint: { section: 'water' } });
+    assert.equal(run.frame().promptId, null);
+    assert.ok(run.tap(press));
+    assert.equal(shipping.riverTakeoff(heart,press),press);
+    const takeoff=shipping.riverJump(press+.03,heart,press);
+    assert.ok(takeoff.height>2);
+    assert.equal(takeoff.lane,0);
+    const apex = shipping.riverJump(heart.rewardAt,heart,press);
+    assert.equal(apex.height,heart.height);
+    assert.equal(apex.lane,0);
+    run.advance(heart.rewardAt - .001);
+    assert.equal(run.frame().collected[heart.id],undefined);
+    run.advance(heart.rewardAt);
+    assert.equal(run.frame().collected[heart.id],heart.rewardAt);
+    run.advance(heart.landAt);
+    assert.equal(shipping.riverJump(heart.landAt,heart,press),null);
+    assert.equal(run.frame().hearts, 3);
+    assert.deepEqual(run.takeSignals().filter(signal => signal.type === 'reward'),
+      [{ type: 'reward', reward: 'heart', at: heart.rewardAt }]);
+  }
+  const miss = createRun(shipping, { checkpoint: { section: 'water' } });
+  assert.equal(miss.tap(heart.start - .05),false);
+  assert.equal(miss.tap(heart.inputEnd + .05),false);
+  miss.advance(heart.landAt);
+  assert.equal(miss.frame().jumpPower, 0);
+  assert.equal(miss.frame().results[heart.id],'miss');
+  assert.equal(miss.frame().collected[heart.id],undefined);
+  assert.equal(miss.frame().hearts, 3);
+  assert.equal(miss.frame().recovery, null);
+  assert.ok(!miss.takeSignals().some(signal => signal.type === 'reward'));
+
+  const hurt = createRun(shipping, { checkpoint: { section: 'fire' } });
+  for (const cue of shipping.events.filter(event => event.skull).slice(0, -1)) assert.ok(hurt.tap(cue.start));
+  assert.ok(hurt.tap(heart.start));
+  hurt.advance(heart.rewardAt - .001);
+  assert.equal(hurt.frame().hearts, 2);
+  hurt.advance(heart.rewardAt);
+  assert.equal(hurt.frame().hearts, 3);
+});
+
+test('the waterfall needs a separate tap and a late missed tap costs one heart', () => {
+  const shipping = require('./chart.js');
+  const waterfall = shipping.events.find(event => event.river === 'waterfall');
+  const checkpoint = { section: 'rock' };
+  const miss = createRun(shipping, { checkpoint });
+  assert.equal(miss.tap(waterfall.inputEnd + .01), false);
+  miss.advance(waterfall.end);
+  assert.equal(miss.frame().results[waterfall.id], 'miss');
+  assert.equal(miss.frame().recovery.kind, 'pit');
+  assert.equal(miss.frame().hearts, 2);
+  const run = createRun(shipping, { checkpoint });
+  assert.ok(run.tap(waterfall.inputEnd - .02));
+  run.advance(waterfall.end);
+  assert.ok(shipping.riverJump(waterfall.hit, waterfall, run.frame().inputs[waterfall.id]).height > 0);
+  assert.equal(run.frame().results[waterfall.id], 'success');
+  assert.equal(run.frame().hearts, 3);
+  assert.equal(run.frame().recovery, null);
+  run.advance(38.45);
+  assert.equal(run.frame().section.id, 'rot');
+  const watch = createRun(shipping, { mode: 'watch', checkpoint: { section: 'water' } });
+  watch.advance(38.45);
+  assert.equal(watch.frame().collected['water-heart'],35.13);
+  assert.equal(watch.frame().results[waterfall.id], 'success');
+});
+
+test('each sword sequence has one cue and poses windup, strike and recovery around its beat', () => {
+  const shipping = require('./chart.js');
+  const blades = shipping.events.filter(event => event.blade && event.section !== 'chase');
+  assert.deepEqual(blades.map(cue => [cue.hit, cue.action]), [[40.28, 'dash'], [41.56, 'jump'], [41.99,'dash'], [43.27, 'jump'], [44.55,'dash']]);
+  assert.deepEqual(blades.map(cue => shipping.swampSlashes[cue.blade].length), [7,6,6,8,12]);
+  for (const cue of blades) {
+    assert.equal(shipping.swampBlade(cue.hit - .10, cue).pose, 1);
+    assert.equal(shipping.swampBlade(cue.hit, cue).pose, cue.blade === 'sweep' ? 3 : 2);
+    assert.equal(shipping.swampBlade(cue.hit + .80, cue).pose, 0);
+  }
+  const run = createRun(shipping, { checkpoint: { section: 'rot' } });
+  const [lunge, sweep] = blades;
+  run.advance(lunge.hit + .37);
+  assert.equal(run.frame().hearts, 2);
+  assert.ok(run.tap(sweep.hit - .24));
+  run.advance(sweep.hit + .55);
+  assert.equal(run.frame().results[sweep.id], 'success');
+  assert.equal(run.frame().hearts, 2);
+});
+
+test('the pursuit starts inside the petals and has distinct counters and a linked finish', () => {
+  const shipping = require('./chart.js');
+  const {flowerCross,flowerFlip}=shipping.moments;
+  const chase=shipping.sections.find(section=>section.id==='chase');
+  assert.ok(flowerCross<flowerFlip && flowerFlip<chase.start);
+  assert.equal(shipping.swampPursuit(flowerFlip).opacity,0);
+  assert.ok(shipping.swampPursuit(flowerFlip+.65).opacity>.99);
+  const cues=shipping.events.filter(cue=>cue.section==='chase');
+  assert.deepEqual(cues.map(cue=>cue.action),['jump','dash','dash','jump','dash','jump','dash','dash','dash-jump']);
+  const first=cues.find(cue=>cue.id==='chase-center');
+  const low=cues.find(cue=>cue.id==='chase-low');
+  const cross=cues.find(cue=>cue.id==='chase-cross');
+  for (const [index,cue] of cues.entries()) {
+    const beat=(cue.hit-50.13)*140/60;
+    assert.ok(Math.abs(beat-Math.round(beat))<.035);
+    assert.ok(cue.start>(cues[index-1]?.end ?? chase.start));
+    const strokes=shipping.swampStrikeOffsets(cue);
+    assert.equal(strokes[0],0);
+    assert.ok(strokes.length>=shipping.swampSlashes[cue.blade].length);
+  }
+  assert.ok(shipping.swampEvade(first.hit,first,first.hit-.18).lane<0);
+  assert.ok(shipping.swampEvade(low.hit,low,low.hit-.18).height>35);
+  assert.ok(shipping.swampEvade(cross.hit,cross,cross.hit-.18).lane>0);
+  assert.ok(shipping.swampPursuit(first.hit,first,false).depth < shipping.swampPursuit(first.start,first,false).depth);
+  assert.ok(shipping.swampPursuit(first.hit+.27,first,true).depth > shipping.swampPursuit(first.hit+.27,first,false).depth);
+  const run=createRun(shipping,{checkpoint:{section:'chase'}});
+  for(const cue of cues.filter(cue=>cue!==first)) assert.ok(run.tap(cue.hit-.12));
+  run.advance(chase.end);
+  assert.equal(run.frame().hearts,2);
+  assert.equal(run.frame().results[first.id],'miss');
+  assert.ok(cues.filter(cue=>cue!==first).every(cue=>run.frame().results[cue.id]==='success'));
+});
+
+test('both sword combos accept a tap 300 ms into each prompt and boost the runner from the first jump', () => {
+  const shipping = require('./chart.js');
+  for (const [firstId, secondId] of [['warrior-low', 'warrior-counter'], ['chase-dash', 'chase-jump']]) {
+    const first = shipping.events.find(event => event.id === firstId);
+    const second = shipping.events.find(event => event.id === secondId);
+    const run = createRun(shipping, {checkpoint:{section:first.section}});
+    for (const cue of shipping.events.filter(event => event.section === first.section && event.start < first.start)) {
+      assert.equal(run.tap(cue.hit - .12),true);
+    }
+    assert.equal(run.tap(first.start + .30),true);
+    const press=second.start+.30;
+    run.advance(press);
+    assert.equal(run.frame().promptId,second.id);
+    assert.equal(run.tap(press),true);
+    const previous=shipping.swampEvade(press,first,run.frame().inputs[first.id]);
+    const launch=shipping.swampEvade(press,second,press,previous);
+    const rise=shipping.swampEvade(press+.095,second,press,previous);
+    assert.ok(launch.boosted);
+    assert.equal(launch.height,previous.height);
+    assert.ok(rise.height>launch.height+20);
+    run.advance(second.end+.001);
+    assert.equal(run.frame().hearts,3);
+    assert.equal(run.frame().results[second.id],'success');
+  }
+});
+
+test('a late tap and a high free jump each clear a low sword, while a grounded miss costs one heart', () => {
+  const shipping = require('./chart.js');
+  const second=shipping.events.find(cue=>cue.id==='chase-jump');
+  function prepare() {
+    const run=createRun(shipping,{checkpoint:{section:'chase'}});
+    for (const cue of shipping.events.filter(event=>event.section==='chase' && event!==second)) {
+      assert.equal(run.tap(cue.hit-.19),true);
+    }
+    return run;
+  }
+  const late=prepare();
+  assert.equal(late.tap(second.hit+.08),true);
+  late.advance(second.end);
+  assert.equal(late.frame().hearts,3);
+  const airborne=prepare();
+  const early=second.start-.023;
+  assert.equal(airborne.tap(early),false);
+  assert.equal(airborne.frame().jumpAt,early);
+  airborne.advance(second.end);
+  assert.equal(airborne.frame().inputs[second.id],undefined);
+  assert.equal(airborne.frame().results[second.id],'success');
+  assert.equal(airborne.frame().hearts,3);
+  const grounded=prepare();
+  assert.equal(grounded.tap(second.end+.025),false);
+  assert.equal(grounded.frame().hearts,2);
+  assert.equal(grounded.frame().results[second.id],'miss');
+});
+
+test('the arena wall takes a late tap and resolves a miss on the same beat as the breach', () => {
+  const shipping = require('./chart.js');
+  const { wallLaunch, wallBreak, wallLand } = shipping.moments;
+  const wall = shipping.events.find(event=>event.id==='wall');
+  assert.equal(wall.end,wallBreak);
+  assert.ok(wall.inputEnd<wallLaunch && wallLaunch<wallBreak && wallBreak<wallLand);
+  const play=createRun(shipping,{checkpoint:{section:'wall'}});
+  assert.ok(play.tap(wall.inputEnd-.007));
+  assert.equal(play.frame().jumpAt,undefined);
+  play.advance(wallBreak-.005);
+  assert.equal(play.frame().results.wall,undefined);
+  play.advance(wallBreak+.02);
+  assert.equal(play.frame().last.at,wallBreak);
+  assert.equal(play.frame().results.wall,'success');
+  assert.equal(play.frame().hearts,3);
+  const miss=createRun(shipping,{checkpoint:{section:'wall'}});
+  miss.advance(wallBreak-.005);
+  assert.equal(miss.frame().hearts,3);
+  assert.equal(miss.frame().results.wall,undefined);
+  miss.advance(wallBreak);
+  assert.equal(miss.frame().last.at,wallBreak);
+  assert.equal(miss.frame().hearts,2);
+  miss.advance(wallLand+.11);
+  assert.equal(miss.frame().section.id,'intro');
+  const watch=createRun(shipping,{mode:'watch',checkpoint:{section:'wall'}});
+  watch.advance(wallBreak);
+  assert.equal(watch.frame().results.wall,'success');
+});
+
+test('the flower stops the runner and the camera while the track advances, then ejects him toward the chase', () => {
+  const { moments, swampBloomPose } = require('./chart.js');
+  const { flowerJump, flowerCross, flowerFlip, flowerLand } = moments;
+  assert.ok(swampBloomPose((flowerJump + flowerCross) / 2).heroHeight > 20);
+  const immersed = swampBloomPose(flowerCross + .13);
+  const beforeBurst = swampBloomPose(flowerFlip - .01);
+  assert.equal(immersed.inside, true);
+  assert.equal(beforeBurst.inside, true);
+  assert.equal(immersed.travelTime, beforeBurst.travelTime);
+  assert.equal(immersed.z, 0);
+  const ejected = swampBloomPose(flowerFlip + .09);
+  assert.equal(ejected.inside, false);
+  assert.ok(ejected.travelTime > beforeBurst.travelTime);
+  assert.ok(ejected.heroHeight > 20);
+  assert.equal(swampBloomPose(flowerLand).heroHeight, 0);
+  assert.equal(swampBloomPose(flowerFlip + .8).travelTime, flowerFlip + .8);
+});
+
+test('both early and late swamp platform jumps land and take an actual step along the deck', () => {
+  const shipping = require('./chart.js');
+  const cue = shipping.events.find(event => event.deck);
+  for (const press of [cue.start, cue.inputEnd - .01]) {
+    const run = createRun(shipping, { checkpoint: { section: 'platform' } });
+    assert.ok(run.tap(press));
+    const { launchAt, landAt, leaveAt, groundAt } = shipping.swampDeck(press, cue, press);
+    assert.ok(shipping.swampDeck((launchAt + landAt)/2, cue, press).air);
+    for (const at of [landAt, landAt + .12, leaveAt - .01]) {
+      const step = shipping.swampDeck(at, cue, press);
+      assert.equal(step.ride, true);
+      assert.equal(step.lift, cue.deck.height);
+      assert.ok(step.near < 0 && step.far > 0);
+    }
+    const off = shipping.swampDeck(leaveAt + .12, cue, press);
+    assert.ok(!off.ride && off.lift < cue.deck.height && off.lift > 0);
+    assert.equal(shipping.swampDeck(groundAt, cue, press).lift, 0);
+    run.advance(leaveAt);
+    assert.equal(run.frame().results[cue.id], 'success');
+    assert.equal(run.frame().jumpPower, 0);
+  }
+  assert.equal(shipping.swampDeck(cue.hit + .15, cue).ride, false);
+});
+
+test('the swamp trench requires its own jump and joins the bloom on the far bank', () => {
+  const shipping = require('./chart.js');
+  const cue = shipping.events.find(event => event.trench);
+  const storm = shipping.events.find(event => event.blade === 'storm');
+  const ledge = shipping.events.find(event => event.deck);
+  for (const hit of [true,false]) {
+    const run = createRun(shipping,{checkpoint:{ section:'platform' }});
+    assert.ok(run.tap(ledge.hit-.21));
+    assert.ok(run.tap(storm.hit-.18));
+    assert.equal(run.tap(hit ? cue.inputEnd-.02 : cue.inputEnd+.01),hit);
+    run.advance(cue.hit);
+    assert.equal(run.frame().results[cue.id],hit ? 'success' : 'miss');
+    assert.equal(run.frame().hearts,hit ? 3 : 2);
+    assert.equal(run.frame().recovery?.kind,hit ? undefined : 'pit');
+  }
+  const posed=shipping.swampEvade(cue.hit,cue,cue.inputEnd);
+  assert.ok(posed.height>0);
+  assert.equal(posed.landAt,cue.hit+cue.trench/shipping.runnerSpeed);
+  assert.equal(shipping.swampEvade(posed.landAt,cue,cue.inputEnd),null);
+  const {flowerLaunch,flowerDive,flowerBloom}=shipping.moments;
+  assert.equal(shipping.swampBloomPose(flowerLaunch).height,0);
+  assert.ok(shipping.swampBloomPose(flowerDive).height>150);
+  assert.equal(shipping.swampBloomPose(flowerBloom).height,0);
+  assert.ok(shipping.swampBloomPose(flowerBloom+.45).bloom>.5);
+});
+
+test('ring exchanges accept the whole visible window and resolve both branches on the contact beat', () => {
+  const shipping = require('./chart.js');
+  const event = shipping.events.find(cue => cue.id === 'bulldog-kick-1');
+  assert.equal(event.response, 'duck');
+  assert.ok(event.inputEnd < event.hit);
+  const checkpoint = { section: 'bulldog', score: 0, gukHP: 100 };
+  for (const press of [event.start, event.inputEnd - .001, event.inputEnd + .01, null]) {
+    const run = createRun(shipping, { checkpoint });
+    for (const cue of shipping.events.filter(cue => cue.section === 'bulldog' && cue.hit < event.hit)) {
+      assert.equal(run.tap(cue.start), true);
+    }
+    const success = press !== null && press <= event.inputEnd;
+    assert.equal(run.tap(event.start - .03), false);
+    if (press !== null) {
+      assert.equal(run.tap(press), success);
+      if (success) assert.equal(run.frame().inputs[event.id], press);
+    }
+    run.advance(event.hit - .001);
+    assert.equal(run.frame().opponentHP, 100);
+    assert.equal(run.frame().gukHP, 100);
+    run.advance(event.hit);
+    assert.equal(run.frame().last.at, event.hit);
+    assert.equal(run.frame().last.result, success ? 'success' : 'miss');
+  }
+});
+
+test('Bulldog attacks on the kick and TAP only evades this exchange', () => {
+  const shipping = require('./chart.js');
+  const kicks = shipping.events.filter(cue => cue.section === 'bulldog' && cue.defenseOnly);
+  assert.ok(kicks.length >= 6);
+  assert.ok(kicks.every(cue => Math.abs((cue.hit - 69.44) * 140 / 60 / 2 - Math.round((cue.hit - 69.44) * 140 / 60 / 2)) < .02));
+  assert.deepEqual(new Set(kicks.map(cue => cue.response)), new Set(['duck', 'slip']));
+  const [kick, next] = kicks;
+  const checkpoint = { section: 'bulldog', score: 0, gukHP: 100 };
+  const play = createRun(shipping, { checkpoint });
+  const miss = createRun(shipping, { checkpoint });
+  const watch = createRun(shipping, { checkpoint, mode: 'watch' });
+  assert.equal(play.tap(kick.start), true);
+  assert.equal(play.tap(kick.start + .04), false);
+  for (const run of [play, miss, watch]) {
+    run.advance(kick.hit-.001);
+    assert.equal(run.frame().gukHP, 100);
+    run.advance(kick.hit);
+    assert.equal(run.frame().last.at, kick.hit);
+    assert.equal(run.frame().opponentHP, 100);
+  }
+  assert.equal(play.frame().results[kick.id], 'success');
+  assert.equal(watch.frame().gukHP, 100);
+  assert.equal(miss.frame().results[kick.id], 'miss');
+  assert.equal(miss.frame().gukHP, 100 - kick.damage);
+  assert.equal(miss.tap(next.inputEnd + .01), false);
+  assert.equal(play.tap(next.inputEnd - .001), true);
+});
+
+test('a successful Bulldog defense enables a separate on-beat strike, and Bulldog evades two strikes', () => {
+  const shipping = require('./chart.js');
+  const cues = shipping.events.filter(cue => cue.section === 'bulldog');
+  const strikes = cues.filter(cue => cue.afterDefense);
+  const [first, second] = strikes;
+  const checkpoint = { section: 'bulldog', score: 0, gukHP: 100 };
+  assert.deepEqual(strikes.filter(cue => cue.opponentEvades).map(cue => cue.id), ['bulldog-2', 'bulldog-6']);
+  const run = createRun(shipping,{checkpoint});
+  const firstDefense = cues.find(cue => cue.id === first.afterDefense);
+  assert.ok(first.hit - firstDefense.hit >= .8);
+  assert.equal(run.tap(firstDefense.start), true);
+  run.advance(firstDefense.hit);
+  assert.equal(run.frame().opponentHP, 100);
+  assert.equal(run.tap(first.start - .01), false);
+  assert.equal(run.tap(first.start), true);
+  run.advance(first.hit - .001);
+  assert.equal(run.frame().opponentHP, 100);
+  run.advance(first.hit);
+  assert.equal(run.frame().opponentHP, 100 - first.damage);
+  const secondDefense = cues.find(cue => cue.id === second.afterDefense);
+  assert.equal(run.tap(secondDefense.start), true);
+  assert.equal(run.tap(second.start), true);
+  run.advance(second.hit);
+  assert.equal(run.frame().results[second.id], 'evaded');
+  assert.equal(run.frame().opponentHP, 100 - first.damage);
+  assert.equal(run.frame().gukHP, 100);
+
+  const missed = createRun(shipping,{checkpoint});
+  missed.advance(first.start);
+  assert.equal(missed.frame().gukHP, 100 - firstDefense.damage);
+  assert.equal(missed.tap(first.start), false);
+  missed.advance(first.hit);
+  assert.equal(missed.frame().results[first.id], 'skipped');
+  assert.equal(missed.frame().opponentHP, 100);
+});
+
+test('a TAP visible in the last rendered boxing frame survives the clock crossing its cutoff', () => {
+  const shipping = require('./chart.js');
+  const kick = shipping.events.find(cue => cue.id === 'bulldog-kick-1');
+  const counter = shipping.events.find(cue => cue.afterDefense === kick.id);
+  const checkpoint = { section: 'bulldog', score: 0, gukHP: 100 };
+  const run = createRun(shipping, { checkpoint });
+  run.advance(kick.inputEnd - .001);
+  assert.equal(run.frame().promptId, kick.id);
+  assert.equal(run.tap(kick.inputEnd + .023, kick.id), true);
+  run.advance(kick.hit);
+  assert.equal(run.frame().results[kick.id], 'success');
+
+  run.advance(counter.inputEnd - .001);
+  assert.equal(run.frame().promptId, counter.id);
+  assert.equal(run.tap(counter.inputEnd + .023, counter.id), true);
+  assert.equal(run.tap(counter.inputEnd + .024, counter.id), false);
+  run.advance(counter.hit);
+  assert.equal(run.frame().results[counter.id], 'success');
+
+  const unshown = createRun(shipping, { checkpoint });
+  unshown.advance(kick.inputEnd - .001);
+  assert.equal(unshown.tap(kick.inputEnd + .023), false);
+});
+
+test('the referee raises Guk’s glove after a won Bulldog bout and clears the ring before the next cue', () => {
+  const shipping = require('./chart.js');
+  const checkpoint = { section: 'bulldog', score: 0, gukHP: 100 };
+  const watch = createRun(shipping, { checkpoint, mode: 'watch' });
+  const loss = createRun(shipping, { checkpoint });
+  const final = shipping.events.find(cue => cue.section === 'bulldog' && cue.final);
+  const firstClubCue = shipping.events.find(cue => cue.section === 'doberman');
+  watch.advance(final.hit + .10);
+  assert.equal(shipping.bulldogVerdict(watch.frame()), null);
+  watch.advance(81.67);
+  assert.equal(shipping.bulldogVerdict(watch.frame()).lift, 0);
+  watch.advance(82.01);
+  assert.ok(shipping.bulldogVerdict(watch.frame()).lift > 0);
+  watch.advance(82.18);
+  assert.equal(shipping.bulldogVerdict(watch.frame()).lift, 1);
+  watch.advance(firstClubCue.start);
+  assert.equal(shipping.bulldogVerdict(watch.frame()), null);
+  loss.advance(82.01);
+  assert.equal(shipping.bulldogVerdict(loss.frame()), null);
+});
+
+test('a lethal hit before the final exchange keeps its contact beat and the fight checkpoint', () => {
+  const shipping = require('./chart.js');
+  const checkpoint = { section: 'doberman', score: 1440, gukHP: 25 };
+  const run = createRun(shipping, { checkpoint });
+  const cues = shipping.events.filter(event => event.section === checkpoint.section);
+  assert.deepEqual(cues.map(event => event.response), ['rush', 'hop', 'strike', 'prop', 'throw']);
+  run.advance(cues[0].hit);
+  assert.equal(run.frame().knockout?.at, cues[0].hit);
+  assert.equal(run.frame().knockout?.winner, 'opponent');
+  run.advance(cues.at(-1).hit);
+  assert.equal(run.frame().knockout.event.id, cues[0].id);
+  assert.equal(run.phase, 'running');
+  run.advance(92.70);
+  assert.equal(run.phase, 'defeated');
+  assert.deepEqual(run.checkpoint, checkpoint);
+});
+
+test('the ring introduction orders both salutes, the approach and the gong before the first TAP', () => {
+  const { ringIntro, moments, events, sections } = require('./chart.js');
+  const firstTap = events.find(event => event.section === 'bulldog');
+  const ring = sections.find(section => section.id === 'bulldog');
+  assert.ok(moments.wallLand < ringIntro.pan);
+  assert.ok(ringIntro.pan < ringIntro.push && ringIntro.push < ringIntro.guk.record);
+  for (const fighter of [ringIntro.guk, ringIntro.bulldog]) {
+    assert.ok(fighter.record < fighter.salute && fighter.salute < fighter.lower);
+  }
+  assert.ok(ringIntro.guk.lower < ringIntro.bulldog.record);
+  assert.ok(ringIntro.bulldog.lower < ringIntro.approach);
+  assert.ok(ringIntro.approach < ringIntro.ready && ringIntro.ready < ringIntro.gong);
+  assert.ok(ringIntro.gong < ring.start && ring.start < firstTap.start);
+  assert.equal(firstTap.hit, 69.44);
+});
+
+test('Bulldog feedback identifies each dodge, punch location and skipped opening from its resolution', () => {
+  const { events, bulldogFeedback } = require('./chart.js');
+  const exchange = (id, result) => ({ event: events.find(event => event.id === id), result, at: 1 });
+  assert.equal(bulldogFeedback(exchange('bulldog-kick-1', 'success')).kind, 'duck');
+  assert.equal(bulldogFeedback(exchange('bulldog-kick-2', 'success')).kind, 'slip');
+  assert.equal(bulldogFeedback(exchange('bulldog-2', 'evaded')).kind, 'duck');
+  assert.equal(bulldogFeedback(exchange('bulldog-6', 'evaded')).kind, 'pull');
+  assert.deepEqual(bulldogFeedback(exchange('bulldog-3', 'success')), {
+    kind: 'body', target: 'bulldog', damage: 20, at: 1,
+  });
+  assert.deepEqual(bulldogFeedback(exchange('bulldog-kick-1', 'miss')), {
+    kind: 'hook', target: 'guk', damage: 8, at: 1,
+  });
+  assert.equal(bulldogFeedback(exchange('bulldog-3', 'skipped')), null);
+});
+
+test('the club route lands before the first TAP and tracks forward to Efim', () => {
+  const { events, clubRoute, clubMoments } = require('./chart.js');
+  const first = events.find(event => event.section === 'doberman');
+  assert.ok(clubMoments.land < first.start);
+  assert.equal(clubRoute(clubMoments.jump).x, 47);
+  assert.ok(clubRoute(clubMoments.jump + .17).air > 25);
+  assert.equal(clubRoute(clubMoments.land).air, 0);
+  let previous = clubRoute(clubMoments.land);
+  for (let at=clubMoments.land+.02;at<92.70;at+=.02) {
+    const next=clubRoute(at);
+    assert.ok(next.x >= previous.x);
+    assert.ok(next.camera >= previous.camera);
+    previous=next;
+  }
+  assert.ok(clubRoute(92.69).x > 765);
+});
+
+test('the first club attacker can be cleared without damaging Doberman', () => {
+  const chart = require('./chart.js');
+  const first = chart.events.find(event => event.section === 'doberman');
+  const run = createRun(chart, { checkpoint:{ section:'doberman', score:0, gukHP:72 } });
+  assert.equal(run.tap(first.start + .05), true);
+  run.advance(first.hit + .02);
+  assert.equal(run.frame().results[first.id], 'success');
+  assert.equal(run.frame().opponentHP, 100);
+  assert.equal(run.frame().gukHP, 72);
+  const missed = createRun(chart, { checkpoint:{ section:'doberman', score:0, gukHP:72 } });
+  missed.advance(first.hit + .02);
+  assert.equal(missed.frame().results[first.id], 'miss');
+  assert.equal(missed.frame().gukHP, 47);
+});
+
+test('the rear club rush fits between the first attack and Doberman and accepts early or late TAP', () => {
+  const chart = require('./chart.js');
+  const first = chart.events.find(event => event.id === 'doberman-1');
+  const rear = chart.events.find(event => event.id === 'club-rear');
+  const doberman = chart.events.find(event => event.id === 'doberman-2');
+  const start = { section:'doberman', score:0, gukHP:72 };
+  assert.ok(first.end < rear.start && rear.end < doberman.start);
+  for (const press of [rear.start+.025,rear.inputEnd-.012]) {
+    const run = createRun(chart, { checkpoint:start });
+    assert.equal(run.tap(first.start + .075), true);
+    assert.equal(run.tap(press), true);
+    run.advance(rear.hit + .02);
+    assert.equal(run.frame().results[rear.id], 'success');
+    assert.equal(run.frame().gukHP, 72);
+    assert.equal(run.frame().opponentHP, 100);
+    assert.ok(chart.clubCounterHop(rear.hit,rear.hit,press).air > 27);
+  }
+  const missed = createRun(chart, { checkpoint:start });
+  missed.tap(first.start + .075);
+  missed.advance(rear.hit + .02);
+  assert.equal(missed.frame().results[rear.id], 'miss');
+  assert.equal(missed.frame().gukHP, 60);
+  assert.equal(chart.clubCounterHop(rear.hit,rear.hit,Infinity).air, 0);
+});
+
+test('the first Doberman exchange does damage and the second encounter ends in the TV throw', () => {
+  const chart = require('./chart.js');
+  const run = createRun(chart, { mode:'watch', checkpoint:{ section:'doberman', score:0, gukHP:78 } });
+  run.advance(85.71);
+  assert.equal(run.frame().last.event.response, 'strike');
+  assert.equal(run.frame().opponentHP,75);
+  run.advance(88.71);
+  assert.equal(run.frame().last.event.response, 'prop');
+  assert.equal(run.frame().opponentHP,75);
+  assert.equal(run.frame().gukHP,78);
+  run.advance(92.14);
+  assert.equal(run.frame().knockout.event.response,'throw');
+  assert.equal(run.frame().knockout.winner,'guk');
+  assert.ok(run.frame().knockout.at+chart.clubMoments.tvImpact<92.70);
+});
+
+test('the forest round starts with the Guk health left after the ring and missed street taps', () => {
+  const chart=require('./chart.js');
+  const run=createRun(chart,{checkpoint:{section:'bulldog',score:0,gukHP:85}});
+  const cues=chart.events.filter(event=>['bulldog','doberman'].includes(event.section));
+  const misses=new Set(['bulldog-kick-1','club-rear']);
+  for (const cue of cues) if (!misses.has(cue.id)) run.tap(cue.start+.02);
+  run.advance(92.70);
+  const frame=run.frame();
+  assert.equal(frame.section.id,'efim');
+  assert.equal(frame.gukHP,65);
+  assert.equal(frame.opponentHP,100);
+  assert.equal(run.checkpoint.gukHP,65);
+  assert.equal(frame.results['club-rear'],'miss');
+  assert.equal(frame.results['doberman-4'],'success');
+});
+
+test('the TV crash holds the body before the blast, then opens the floor before Guk walks and jumps', () => {
+  const { events, clubMoments, clubExit, clubRoute, sections } = require('./chart.js');
+  const hit = events.find(event => event.id === 'doberman-4').hit;
+  const { tvImpact, tvLanding, tvBlast, floorBreak, exit, drop } = clubMoments;
+  assert.ok(tvImpact < tvLanding && tvLanding + .20 <= tvBlast);
+  assert.ok(hit + tvBlast < hit + floorBreak && hit + floorBreak <= exit && exit < drop);
+  assert.equal(clubExit(hit + tvLanding).body, true);
+  assert.equal(clubExit(hit + tvBlast + .01).body, false);
+  assert.equal(clubExit(hit + tvBlast + .01).opening, 0);
+  assert.equal(clubExit(exit + .05).jump, 0);
+  assert.ok(clubRoute(drop).x > clubRoute(exit).x + 60);
+  assert.ok(clubExit(drop + .07).jump > 0);
+  assert.ok(clubExit(sections.find(section => section.id === 'efim').start, false).opening === 0);
+});
+
+test('Efim gives both fighters time to land and take corners before a three-count and the first TAP', () => {
+  const chart = require('./chart.js');
+  const { land, corners, count, fight } = chart.duelIntro;
+  const [first, kick] = chart.events.filter(event => event.section === 'efim');
+  const entrance = chart.sections.find(section => section.id === 'efim');
+  assert.ok(entrance.start + .55 <= land && land + .50 <= corners);
+  assert.equal(count.length, 3);
+  assert.ok(corners <= count[0] && count[0] < count[1] && count[1] < count[2] && count[2] < fight);
+  assert.ok(fight + .20 < first.start && first.hit < kick.start);
+  const run = createRun(chart, { checkpoint: { section: 'efim', score: 0, gukHP: 60 } });
+  run.advance(fight);
+  assert.equal(run.frame().promptId, null);
+  run.advance(first.start);
+  assert.equal(run.frame().promptId, first.id);
+  assert.equal(run.tap(first.start + .02), true);
+  run.advance(first.hit + .02);
+  assert.equal(run.frame().results[first.id], 'success');
+});
+
+test('settled blood tracks resolved hits through the scene and drops misses of the target and successful dodges', () => {
+  const chart = require('./chart.js');
+  const run = createRun(chart, { checkpoint: { section:'bulldog', score:0, gukHP:100 } });
+  const ring = chart.events.filter(event => event.section==='bulldog');
+  const [firstKick, firstPunch, secondKick, evadedPunch, thirdKick] = ring;
+  run.tap(firstKick.start+.02);
+  run.tap(firstPunch.start+.02);
+  run.tap(secondKick.start+.02);
+  run.tap(evadedPunch.start+.02);
+  run.advance(thirdKick.hit+.12);
+  assert.deepEqual(chart.boxingContacts(run.frame()).map(({ event,result })=>[event.id,result]),
+    [[firstPunch.id,'success'],[thirdKick.id,'miss']]);
+  assert.deepEqual(chart.boxingContacts(run.frame(),'doberman'),[]);
+});
+
+test('three separate taps answer the eruptions and the last one lands a jump kick', () => {
+  const chart = require('./chart.js');
+  const {uppercut,eruptions,punisher}=chart.duelVolley;
+  const checkpoint={section:'efim',score:0,gukHP:100};
+  const run=createRun(chart,{checkpoint});
+  for (const event of chart.events.filter(event=>event.section==='efim' && event.hit<=eruptions[2].hit)) hit(run,event);
+  run.advance(punisher.hit+.02);
+  const frame=run.frame();
+  assert.equal(frame.results[uppercut.id],'success');
+  assert.ok(eruptions.every(event=>frame.results[event.id]==='success'));
+  assert.equal(frame.results[punisher.id],'skipped');
+  assert.equal(frame.gukHP,100);
+  assert.equal(frame.opponentHP,25);
+  assert.equal(frame.knockout,null);
+  assert.deepEqual(chart.boxingContacts(createRun(chart,{ checkpoint }).frame()),[]);
+});
+
+test('a missed charge or a later missed dodge leaves the rest of the eruption chain to Efim', () => {
+  const chart=require('./chart.js');
+  const {uppercut,eruptions,punisher}=chart.duelVolley;
+  for(const missed of [0,1,2]) {
+    const missedRun=createRun(chart,{checkpoint:{section:'efim',score:0,gukHP:30}});
+    for (const cue of chart.events.filter(event=>event.section==='efim' && event.hit<uppercut.hit)) hit(missedRun,cue);
+    for (const [index,cue] of eruptions.entries()) {
+      if (index<missed) assert.equal(missedRun.tap(cue.start+.025),true);
+      if (index>missed) assert.equal(missedRun.tap(cue.start+.025),false);
+      missedRun.advance(cue.hit+.02);
+      assert.equal(missedRun.frame().results[cue.id],index<missed?'success':'miss');
+      assert.equal(missedRun.frame().knockout,null);
+    }
+    assert.equal(missedRun.frame().results[uppercut.id],'skipped');
+    assert.equal(missedRun.frame().gukHP,Math.max(1,30-(3-missed)*18));
+    assert.equal(missedRun.tap(punisher.start+.025),false);
+    missedRun.advance(punisher.hit+.02);
+    assert.equal(missedRun.frame().gukHP,0);
+    assert.equal(missedRun.frame().knockout.event,punisher);
+  }
+});
+
+test('the forest opener resolves the skull and the independent jump kick on separate beats', () => {
+  const chart=require('./chart.js');
+  const [skull,kick]=chart.events.filter(event=>event.section==='efim');
+  assert.equal(skull.response,'skull-duck');
+  assert.equal(kick.response,'jump-kick');
+  assert.ok(Math.abs(kick.hit-skull.hit-2*60/140)<.006);
+  const checkpoint={section:'efim',score:0,gukHP:100};
+  for(const dodge of [false,true]) for(const attack of [false,true]) {
+    const run=createRun(chart,{checkpoint});
+    if(dodge) assert.equal(run.tap(skull.start+.02),true);
+    run.advance(skull.hit+.01);
+    assert.equal(run.frame().gukHP,dodge ? 100 : 75);
+    assert.equal(run.frame().opponentHP,100);
+    if(attack) assert.equal(run.tap(kick.start+.02),true);
+    run.advance(kick.hit+.01);
+    const frame=run.frame();
+    assert.equal(frame.results[skull.id],dodge ? 'success' : 'miss');
+    assert.equal(frame.results[kick.id],attack ? 'success' : 'skipped');
+    assert.equal(frame.gukHP,dodge ? 100 : 75);
+    assert.equal(frame.opponentHP,attack ? 75 : 100);
+    assert.deepEqual(chart.boxingContacts(frame).map(contact=>contact.event.id),
+      [...(dodge ? [] : [skull.id]),...(attack ? [kick.id] : [])]);
+  }
+});
+
+test('the forest sweep is independently dodgeable and its miss deals light damage', () => {
+  const chart=require('./chart.js');
+  const [,kick,sweep]=chart.events.filter(event=>event.section==='efim');
+  assert.equal(sweep.response,'sweep-hop');
+  assert.ok(Math.abs(sweep.hit-kick.hit-3*60/140)<.006);
+  for (const jumped of [false,true]) {
+    const run=createRun(chart,{checkpoint:{section:'efim',score:0,gukHP:100}});
+    if (jumped) assert.equal(run.tap(sweep.start+.02),true);
+    run.advance(sweep.hit+.02);
+    assert.equal(run.frame().results[kick.id],'skipped');
+    assert.equal(run.frame().results[sweep.id],jumped?'success':'miss');
+    assert.equal(run.frame().gukHP,jumped?75:63);
+    assert.equal(run.frame().opponentHP,100);
   }
 });

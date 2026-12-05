@@ -6,12 +6,24 @@
     mine: { sky:["#100e17","#2a181e","#120e17"],floor:["#9c531f","#53291f","#bd722e","#633820"], stone:["#271e25","#3a2a2c","#4d3534","#644738","#795846","#ad7549"], light:"#ffa44c" },
     fire: { sky:["#210e19","#751c21","#310d17"],floor:["#932c25","#431721","#c5472a","#692324"],stone:["#341522","#502028","#69272b","#87372d","#b34e32","#e57139"],light:"#ff7540" },
     water: { sky:["#0d1022","#143658","#0c182d"],floor:["#23658e","#153959","#377ca4","#1f4a66"],stone:["#182135","#232b42","#263951","#314762","#425775","#6c83a0"],light:"#57c6f6" },
-    rot: { sky:["#2c2828","#726d4c","#786743"],floor:["#736437","#3c3a2a","#92743c","#484735"],stone:["#262622","#36382a","#494534","#635538","#786447","#9e7a4c"],light:"#e67737" },
+    rot: { sky:["#19252b","#455441","#829167"],floor:["#46563c","#303d34","#697b46","#384732"],stone:["#1a2a29","#293b35","#35483a","#475a43","#60764c","#8a9d57"],light:"#bce572" },
     chase: { sky:["#322826","#605642","#5f4933"],floor:["#8d6338","#483427","#aa8340","#654d31"],stone:["#322526","#463228","#5e4230","#7b5835","#95643e","#b77a48"],light:"#ffd078" }
   };
   const guardTiles={floor:["#c24232","#611b2a","#dc5640","#85282e"],stone:palettes.mine.stone};
   const atlas=typeof Image==="function" ? new Image() : null;
   const mineSet=typeof Image==="function" ? new Image() : null;
+  const valleyCliffs=typeof Image==="function" ? new Image() : null;
+  const valleyLanterns=typeof Image==="function" ? new Image() : null;
+  const swampSky=typeof Image==="function" ? new Image() : null;
+  const swampProps=typeof Image==="function" ? new Image() : null;
+  const swampTrees=typeof Image==="function" ? new Image() : null;
+  const redSwampSky=typeof Image==="function" ? new Image() : null;
+  const redSwampProps=typeof Image==="function" ? new Image() : null;
+  const redSwampTrees=typeof Image==="function" ? new Image() : null;
+  const redSwampStone=typeof Image==="function" ? new Image() : null;
+  const runnerFoot=1.42;
+  const swampRoadWidth=1.52;
+  const swampTileSize=2.35;
   const materialThemes={ mine:0, fire:2, water:3, rot:4, chase:4 };
 
   function hash(seed) {
@@ -23,8 +35,8 @@
     poly(ctx,color,pts.map(([x,y])=>[Math.round(x),Math.round(y)]));
   }
 
-  function material(ctx,tile,x,y,w,h,opacity=1,seed=0) {
-    if (!atlas?.complete || !atlas.naturalWidth || w<1 || h<1) return;
+  function material(ctx,tile,x,y,w,h,opacity=1,seed=0,source=atlas) {
+    if (!source?.naturalWidth || w<1 || h<1) return;
     const u=(tile%4)*128;
     const v=Math.floor(tile/4)*128;
     const margin=seed?14:0;
@@ -32,12 +44,12 @@
     const b=seed ? Math.floor(hash(seed*67)*margin) : 0;
     ctx.save();
     ctx.globalAlpha*=opacity;
-    ctx.drawImage(atlas,u+a,v+b,128-margin,128-margin,Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h));
+    ctx.drawImage(source,u+a,v+b,128-margin,128-margin,Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h));
     ctx.restore();
   }
 
-  function materialFacet(ctx,tile,points,opacity,seed) {
-    if (!atlas?.naturalWidth) return;
+  function materialFacet(ctx,tile,points,opacity,seed,source=atlas) {
+    if (!source?.naturalWidth) return;
     const xs=points.map(point=>point[0]);
     const ys=points.map(point=>point[1]);
     const x=Math.min(...xs);
@@ -47,7 +59,7 @@
     points.forEach(([px,py],i)=>i ? ctx.lineTo(px,py) :ctx.moveTo(px,py));
     ctx.closePath();
     ctx.clip();
-    material(ctx,tile,x,y,Math.max(...xs)-x,Math.max(...ys)-y,opacity,seed);
+    material(ctx,tile,x,y,Math.max(...xs)-x,Math.max(...ys)-y,opacity,seed,source);
     ctx.restore();
   }
 
@@ -84,7 +96,7 @@
 
   function project(z, lane = 0, height = 0, turn = 0, lens = 0) {
     const p = 1 / (1 + Math.max(-1,z) * .158);
-    const vanishing = (1 - Math.min(1,p));
+    const vanishing = 1 - Math.min(1,p);
     const horizontal = lane * 113 * p;
     const x = 192 + turn * 104 * vanishing ** .7 + horizontal;
     const edgeSlope = Math.min(3.2, lane * lane) * Math.sin(Math.PI * vanishing) * 5.5;
@@ -94,13 +106,24 @@
     return [x+(sx-x)*lens,y+(sy-y)*lens,p+(scale-p)*lens];
   }
 
+  function fireProject(z,lane,height) {
+    return project(z,lane,height,0,1);
+  }
 
 
   const cornerCenter=6.1;
 
-  const cornerTurnLength=8.9;
-  const cornerTurnSamples=96;
-  const cornerHeading=t=>Math.PI/2*t*t*(3-2*t);
+  const cornerTurnLength=16.25;
+  const cornerTurnSamples=160;
+  const cornerEasing=.24;
+  // Ease the angular speed onto a broad arc. A tighter radius folds the inner wall back on itself.
+  function cornerHeading(t) {
+    const edge=cornerEasing;
+    const u=Math.min(t,1-t)/edge;
+    const eased=edge*u**3*(1-u*.5);
+    const travel=t<edge ? eased : t>1-edge ? 1-edge-eased : t-edge*.5;
+    return Math.PI/2*(travel/(1-edge));
+  }
   // Integrate the heading along the path so both the position and the speed join the straights.
   const cornerTurnPoints=[[0,0]];
   for(let i=0;i<cornerTurnSamples;i++) {
@@ -110,29 +133,31 @@
     cornerTurnPoints.push([west+Math.sin(yaw)*step,north+Math.cos(yaw)*step]);
   }
   const cornerAdvance=cornerTurnPoints.at(-1)[1];
-  const cornerMiter=12.8;
+  const cornerTurnStart=cornerCenter-cornerAdvance;
   const cornerNear=-2.65;
+  const tileTransition=3.35;
+  const tileBands=Array.from({length:9},(_,i)=>(i-4)*tileTransition/4);
+  const platformWellFloor=-29;
   const stoneChecks={floor:["#b5b1aa","#28272b","#dad5cc","#403e44"],stone:palettes.mine.stone};
 
 
   function mineCornerPose(distance) {
-    const turnStart=cornerCenter-cornerAdvance;
-    const t=Math.max(0,Math.min(1,(distance-turnStart)/cornerTurnLength));
+    const t=Math.max(0,Math.min(1,(distance-cornerTurnStart)/cornerTurnLength));
     const sample=t*cornerTurnSamples;
     const index=Math.min(cornerTurnSamples-1,Math.floor(sample));
     const fraction=sample-index;
-    const [west,north]=cornerTurnPoints[index].map((value,axis)=>value+(cornerTurnPoints[index+1][axis]-value)*fraction);
-    const exit=Math.max(0,distance-turnStart-cornerTurnLength);
-    const station=distance+(2*cornerAdvance-cornerTurnLength)*t*t*(3-2*t);
-    return {yaw:cornerHeading(t),x:-west-exit,z:Math.min(turnStart,distance)+north,station};
+    const [west,north]=cornerTurnPoints[index];
+    const [nextWest,nextNorth]=cornerTurnPoints[index+1];
+    const exit=Math.max(0,distance-cornerTurnStart-cornerTurnLength);
+    return {yaw:cornerHeading(t),x:-west-(nextWest-west)*fraction-exit,
+      z:Math.min(cornerTurnStart,distance)+north+(nextNorth-north)*fraction,station:distance};
   }
 
-  // The straight approaches share one diagonal joint, including the floor and wall shoulders.
+  // Camera, floor, walls and roof use the same path and perpendicular cross sections.
   function mineCornerTrack(distance,lane,height) {
+    const pose=mineCornerPose(cornerCenter+distance);
     const edge=lane*mineSphere.laneWidth;
-    const joint=edge*Math.max(0,1-Math.abs(distance)/cornerMiter);
-    return distance<0 ? [edge,cornerCenter+distance+joint,height]
-      : [-distance+joint,cornerCenter+edge,height];
+    return [pose.x+Math.cos(pose.yaw)*edge,pose.z+Math.sin(pose.yaw)*edge,height];
   }
 
   function cornerSurface(view,vertices,near=cornerNear) {
@@ -148,25 +173,58 @@
     return clipped.map(([depth,lane,height,...attributes])=>[...project(depth,lane,height,0,1),...attributes]);
   }
 
-  function mineCorner(distance,origin) {
+  function mineCorner(distance,origin,well) {
     const pose=mineCornerPose(distance);
     const c=Math.cos(pose.yaw), s=Math.sin(pose.yaw);
     const joint=cornerCenter-pose.station;
+    const rings=new Map();
     const view=([z,lane,height,...attributes])=>{
-      const [x,north]=mineCornerTrack(z-joint,lane,height);
-      const side=x-pose.x, forward=north-pose.z;
-      return [c*forward-s*side,(c*side+s*forward)/mineSphere.laneWidth,height,...attributes];
+      let ring=rings.get(z);
+      if (!ring) {
+        const ahead=mineCornerPose(distance+z);
+        const east=ahead.x-pose.x, north=ahead.z-pose.z;
+        const angle=ahead.yaw-pose.yaw;
+        ring=[c*north-s*east,(c*east+s*north)/mineSphere.laneWidth,Math.sin(angle)*mineSphere.laneWidth,Math.cos(angle)];
+        rings.set(z,ring);
+      }
+      return [ring[0]+lane*ring[2],ring[1]+lane*ring[3],height,...attributes];
     };
-    const fade=Math.max(0,Math.min(1,(pose.yaw-.22)/.81));
+    const fade=Math.max(0,Math.min(1,(pose.yaw-.16)/1.13));
+    const worldView=([x,z,height])=>{
+      const east=x-pose.x, north=z-pose.z;
+      return [c*north-s*east,(c*east+s*north)/mineSphere.laneWidth,height];
+    };
     return {
-      ...pose,joint,room:joint+.85,oldFittings:1-fade*fade*(3-2*fade),travel:origin+pose.station,
+      ...pose,joint,room:joint+2.5,well,oldFittings:1-fade*fade*(3-2*fade),travel:origin+pose.station,
       depth:(z,lane,height=0)=>view([z,lane,height])[0],
       at(z,lane,height=0) {
         const [depth,side,lift]=view([z,lane,height]);
         return project(Math.max(cornerNear,depth),side,lift,0,1);
       },
-      surface:(vertices,near)=>cornerSurface(view,vertices,near)
+      surface:(vertices,near)=>cornerSurface(view,vertices,near),
+      worldDepth:(x,z)=>worldView([x,z,0])[0],
+      worldAt(x,z,height) {
+        const [depth,lane,lift]=worldView([x,z,height]);
+        return project(Math.max(cornerNear,depth),lane,lift,0,1);
+      },
+      worldSurface:vertices=>cornerSurface(worldView,vertices)
     };
+  }
+
+  function checkerBlend(distance) {
+    const p=Math.max(0,Math.min(1,(distance+tileTransition)/(2*tileTransition)));
+    return p*p*(3-2*p);
+  }
+
+  function checkerFloorColor(from,to,mix) {
+    if (mix===0) return from;
+    if (mix===1) return to;
+    const a=Number.parseInt(from.slice(1),16), b=Number.parseInt(to.slice(1),16);
+    const channels=[16,8,0].map(shift=>{
+      const start=(a>>shift)&255, end=(b>>shift)&255;
+      return Math.round(start+(end-start)*mix);
+    });
+    return `rgb(${channels.join(',')})`;
   }
 
   const logSides=16;
@@ -317,6 +375,8 @@
     const offset=Math.floor(distance/tile);
     const horizon = mineHorizon(lens)+(corner ? 6.6 : 0);
     const redEdge=redFrom-distance;
+    const well=corner?.well;
+    const boundaries=corner ? [corner.joint,...tileBands.map(offset=>corner.room+offset),well?.near,well?.far] : [];
     for(let i=18;i>=0;i--) {
       const tileBack=Math.min(horizon,(i+1)*tile-phase);
       const tileFront=Math.max(-.1,i*tile-phase);
@@ -330,23 +390,38 @@
         if (tileBack>gap.far) spans.push([gap.far,tileBack]);
         if (tileFront<gap.near) spans.push([tileFront,gap.near]);
       }
-      if (tileFront<redEdge && redEdge<tileBack) {
-        const index=spans.findIndex(([near,far])=>near<redEdge && redEdge<far);
+      for (const boundary of [redEdge,...boundaries]) {
+        if (!(tileFront<boundary && boundary<tileBack)) continue;
+        const index=spans.findIndex(([near,far])=>near<boundary && boundary<far);
         if (index>=0) {
           const [near,far]=spans[index];
-          spans.splice(index,1,[redEdge,far],[near,redEdge]);
+          spans.splice(index,1,[boundary,far],[near,boundary]);
         }
       }
       for (const [near,far] of spans) {
+      const middle=(near+far)*.5;
+      if (well && middle>well.near && middle<well.far) {
+        patch("#16121a",near,far,-1.52,1.52,platformWellFloor);
+        for (const side of [-1,1]) {
+          const x=1.52*side;
+          const wall=corner.surface([[near,x,0],[far,x,0],[far,x,platformWellFloor],[near,x,platformWellFloor]]);
+          if (wall.length>=3) shape(ctx,side<0 ? "#34303a" : "#26232b",wall);
+          mineCurb(ctx,near,far,side,turn,lens,(i+offset)*71+side,corner);
+        }
+        continue;
+      }
       const wet=watery && (leavingBank ? near>=waterEdge : far<=waterEdge);
-      const tiles=corner && near>=corner.room ? stoneChecks : watery && !wet ? palettes[leavingBank?"fire":"rot"] : near>=redEdge ? guardTiles : p;
+      const rockTiles=watery && !wet ? palettes[leavingBank?"fire":"rot"] : near>=redEdge ? guardTiles : p;
+      const mix=corner ? checkerBlend(middle-corner.room) : 0;
+      const tiles=mix===1 ? stoneChecks : rockTiles;
+      const colors=mix>0 && mix<1 ? rockTiles.floor.map((color,index)=>checkerFloorColor(color,stoneChecks.floor[index],mix)) : tiles.floor;
       if (wet) {
-        plane(ctx,i>8 ? "#194b79" : "#205886",near,far,-1.7,1.7,turn);
+        patch(i>8 ? "#194b79" : "#205886",near,far,-1.7,1.7);
         for(let j=0;j<34;j++) {
           const seed=(i+offset)*1329+j*49;
           const z=near+(far-near)*hash(seed+33);
           const x=(hash(seed+174)-.5)*3.2;
-          const [sx,sy,scale]=project(z,x,0,turn);
+          const [sx,sy,scale]=at(z,x,0);
           const ripple=Math.sin(time*8+j*.9+i)*scale*4;
           const w=(3+hash(seed)*24)*scale;
           const crest=sx+ripple;
@@ -360,12 +435,12 @@
           const row=(i+offset)*direction;
           const color=(lane+Math.abs(row))%2;
           const x=-1.52+lane*1.013;
-          patch(tiles.floor[color],near,far,x,x+1.013);
+          patch(colors[color],near,far,x,x+1.013);
           if (near<15 && (tiles===palettes.rot || tiles===palettes.chase)) {
             const corners=[project(near,x,0,turn),project(near,x+1.013,0,turn),project(far,x+1.013,0,turn),project(far,x,0,turn)];
             materialFacet(ctx,4,corners,color?.42:.67,row*71+lane*397+1);
           }
-          patch(tiles.floor[color+2],near,Math.min(far,near+.07),x,x+1.013);
+          if (near===tileFront) patch(colors[color+2],near,Math.min(far,near+.07),x,x+1.013);
           for(let j=0;j<(lens?11:24);j++) {
             const seed=(row*467)+(lane*33)+(j*61);
             const z=near+(far-near)*hash(seed+159), sxLane=x+.03+hash(seed+63)*.9;
@@ -373,7 +448,7 @@
             const [sx,sy,scale]=at(z,sxLane,0);
             if (scale < .19) continue;
             ctx.globalAlpha=.18+hash(seed)*.32;
-            ctx.fillStyle=hash(seed+11)>.5 ? tiles.floor[color+2] : tiles.stone[1];
+            ctx.fillStyle=hash(seed+11)>.5 ? colors[color+2] : tiles.stone[1];
             ctx.fillRect(Math.round(sx),Math.round(sy),Math.ceil(scale*(1+hash(seed+12)*7)),Math.ceil(scale));
           }
           ctx.globalAlpha=1;
@@ -404,6 +479,12 @@
         stroke(ctx,tiles.stone[5],.65,[z,f]);
       }
       }
+    }
+    if (well && well.far>-.1 && well.far<horizon) {
+      const wall=corner.surface([[well.far,-1.52,0],[well.far,1.52,0],
+        [well.far,1.52,platformWellFloor],[well.far,-1.52,platformWellFloor]]);
+      if (wall.length>=3) shape(ctx,"#38313a",wall);
+      patch("#988b84",well.far,well.far+.09,-1.52,1.52);
     }
   }
 
@@ -557,17 +638,17 @@
     }
   }
 
-  function scenery(ctx, theme, travel, turn, time) {
+  function scenery(ctx, theme, travel, turn, time, minDepth=-.5, maxDepth=Infinity, lens=0) {
     const p=palettes[theme];
     const outdoors=theme==="rot" || theme==="chase";
     const phase=((travel%3.8)+3.8)%3.8;
     const n=Math.floor(travel/3.8);
     for(let i=12;i>=0;i--) {
       const z=1+i*3.8-phase;
-      if (z<-.5) continue;
+      if (z<minDepth || z>maxDepth) continue;
       const seed=n+i;
       for (const side of [-1,1]) {
-        const [x,y,s]=project(z,side*(outdoors?1.84:1.88),0,turn);
+        const [x,y,s]=project(z,side*(outdoors?1.84:1.88),0,turn,lens);
         const dist=outdoors?57:114;
         rockFace(ctx,x+side*25*s,y,55*s,28*s,p,seed*29+side*61);
         if (outdoors) {
@@ -734,15 +815,17 @@
     const b=at(start,outer-bevel,height);
     const c=at(end,outer-bevel,height);
     const d=at(end,inner+bevel,height);
-    const tileBase=corner && near>=corner.room;
-    const tones=tileBase ? ["#5d5c66","#64636b","#53525c","#72717a"] : ["#8a6758","#977463","#85635b","#a27d67"];
-    const lit=tones[Math.floor(hash(seed)*4)];
+    const mix=corner ? checkerBlend((near+far)*.5-corner.room) : 0;
+    const index=Math.floor(hash(seed)*4);
+    const rockTone=["#8a6758","#977463","#85635b","#a27d67"][index];
+    const tileTone=["#5d5c66","#64636b","#53525c","#72717a"][index];
+    const lit=mix===0 ? rockTone : mix===1 ? tileTone : checkerFloorColor(rockTone,tileTone,mix);
     const shade=mineGrade((near+far)/2);
     ctx.save();
-    shape(ctx,tileBase ? "#353640" : "#34262d",[footNear,footFar,d,a]);
-    shape(ctx,tileBase ? "#464450" : "#433139",[a,b,at(start,outer,0),footNear]);
+    shape(ctx,checkerFloorColor("#34262d","#353640",mix),[footNear,footFar,d,a]);
+    shape(ctx,checkerFloorColor("#433139","#464450",mix),[a,b,at(start,outer,0),footNear]);
     shape(ctx,lit,[a,b,c,d]);
-    ctx.globalAlpha=tileBase ? .16 : .42;
+    ctx.globalAlpha=.42-.26*mix;
     gradeMineRock(ctx,rockSurfaces[Math.floor(hash(seed+71)*rockSurfaces.length)],[a,b,c,d],near,.96);
     ctx.globalAlpha=.62*shade;
     stroke(ctx,"#c18a68",Math.max(1,a[2]*1.3),[d,a,b]);
@@ -760,12 +843,38 @@
   }
   let tunnelLayer, roofMaterial;
   const wallMaterials=new Map();
+  function readMinePixels(canvas) {
+    const {width,height}=canvas;
+    const ink=canvas.getContext("2d");
+    try {
+      return ink.getImageData(0,0,width,height);
+    } catch (error) {
+      if (error.name!=="SecurityError") throw error;
+    }
+    // Chromium can draw local image files but prevents their pixel readback.
+    const data=new Uint8ClampedArray(width*height*4);
+    for(let y=0;y<height;y++) {
+      for(let x=0;x<width;x++) {
+        const row=Math.floor((y+3*Math.sin(x*.17))/9);
+        const grain=hash(x*199+y*107)*22;
+        const warmth=hash(row*71+Math.floor((x+y*.3)/14)*179);
+        const seam=(y+3*Math.sin(x*.17)+90)%9;
+        const value=25+warmth*37+grain+(seam<1.1 ? -11 : seam<2.1 ? 17 : 0);
+        const i=(y*width+x)*4;
+        data[i]=value*1.52;
+        data[i+1]=value*.98;
+        data[i+2]=value*.85;
+        data[i+3]=255;
+      }
+    }
+    return {width,height,data};
+  }
+
   function readWallMaterial(seed) {
     const source=rockSurfaces[Math.floor(hash(seed+179)*rockSurfaces.length)];
     if (!wallMaterials.has(source)) {
       const canvas=shadedMineTexture(source,1);
-      const ink=canvas.getContext("2d");
-      wallMaterials.set(source,ink.getImageData(0,0,canvas.width,canvas.height));
+      wallMaterials.set(source,readMinePixels(canvas));
     }
     return wallMaterials.get(source);
   }
@@ -778,7 +887,7 @@
       const ink=canvas.getContext("2d");
       ink.imageSmoothingEnabled=true;
       ink.drawImage(atlas,0,0,128,128,0,0,64,64);
-      roofMaterial=ink.getImageData(0,0,64,64);
+      roofMaterial=readMinePixels(canvas);
     }
     return roofMaterial;
   }
@@ -794,7 +903,11 @@
     return Math.min(size-1,Math.floor(size*(period<=1?period:2-period)));
   }
 
-  function tunnelTriangle(target,a,b,c,texture) {
+  function tiledTexel(value,size) {
+    return Math.floor((value-Math.floor(value))*size);
+  }
+
+  function tunnelTriangle(target,a,b,c,texture,overlay) {
     const [ax,ay,az,au,av,al]=a, [bx,by,bz,bu,bv,bl]=b, [cx,cy,cz,cu,cv,cl]=c;
     const determinant=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);
     // Only the inside of the tunnel faces the camera.
@@ -821,13 +934,23 @@
         depth[index]=q;
         const u=(pa*au+pb*bu+pc*cu)/q;
         const v=(pa*av+pb*bv+pc*cv)/q;
-        const tx=texture.repeat ? Math.floor((u-Math.floor(u))*width) : mirroredTexel(u,width);
-        const ty=texture.repeat ? Math.floor((v-Math.floor(v))*height) : mirroredTexel(v,height);
+        const tx=texture.repeat ? tiledTexel(u,width) : mirroredTexel(u,width);
+        const ty=texture.repeat ? tiledTexel(v,height) : mirroredTexel(v,height);
         const light=(pa*al+pb*bl+pc*cl)/q;
         const from=(ty*width+tx)*4, to=index*4;
         color[to]=data[from]*light;
         color[to+1]=data[from+1]*light;
         color[to+2]=data[from+2]*light;
+        if (overlay) {
+          const mix=(pa*a[9]+pb*b[9]+pc*c[9])/q;
+          const u=(pa*a[6]+pb*b[6]+pc*c[6])/q;
+          const v=(pa*a[7]+pb*b[7]+pc*c[7])/q;
+          const shade=(pa*a[8]+pb*b[8]+pc*c[8])/q;
+          const index=(tiledTexel(v,overlay.height)*overlay.width+tiledTexel(u,overlay.width))*4;
+          for(let channel=0;channel<3;channel++) {
+            color[to+channel]=color[to+channel]*(1-mix)+overlay.data[index+channel]*shade*mix;
+          }
+        }
         color[to+3]=255;
       }
     }
@@ -838,8 +961,8 @@
     [-1.89,-7],[-2.00,48],[-2.00,102],[-2.00,155],[-1.90,198],[-1.08,211],
     [0,212],[1.08,211],[1.90,198],[2.00,155],[2.00,102],[2.00,48],[1.89,-7]
   ];
-  let checkWall, tiledRoof;
-  function corridorTexture(ceiling) {
+  let checkWall, tiledRoof, roofLights;
+  function corridorTexture(ceiling, fixtures=false) {
     const width=96,height=96;
     const data=new Uint8ClampedArray(width*height*4);
     for(let y=0;y<height;y++) {
@@ -851,9 +974,20 @@
         const stone=ceiling ? seam ? 55 : 82 : seam ? 57 : white ? (lip ? 214 : 177) : (lip ? 86 : 50);
         const scuff=hash(Math.floor(x/5)*17+Math.floor(y/3)*379)*11;
         const offset=(y*width+x)*4;
-        data[offset]=stone+fleck+scuff;
-        data[offset+1]=stone+fleck+scuff+2;
-        data[offset+2]=stone+fleck+scuff+7;
+        const tile=stone+fleck+scuff;
+        const fixture=Math.min(Math.abs(y-34),Math.abs(y-81));
+        const edge=Math.abs(x-48);
+        if (fixtures && fixture<8 && edge<13) {
+          const lit=fixture<4 && edge<9;
+          const rim=fixture===6 || edge===11;
+          data[offset]=lit ? 242 : rim ? 91 : 39;
+          data[offset+1]=lit ? 221 : rim ? 85 : 35;
+          data[offset+2]=lit ? 190 : rim ? 87 : 42;
+        } else {
+          data[offset]=tile;
+          data[offset+1]=tile+2;
+          data[offset+2]=tile+7;
+        }
         data[offset+3]=255;
       }
     }
@@ -869,15 +1003,15 @@
     const rockLight=roof ? .69-.11*Math.sin(angle) : .76-.18*Math.sin(angle)+hash(seed)*.09;
     const slices=[.25,.5,.75,1];
     if (corner) {
-      for (const boundary of [corner.joint,corner.room]) {
+      for (const boundary of [corner.joint,...tileBands.map(offset=>corner.room+offset)]) {
         const v=(boundary-near.z)/span;
         if (v>firstV && v<1) slices.push(v);
       }
     }
     const rows=[firstV,...slices.sort((a,b)=>a-b).filter(v=>v>firstV)];
-    function row(v,tiled) {
+    function row(v,mode) {
       const z=near.z+span*v;
-      const shapeMix=corner ? Math.max(0,Math.min(1,(z-corner.room+1.6)/1.6)) : 0;
+      const shapeMix=corner ? checkerBlend(z-corner.room) : 0;
       const [a,b]=[0,1].map(offset=>{
         const left=near.vertices[band+offset];
         const right=far.vertices[band+offset];
@@ -888,33 +1022,36 @@
       });
       return [0,.5,1].map(u=>{
         const lane=a[0]+(b[0]-a[0])*u, height=a[1]+(b[1]-a[1])*u;
-        const textureUv=tiled ? [(z-corner.room)/6.45+(band>=9?.5:0),roof ? lane*.47+.6 : height/105]
-          : roof ? roofUv(band,u,z,travel) : [u,v];
-        const shade=tiled ? Math.max(.47,mineGrade(z))*(roof ? .78 : .84+.12*Math.max(0,height)/210)
-          : mineGrade(z)*rockLight;
-        return [...(corner ? [z,lane,height] : project(z,lane,height,turn,lens)),...textureUv,shade];
+        const point=corner ? [z,lane,height] : project(z,lane,height,turn,lens);
+        const rock=[...(roof ? roofUv(band,u,z,travel) : [u,v]),mineGrade(z)*rockLight];
+        if (mode===0) return [...point,...rock];
+        const tile=[(z-corner.room)/6.45+(band>=9?.5:0),roof ? lane*.47+.6 : height/105,
+          Math.max(.47,mineGrade(z))*(roof ? .78 : .84+.12*Math.max(0,height)/210)];
+        return mode===2 ? [...point,...tile] : [...point,...rock,...tile,shapeMix];
       });
     }
     let previous;
     for(let r=1;r<rows.length;r++) {
-      const tiled=corner && near.z+span*(rows[r-1]+rows[r])*.5>=corner.room;
-      const texture=tiled ? (roof ? tiledRoof ??=corridorTexture(true) : checkWall ??=corridorTexture(false)) : rockTexture;
-      const left=previous && previous.tiled===tiled ? previous.points : row(rows[r-1],tiled);
-      const right=row(rows[r],tiled);
+      const mix=corner ? checkerBlend(near.z+span*(rows[r-1]+rows[r])*.5-corner.room) : 0;
+      const mode=mix===0 ? 0 : mix===1 ? 2 : 1;
+      const tileTexture=mode && (band===5 || band===6 ? roofLights ??=corridorTexture(true,true)
+        : roof ? tiledRoof ??=corridorTexture(true) : checkWall ??=corridorTexture(false));
+      const texture=mode===2 ? tileTexture : rockTexture;
+      const left=previous && previous.mode===mode ? previous.points : row(rows[r-1],mode);
+      const right=row(rows[r],mode);
       for(let column=0;column<2;column++) {
         const a=left[column], b=left[column+1], c=right[column+1], d=right[column];
         if (corner) {
           for (const face of [[a,b,d],[b,c,d]]) {
-            const rearRoof=cornerNear+(.44-cornerNear)*(1-corner.oldFittings);
-            const polygon=corner.surface(face,roof ? (tiled ? .44 : rearRoof) : undefined);
-            for (let i=1;i<polygon.length-1;i++) tunnelTriangle(target,polygon[0],polygon[i],polygon[i+1],texture);
+            const polygon=corner.surface(face);
+            for (let i=1;i<polygon.length-1;i++) tunnelTriangle(target,polygon[0],polygon[i],polygon[i+1],texture,mode===1 && tileTexture);
           }
         } else {
           tunnelTriangle(target,a,b,d,texture);
           tunnelTriangle(target,b,c,d,texture);
         }
       }
-      previous={tiled,points:right};
+      previous={mode,points:right};
     }
   }
 
@@ -1039,7 +1176,7 @@
       const floor=Math.max(0,Math.min(1,(crest+1.5-depth)/3));
       lightPool(ink,fx,fy+8*fs,175*fs,68*fs,.96*after*floor*oldFittings);
     }
-    if (corner) ceilingRailPools(ink,corner);
+    if (corner) checkerLightPools(ink,corner);
     if (gap) {
       for (const z of [gap.near,gap.far]) {
         if (z<0 || z>=mineHorizon(lens)) continue;
@@ -1328,70 +1465,75 @@
 
 
 
-  function drawCeilingRail(ctx,corner) {
-    const near=Math.max(corner.room,-2.4);
-    const far=Math.min(corner.room+57,22.2);
-    if (far<=near) return;
-    const elevation=207;
-    const strip=(a,b,width,color)=>{
-      const face=corner.surface([[a,-width,elevation],[a,width,elevation],
-        [b,width,elevation],[b,-width,elevation]],.55);
-      if (face.length>=3) shape(ctx,color,face);
-    };
-    for(let z=far;z>near;z-=1.45) {
-      const start=Math.max(near,z-1.45);
+  function checkerLightPools(ctx,corner) {
+    const spacing=6.45;
+    const index=Math.max(0,Math.floor((-7-corner.room)/spacing));
+    for(let z=corner.room+(index+.5)*spacing;z<24;z+=spacing) {
       const depth=corner.depth(z,0);
-      if (depth>21 || corner.depth(start,0)<.55 && depth<.55) continue;
-      ctx.save();
-      ctx.globalAlpha*=Math.max(0,Math.min(1,(21-depth)/5.5));
-      strip(start,z,.107,"#2f3440");
-      strip(start,z,.077,"#91a7af");
-      strip(start,z,.047,"#eff8ee");
-      ctx.restore();
-    }
-  }
-
-  function ceilingRailPools(ctx,corner) {
-    for(let z=Math.max(corner.room+.65,-.65);z<23;z+=2.35) {
-      const depth=corner.depth(z,0);
-      if (depth< -1.32 || depth>25) continue;
-      const [x,y,s]=corner.at(z,0,151);
-      const [floorX,floorY,fs]=corner.at(z,0,0);
-      const strength=Math.max(.31,1-Math.max(0,depth-7)*.039);
-      lightPool(ctx,x,y+22*s,175*s,164*s,.68*strength);
-      lightPool(ctx,floorX,floorY+4*fs,191*fs,87*fs,.57*strength);
+      if (depth< -6 || depth>25) continue;
+      const strength=checkerBlend(z-corner.room)*Math.min(1,(depth+6)/3,(25-depth)/6);
+      for (const lane of [-.52,.52]) {
+        const [x,y,s]=corner.at(z,lane,166);
+        const [floorX,floorY,fs]=corner.at(z,lane,0);
+        lightPool(ctx,x,y,138*s,180*s,.58*strength);
+        lightPool(ctx,floorX,floorY,133*fs,78*fs,.45*strength);
+      }
     }
   }
 
   function cornerDeadEnd(ctx,corner) {
-    const z=corner.joint;
-    if (z<-9.4 || z>22) return;
-    const at=(d,h)=>corner.at(z+d,1.97,h);
-    const surface=corner.surface([[z+1.8,1.97,4],[z+7.7,1.97,4],
-      [z+7.7,1.97,162],[z+1.8,1.97,162]]);
-    const panel=corner.surface([[z+2.02,1.965,10],[z+7.48,1.965,10],
-      [z+7.48,1.965,154],[z+2.02,1.965,154]]);
-    if (surface.length<3 || panel.length!==4) return;
+    const z=cornerCenter+1.55;
+    const rightShift=1.04;
+    const depth=corner.worldDepth(.65+rightShift,z);
+    if (depth>16 || corner.yaw>=1.25) return;
+    const surfaceAt=vertices=>corner.worldSurface(vertices.map(([x,depth,height])=>[x+rightShift,depth,height]));
+    const face=(left,right,base,top)=>surfaceAt([[left,z,base],[right,z,base],[right,z,top],[left,z,top]]);
+    const at=(x,h)=>corner.worldAt(x+rightShift,z,h);
+    const left=-2.56, right=3.63;
+    const arch=[[-2.56,1],[right,1],[right,130],[2.91,156],[1.68,176],[-.55,177],[-1.88,159],[left,132]];
+    const surface=surfaceAt(arch.map(([x,h])=>[x,z,h]));
+    if (surface.length<3 || surface.every(([x])=>x>384)) return;
     ctx.save();
-    if (corner.yaw<.43) clipMineRidge(ctx,corner.depth(z+4.6,1.97),0,1,-2.35,2.35);
-    shape(ctx,"#221c23",surface);
-    shape(ctx,"#887469",panel);
-    ctx.save();
-    ctx.globalAlpha*=.48;
-    gradeMineRock(ctx,rockSurfaces[0],[panel[3],panel[2],panel[1],panel[0]],Math.max(4,z+2),.95);
-    ctx.restore();
-    const rim=[at(2.07,15),at(2.07,152),at(7.43,152)];
-    stroke(ctx,"#978275",Math.max(1,3.6*rim[1][2]),rim);
-    stroke(ctx,"#382c32",Math.max(1,4.0*rim[1][2]),[at(7.41,151),at(7.41,10),at(2.06,10)]);
-    stroke(ctx,"#211a20",Math.max(1,3.8*rim[1][2]),[at(4.16,153),at(4.78,113),at(4.24,91),at(5.10,57),at(5.43,13)]);
-    stroke(ctx,"#2c2229",Math.max(1,2.1*rim[1][2]),[at(2.10,51),at(3.41,74),at(4.24,91),at(5.8,113),at(7.43,103)]);
-    for (const [d,h] of [[2.34,141],[7.09,141],[2.34,23],[7.09,23]]) {
-      const [x,y,s]=at(d,h);
-      ctx.fillStyle="#2e252a";
-      ctx.fillRect(x-3*s,y-3*s,7*s,7*s);
-      ctx.fillStyle="#b49b84";
-      ctx.fillRect(x-2*s,y-2*s,3*s,3*s);
+    const fade=Math.max(0,Math.min(1,(1.25-corner.yaw)/.25));
+    const visibility=Math.min(1,(16-depth)/3)*fade*fade*(3-2*fade);
+    ctx.globalAlpha*=visibility;
+    const sill=surfaceAt([[left,z-.55,0],[right,z-.55,0],[right,z,5],[left,z,5]]);
+    const reveal=surfaceAt([[left,z-.44,1],[left,z,1],[left,z,132],[left,z-.44,128]]);
+    if (sill.length>=3) shape(ctx,"#21191d",sill);
+    if (reveal.length>=3) shape(ctx,"#352a2b",reveal);
+    shape(ctx,"#1b141a",surface);
+    ctx.clip();
+    const courses=[6,32,63,94,123,150,179];
+    const tones=["#56413b","#604840","#735548","#634b44","#483739"];
+    for(let row=0;row<courses.length-1;row++) {
+      const joints=row%2 ? [-2.56,-1.80,-.38,1.08,2.58,3.63] : [-2.56,-1.14,.20,1.83,3.01,3.63];
+      const lo=courses[row]+1.8, hi=courses[row+1]-1.5;
+      for(let col=0;col<joints.length-1;col++) {
+        const n=row*359+col*173;
+        const a=joints[col]+.052, b=joints[col+1]-.055;
+        const skew=(hash(n+23)-.5)*.11;
+        const stone=[[a+.065,lo],[a+skew,hi-5],[a+.09,hi],
+          [b-.12,hi-1+hash(n+72)*4],[b,hi-6],[b-.066,lo+2]];
+        const outline=surfaceAt(stone.map(([x,h])=>[x,z,h]));
+        if(outline.length<3 || outline.every(([x])=>x>384)) continue;
+        shape(ctx,tones[Math.floor(hash(n+19)*tones.length)],outline);
+        const texture=face(a,b,lo,hi);
+        ctx.save();
+        ctx.clip();
+        ctx.globalAlpha*=.51;
+        if (texture.length===4) gradeMineRock(ctx,rockSurfaces[(row+col)%rockSurfaces.length],
+          [texture[3],texture[2],texture[1],texture[0]],Math.max(0,depth),.86);
+        ctx.restore();
+        const edge=stone.slice(1,4).map(([x,h])=>at(x,h-1.3));
+        stroke(ctx,row<2 ? "#76574a" : "#947362",Math.max(.7,edge[1][2]*1.65),edge);
+        if (hash(n+64)>.52) {
+          const x=(a+b)*.5;
+          stroke(ctx,"#342128",Math.max(.7,edge[1][2]*1.37),[at(x-.23,hi-7),at(x+.14,hi-11),at(x+.11,lo+7)]);
+        }
+      }
     }
+    const archEdge=arch.slice(2).map(([x,h])=>at(x,h-2));
+    stroke(ctx,"#8c6b59",Math.max(1,archEdge[2][2]*3.2),archEdge);
     ctx.restore();
   }
 
@@ -1424,7 +1566,6 @@
     floor(ctx,"mine",travel,turn,false,1,time,Infinity,lens,gap,redFloorStart,corner);
     if (corner) {
       cornerDeadEnd(ctx,corner);
-      drawCeilingRail(ctx,corner);
     }
     if (gap) drawMineGapTrim(ctx,gap,turn,lens);
   }
@@ -1619,8 +1760,525 @@
     scenery(ctx,bank,travel,turn,time);
   }
 
+  function swampTrack(travel,reverse=false) {
+    const direction=reverse ? -1 : 1;
+    const origin=travel+(reverse ? 2*runnerFoot : 0);
+    return {direction,worldAt:z=>origin+direction*z,depthAt:z=>direction*(z-origin)};
+  }
+
+  function swampBankClip(ctx,side,turn,lens) {
+    const shoulder=side*(swampRoadWidth+.13);
+    const rim=Array.from({length:26},(_,i)=>project(-.8+(mineRidge(shoulder)+.8)*i/25,shoulder,0,turn,lens));
+    const outer=side<0 ? -4 : 388;
+    ctx.beginPath();
+    ctx.moveTo(outer,240);
+    for (const [x,y] of rim) ctx.lineTo(x,y);
+    ctx.lineTo(rim.at(-1)[0],-2);
+    ctx.lineTo(outer,-2);
+    ctx.closePath();
+    ctx.clip();
+  }
+
+  const swampPalettes={
+    moss:{grade:["#849267","#5f6b49","#39493b"],curb:"#25392e",light:"#87985d",dark:"#3e5b3e",
+      mist:"#526846",edgeLight:"#90a8779c",edgeDark:"#92a07370",ripples:["#43856b80","#83af6570"]},
+    cinder:{grade:["#a13e43","#6e2738","#431b2c"],curb:"#351424",light:"#b74948",dark:"#64273a",
+      mist:"#84333f",edgeLight:"#e97c609c",edgeDark:"#cb5e5770",ripples:["#a348625e","#e6615270"]}
+  };
+
+  function drawSwampSky(ctx,time,turn,scorched=false) {
+    const picture=scorched && redSwampSky?.naturalWidth ? redSwampSky : swampSky;
+    if (picture?.naturalWidth) ctx.drawImage(picture,0,0);
+    else base(ctx,"rot",time,turn);
+  }
+
+  const swampPropWidths=[72,102,105,125];
+  const swampPropHeights=[64,82,66,100];
+
+  function swampTreesOnBank(items,track,side,turn,lens,minDepth,far,scorched) {
+    if (!swampTrees?.naturalWidth) return;
+    const spacing=7.8;
+    const worldSide=side*track.direction;
+    const offset=worldSide<0 ? 1.25 : 5.12;
+    const a=track.worldAt(minDepth), b=track.worldAt(far);
+    const first=Math.ceil((Math.min(a,b)-offset-.65)/spacing);
+    const last=Math.floor((Math.max(a,b)-offset+.65)/spacing);
+    for(let row=first;row<=last;row++) {
+      const seed=row*37+worldSide*71;
+      const z=track.depthAt(row*spacing+offset+(hash(seed*121)-.5)*1.3);
+      const opacity=Math.max(0,Math.min(1,(far-z)/3,(z-minDepth)/1.15));
+      if (!opacity) continue;
+      const lane=side*(2.45+hash(seed*87)*.41);
+      const [x,y,scale]=project(z,lane,-4,turn,lens);
+      const h=Math.round((192+hash(seed*117)*33)*scale);
+      const w=Math.round(h*.88);
+      const [edge]=project(z,side*(swampRoadWidth+.28),0,turn,lens);
+      const center=side<0 ? Math.min(x,edge-.47*w) : Math.max(x,edge+.47*w);
+      const sourceX=(hash(seed)>.45 ? 1 : 0)*176;
+      const sprite=scorched && redSwampTrees?.naturalWidth ? redSwampTrees : swampTrees;
+      items.push({sprite,sourceX,sw:176,sh:200,reflectTop:96,z,
+        x:Math.round(center),y:Math.round(y),w,h,opacity});
+    }
+  }
+
+  function swampScenery(ctx,track,turn,time,lens,minDepth,scorched=false) {
+    const far=13;
+    if (minDepth>=far) return;
+    const step=3.45;
+    const a=track.worldAt(minDepth), b=track.worldAt(far);
+    const first=Math.ceil((Math.min(a,b)-.85)/step), last=Math.floor((Math.max(a,b)+.85)/step);
+    const start=track.direction===1 ? last : first, end=track.direction===1 ? first : last;
+    const sprite=scorched && redSwampProps?.naturalWidth ? redSwampProps : swampProps;
+    const {ripples}=scorched ? swampPalettes.cinder : swampPalettes.moss;
+    for(const side of [-1,1]) {
+      ctx.save();
+      swampBankClip(ctx,side,turn,lens);
+      const bankOpacity=ctx.globalAlpha;
+      const worldSide=side*track.direction;
+      const items=[];
+      for(let row=start;track.direction*(row-end)>=0;row-=track.direction) {
+        const seed=row*37+worldSide*71;
+        const z=track.depthAt(row*step+(hash(seed*31)-.5)*1.7);
+        const opacity=Math.max(0,Math.min(1,(far-z)/3,(z-minDepth)/1.2));
+        if (!opacity) continue;
+        for(let i=0;i<3;i++) {
+          const lane=side*(1.9+i*.53+hash(seed*103+i)*.44);
+          const [x,y,scale]=project(z,lane,-4,turn,lens);
+          const wave=(time*.9+hash(seed*71+i))%1;
+          const width=(11+22*hash(seed*5+i))*scale*(.78+.22*wave);
+          ctx.fillStyle=ripples[i===1 ? 1 : 0];
+          ctx.globalAlpha=bankOpacity*opacity*(1-.65*wave);
+          ctx.fillRect(Math.round(x-width/2),Math.round(y+wave*3),Math.round(width),1);
+        }
+        const index=Math.floor(hash(seed)*swampPropWidths.length);
+        const lane=side*(2.22+hash(seed*37)*.56+(index===3 ? .38 : 0));
+        const [x,y,scale]=project(z,lane,-3,turn,lens);
+        const size=scale*(.84+hash(seed*53)*.28);
+        const w=Math.round(swampPropWidths[index]*size);
+        const h=Math.round(swampPropHeights[index]*size);
+        const [edge]=project(z,side*(swampRoadWidth+.2),0,turn,lens);
+        const center=side<0 ? Math.min(x,edge-w/2) : Math.max(x,edge+w/2);
+        if (swampProps?.naturalWidth) items.push({sprite,sourceX:index*144,sw:144,sh:126,reflectTop:0,z,
+          x:Math.round(center),y:Math.round(y),w,h,opacity});
+      }
+      swampTreesOnBank(items,track,side,turn,lens,minDepth,far,scorched);
+      items.sort((a,b)=>b.z-a.z);
+      for(const {sprite,sourceX,sw,sh,reflectTop,x,y,w,h,opacity} of items) {
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.scale(side,-1);
+        ctx.globalAlpha=bankOpacity*opacity*.23;
+        const reflectionH=Math.round(h*.28*(sh-reflectTop)/sh);
+        ctx.drawImage(sprite,sourceX,reflectTop,sw,sh-reflectTop,-Math.round(w/2),-reflectionH,w,reflectionH);
+        ctx.restore();
+      }
+      for(const {sprite,sourceX,sw,sh,x,y,w,h,opacity} of items) {
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.scale(side,1);
+        ctx.globalAlpha=bankOpacity*opacity;
+        ctx.drawImage(sprite,sourceX,0,sw,sh,-Math.round(w/2),-h,w,h);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  function swampRoad(ctx,track,turn,lens,near,gap,scorched=false) {
+    const width=swampRoadWidth;
+    const palette=scorched ? swampPalettes.cinder : swampPalettes.moss;
+    const stone=scorched && redSwampStone?.naturalWidth ? redSwampStone : atlas;
+    const stoneTile=stone===redSwampStone ? 0 : 4;
+    const at=(z,lane,height=0)=>project(z,lane,height,turn,lens);
+    const stop=lane=>mineRidge(lane)+(1-lens)*24;
+    const cross=(z,a,b)=>Array.from({length:11},(_,i)=>{
+      const lane=a+(b-a)*i/10;
+      return at(Math.min(z,stop(lane)),lane);
+    });
+    const ribbon=(a,b,color,from=near,to=Infinity)=>{
+      const edge=lane=>Array.from({length:24},(_,i)=>at(from+(Math.min(to,stop(lane))-from)*i/23,lane));
+      if (from>=Math.min(stop(a),stop(b),to)) return;
+      shape(ctx,color,[...edge(a),...cross(to,a,b),...edge(b).reverse()]);
+    };
+    if (near>=stop(0)) return;
+    const grade=ctx.createLinearGradient(0,at(stop(0),0)[1]-.1,0,at(near,0)[1]+.1);
+    grade.addColorStop(0,palette.grade[0]);
+    grade.addColorStop(.31,palette.grade[1]);
+    grade.addColorStop(1,palette.grade[2]);
+    const paving=(from,to)=>{
+      ribbon(-width,width,grade,from,to);
+      for (const side of [-1,1]) ribbon(side*width,side*(width+.17),palette.curb,from,to);
+    };
+    if (gap) {
+      paving(near,gap.near);
+      paving(Math.max(near,gap.far),Infinity);
+    } else paving(near,Infinity);
+    const a=track.worldAt(near), b=track.worldAt(stop(0));
+    const last=Math.floor(Math.max(a,b)/swampTileSize);
+    for(let row=Math.floor(Math.min(a,b)/swampTileSize);row<=last;row++) {
+      const head=track.depthAt(row*swampTileSize), tail=track.depthAt((row+1)*swampTileSize);
+      const lo=Math.max(near,Math.min(head,tail)), hi=Math.max(head,tail);
+      const bands=gap ? [[lo,Math.min(hi,gap.near)],[Math.max(lo,gap.far),hi]] : [[lo,hi]];
+      for(const [start,end] of bands) for(let col=0;col<3;col++) {
+        const left=-width+col*width*2/3, right=left+width*2/3;
+        const farLeft=Math.min(end,stop(left)), farRight=Math.min(end,stop(right));
+        if(Math.min(farLeft,farRight)<=start) continue;
+        const worldCol=track.direction===1 ? col : 2-col;
+        const pale=(row+worldCol)%2===0;
+        const corners=[at(start,left),at(start,right),at(farRight,right),at(farLeft,left)];
+        const mist=Math.max(0,Math.min(.66,(start-3)/12));
+        shape(ctx,checkerFloorColor(pale ? palette.light : palette.dark,palette.mist,mist),corners);
+        if(start<7.8) materialFacet(ctx,stoneTile,corners,pale ? .19 : .15,row*17+worldCol*79,stone);
+        stroke(ctx,pale ? palette.edgeLight : palette.edgeDark,.72,[corners[3],corners[0],corners[1]]);
+      }
+    }
+  }
+
+  function swampRavine(ctx,time,turn,lens,gap) {
+    const at=(z,lane,height=0)=>project(z,lane,height,turn,lens);
+    const near=Math.max(-.18,gap.near), far=Math.min(gap.far,mineRidge(0));
+    if(far<=near) return;
+    const lanes=[-1.72,-1.47,-1.04,-.52,0,.52,1.04,1.47,1.72];
+    const lips=(z,height)=>lanes.map(lane=>at(z,lane,height));
+    const front=lips(near,0), back=lips(far,0), lower=lips(far,-59);
+    ctx.save();
+    ctx.beginPath();
+    [...front,...back.toReversed()].forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle="#101b1e";
+    ctx.fillRect(0,0,384,216);
+    for(let i=0;i<lanes.length-1;i++) {
+      const wall=[back[i],back[i+1],lower[i+1],lower[i]];
+      shape(ctx,i%2 ? "#344138" : "#253231",wall);
+      materialFacet(ctx,4,wall,.26,413+i*59);
+      stroke(ctx,"#8b9b66",Math.max(1,2*back[i][2]),[back[i],back[i+1]]);
+    }
+    for(let i=0;i<16;i++) {
+      const lane=(hash(i*79)-.5)*3.1;
+      const depth=near+(far-near)*hash(i*331+3);
+      const [x,y,s]=at(depth,lane,-39-Math.sin(time*5+i)*2);
+      stroke(ctx,i%3 ? "#314d31" : "#688345",1,[[x-s*11,y],[x,y-s],[x+s*7,y]]);
+    }
+    ctx.restore();
+    if(gap.near>-.18) stroke(ctx,"#7f955e",1.4,front);
+  }
+
+  function drawSwamp(ctx,time,travel,turn,lens,gap,reverse) {
+    const track=swampTrack(travel,reverse);
+    drawSwampSky(ctx,time,turn,reverse);
+    swampRoad(ctx,track,turn,lens,-.18,gap,reverse);
+    if(gap) swampRavine(ctx,time,turn,lens,gap);
+    swampScenery(ctx,track,turn,time,lens,-1,reverse);
+  }
+
+  function drawRiverExit(ctx,time,travel,turn,gap,lens) {
+    const reveal=Math.max(0,Math.min(1,(15.5-gap.near)/6));
+    const near=Math.max(-.1,gap.near);
+    const far=Math.max(-.1,gap.far);
+    const at=(z,lane,height=0)=>project(z,lane,height,turn,lens);
+    const track=swampTrack(travel);
+    base(ctx,"water",time,turn);
+    ctx.save();
+    ctx.globalAlpha*=reveal;
+    drawSwampSky(ctx,time,turn);
+    ctx.restore();
+
+    if (far>near) {
+      const ledge=Array.from({length:13},(_,i)=>-1.69+i*3.38/12);
+      const top=ledge.map(lane=>at(far,lane,0));
+      const bottom=ledge.map((lane,i)=>at(far-.23,lane*.95,-31-hash(i*351)*10));
+      const wall=[...top,...bottom.toReversed()];
+      shape(ctx,"#293c32",wall);
+      materialFacet(ctx,4,wall,.38,271);
+      stroke(ctx,"#91a2658c",1.3,top);
+      for (let i=1;i<ledge.length-1;i+=2) {
+        const lane=ledge[i];
+        stroke(ctx,"#142e27a8",1,[at(far,lane,-7),
+          at(far-.04,lane-.08,-18),at(far-.18,lane+.041,-25-hash(i*97)*8)]);
+      }
+    }
+
+    if (gap.near>-.6) {
+      const [x,y,scale]=at(near+.62,0,-34);
+      lightPool(ctx,x,y,119*scale,24*scale,.52,"107,172,174");
+      for (let i=0;i<18;i++) {
+        const lane=(hash(i*171+2)-.5)*3.9;
+        const fall=(time*(1.2+hash(i*71))+hash(i*89))%1;
+        const [px,py,s]=at(near+.17+fall*.8,lane,-14-41*fall);
+        const alpha=(1-fall)*.56;
+        ctx.fillStyle=i%4 ? `rgba(106,180,185,${alpha})` : `rgba(181,224,205,${alpha})`;
+        ctx.fillRect(Math.round(px),Math.round(py),Math.max(1,Math.round((1+i%3)*s)),1);
+      }
+    }
+
+    swampRoad(ctx,track,turn,lens,far);
+    if (gap.near>-.1) {
+      const cross=Array.from({length:16},(_,i)=>-1.72+i*3.44/15);
+      const lip=cross.map((lane,i)=>at(gap.near-.07+.08*Math.sin(time*11+i*.84),lane,0));
+      const surface=ctx.createLinearGradient(0,lip[7][1],0,224);
+      surface.addColorStop(0,"#438386");
+      surface.addColorStop(.24,"#295e72");
+      surface.addColorStop(1,"#16465e");
+      shape(ctx,surface,[at(-.68,-1.77),...lip,at(-.68,1.77)]);
+      ctx.save();
+      ctx.lineWidth=1;
+      ctx.globalAlpha=.6;
+      for(let i=0;i<46;i++) {
+        const seed=i*79+3;
+        const z=-.4+(gap.near+.4)*hash(seed);
+        const lane=(hash(seed*191)-.5)*3.22;
+        const [x,y,s]=at(z,lane,0);
+        const span=(3+hash(seed*313)*19)*s;
+        const drift=Math.sin(time*5+i)*s*3;
+        stroke(ctx,i%4 ? "#619aab" : "#abcfca",1,[[x-span+drift,y],[x+drift,y-s],[x+span*.57+drift,y]]);
+      }
+      ctx.restore();
+      stroke(ctx,"#81bab9a0",2.4,lip);
+      for(let i=0;i<cross.length-2;i+=3) stroke(ctx,"#cce8d9",1.1,lip.slice(i,i+3));
+      for (let i=0;i<23;i++) {
+        const lane=(hash(i*61+9)-.5)*3.47;
+        const step=(time*(2+hash(i*351))+i*.06)%1;
+        const [x,y,s]=at(gap.near-.42+step*.60,lane,3+Math.sin(step*Math.PI)*(5+i%4*2));
+        ctx.fillStyle=i%3 ? "#9dddee" : "#e4f6ed";
+        ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round((1+i%3)*s)),1);
+      }
+      for (const side of [-1,1]) {
+        const inner=side*1.67, outer=side*1.96;
+        shape(ctx,"#39799780",[at(gap.near-.21,inner,0),at(gap.near-.04,outer,-3),
+          at(gap.near+.20,outer,-43),at(gap.near+.38,inner,-48)]);
+        for(let i=0;i<4;i++) {
+          const lane=inner+side*(.04+i*.065);
+          const phase=(time*(1.9+i*.52)+i*.23)%1;
+          stroke(ctx,i%2 ? "#86c6d9" : "#4e9bb8",1.4,[
+            at(gap.near-.13,lane,-2-phase*35),at(gap.near+.24,lane+side*.017,-12-phase*35),
+          ]);
+        }
+      }
+    }
+    swampScenery(ctx,track,turn,time,lens,gap.far-.08);
+    if (reveal<1) {
+      ctx.save();
+      ctx.globalAlpha*=1-reveal;
+      scenery(ctx,"water",travel,turn,time,-.5,gap.near-.25,lens);
+      ctx.restore();
+    }
+  }
+
+  let bloodSky;
+
+  function makeBloodSky() {
+    const canvas=document.createElement("canvas");
+    canvas.width=384;
+    canvas.height=216;
+    const ink=canvas.getContext("2d");
+    const sky=ink.createLinearGradient(0,0,0,164);
+    sky.addColorStop(0,"#1b0a1a");
+    sky.addColorStop(.58,"#591a2b");
+    sky.addColorStop(1,"#ba3537");
+    ink.fillStyle=sky;
+    ink.fillRect(0,0,384,216);
+    const mx=288,my=54,r=33;
+    lightPool(ink,mx,my,65,57,.67,"191,45,51");
+    for(let y=-r;y<=r;y++) {
+      const edge=Math.floor(Math.sqrt(r*r-y*y));
+      for(let x=-edge;x<=edge;x++) {
+        const rim=r-Math.hypot(x,y);
+        const crater=.45*Math.sin(x*.17+y*.11)+.34*Math.sin(y*.29-x*.10)+.28*Math.cos((x-y)*.34);
+        const tone=Math.max(0,Math.min(4,Math.floor(2.7+crater*1.65-y*.035-(x+12)*.024)));
+        ink.fillStyle=rim<1.65 ? "#c34447" : ["#a42436","#b82e40","#d04549","#e45c56","#fb8069"][tone];
+        ink.fillRect(mx+x,my+y,1,1);
+      }
+    }
+    return canvas;
+  }
+
+  function drawBloodClouds(ctx,time) {
+    const clouds=[
+      [-35,36,181,15],[123,19,136,9],[250,42,174,14],[16,70,126,13],[156,78,152,12],[283,86,117,12]
+    ];
+    for(let i=0;i<clouds.length;i++) {
+      const [left,y,width,height]=clouds[i];
+      const x=left+Math.sin(time*.23+i)*15;
+      const cloud=[ [x,y+height*.48] ];
+      for(let cell=1;cell<14;cell++) {
+        const t=cell/14;
+        const rise=Math.sin(t*Math.PI)*(height*.36+hash(i*41+cell*61)*height*.55);
+        cloud.push([x+width*t,y+height*.45-rise]);
+      }
+      cloud.push([x+width,y+height*.36]);
+      for(let cell=13;cell>0;cell--) {
+        const t=cell/14;
+        cloud.push([x+width*t,y+height*(.45+.30*hash(cell*392+i*71))*Math.sin(t*Math.PI)]);
+      }
+      shape(ctx,i<3 ? "#421326" : "#6e1d30",cloud);
+      const lip=cloud.slice(2,12).map(([x,y])=>[x,y+2]);
+      stroke(ctx,i<3 ? "#63192c" : "#85253a",1,lip);
+    }
+  }
+
+  const valleyRunoff=[
+    [[38,68],[44,75],[46,86],[53,94],[56,109],[58,126],[61,143]],
+    [[63,149],[75,159],[78,173],[80,189],[91,197]],
+    [[347,74],[339,80],[335,94],[334,111],[332,125],[324,131]],
+    [[326,132],[317,139],[314,151],[311,164],[310,179],[300,188],[290,197]],
+  ];
+
+  function drawValleyCliffs(ctx,time,travel) {
+    if (!valleyCliffs?.naturalWidth) return;
+    const progress=Math.max(0,Math.min(1,(travel-235.8)/25));
+    const left=-Math.round(progress*7);
+    const right=Math.round(progress*9);
+    const width=192;
+    ctx.drawImage(valleyCliffs,0,0,width,216,left,0,width,216);
+    ctx.drawImage(valleyCliffs,width,0,width,216,width+right,0,width,216);
+    ctx.save();
+    const opacity=ctx.globalAlpha;
+    ctx.globalCompositeOperation="screen";
+    for (const [index,points] of valleyRunoff.entries()) {
+      const shift=index<2 ? left : right;
+      const last=points.length-1;
+      for (let i=0;i<5;i++) {
+        const phase=(time*(.61+index*.071)+i*.23+index*.19)%1;
+        const segment=Math.floor(phase*last);
+        const portion=phase*last-segment;
+        const [ax,ay]=points[segment], [bx,by]=points[segment+1];
+        const x=ax+(bx-ax)*portion+shift+(hash(i*59+index*71)-.5)*3;
+        const y=ay+(by-ay)*portion;
+        ctx.globalAlpha=opacity*.23*Math.sin(Math.PI*phase);
+        stroke(ctx,i%2 ? "#db2947" : "#f45863",1,[[x,y],[x+(bx-ax)*.13,y+(by-ay)*.13+1]]);
+      }
+    }
+    ctx.restore();
+  }
+
+  const lanternSprites=[
+    {post:23,eye:[58,45]},
+    {post:23,eye:[58,47]},
+  ];
+
+  const valleyRoadNear=-.8;
+  const valleyRoadWidth=1.53;
+  const valleyLampInset=1.10;
+
+  function valleyLampPose(number,z,gapEdge=Infinity) {
+    const side=number%2===0 ? 1 : -1;
+    const lane=side*valleyLampInset;
+    const pad={near:z-.33,far:z+.40,inner:side*(valleyLampInset-.29),outer:side*(valleyLampInset+.31)};
+    const last=Math.min(mineRidge(pad.inner),gapEdge);
+    const opacity=Math.min(1,(last-pad.far)/1.50,(pad.near-valleyRoadNear)/.55);
+    return opacity>0 ? {number,side,lane,z,pad,opacity} : null;
+  }
+
+  function drawValleyLantern(ctx,time,{number,side,lane,z,pad,opacity}) {
+    if (!valleyLanterns?.naturalWidth) return;
+    const [x,y,s]=fireProject(z,lane,0);
+    const variant=Math.abs(number%2);
+    const {post,eye:[eyeX,eyeY]}=lanternSprites[variant];
+    const width=80,height=110;
+    ctx.save();
+    ctx.globalAlpha*=opacity;
+    const at=(d,l)=>fireProject(d,l,.3);
+    shape(ctx,"#623339",[at(pad.near,pad.inner),at(pad.near+.04,pad.outer),
+      at(pad.far,pad.outer),at(pad.far-.08,pad.inner)]);
+    stroke(ctx,"#a8574b",1,[at(pad.near+.03,pad.inner),at(pad.near,pad.outer),at(pad.far,pad.outer)]);
+    lightPool(ctx,x,y+1,22*s,6*s,.91,"23,9,14");
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.scale(-side*s,s);
+    ctx.drawImage(valleyLanterns,variant*width,0,width,height,-post,-height,width,height);
+    ctx.globalCompositeOperation="screen";
+    const intensity=.34+.09*Math.sin(time*23+number)+.06*Math.sin(time*38-number*2);
+    lightPool(ctx,eyeX-post,eyeY-height,28,30,intensity,"235,28,49");
+    ctx.restore();
+  }
+
+  function redApproach(ctx,travel,gap) {
+    const near=valleyRoadNear;
+    const gapEdge=gap?.near ?? Infinity;
+    if (gapEdge<=near) return;
+    const road=(z,lane)=>fireProject(z,lane,0);
+    const width=valleyRoadWidth;
+    const end=lane=>Math.min(gapEdge,mineRidge(lane));
+    const contour=lane=>{
+      const last=end(lane);
+      const count=Math.max(1,Math.ceil((last-near)/.85));
+      return Array.from({length:count+1},(_,i)=>road(near+(last-near)*i/count,lane));
+    };
+    const cross=(a,b,z,count=10)=>Array.from({length:count+1},(_,i)=>{
+      const lane=a+(b-a)*i/count;
+      return road(Math.min(z,end(lane)),lane);
+    });
+    const strip=(a,b,color)=>shape(ctx,color,[...contour(a),...cross(a,b,Infinity),...contour(b).reverse()]);
+    const gradient=ctx.createLinearGradient(0,road(mineRidge(0),0)[1]-.1,0,road(near,0)[1]+.1);
+    gradient.addColorStop(0,"#9d4342");
+    gradient.addColorStop(.45,"#804040");
+    gradient.addColorStop(1,"#572d35");
+    strip(-width,width,gradient);
+    for (const side of [-1,1]) {
+      strip(side*width,side*(width+.17),"#452733");
+      strip(side*(width+.07),side*(width+.105),"#b36a53");
+    }
+    const far=end(width);
+    const step=2.35;
+    for (let i=Math.floor((near+travel)/step);i*step-travel<far;i++) {
+      const edge=i*step-travel;
+      if (edge>near && edge<end(0)-.12) stroke(ctx,i%2 ? "#a54b47" : "#6e333b",1,cross(-width,width,edge));
+      for (let j=0;j<7;j++) {
+        const seed=i*313+j*31;
+        const z=(i+hash(seed+4))*step-travel;
+        const lane=(hash(seed+9)*2-1)*width;
+        if (z<near || z>end(lane)-.43) continue;
+        const span=.016+.061*hash(seed+58);
+        const tail=.10+.31*hash(seed+92);
+        shape(ctx,j%3===0 ? "#a85244" : "#6e3740",
+          [road(z,lane-span),road(z+tail*.47,lane-span*.65),road(z+tail,lane+span*.52),road(z+.02,lane+span)]);
+      }
+    }
+  }
+
+  function drawRedValley(ctx,time,travel,gap) {
+    bloodSky??=makeBloodSky();
+    ctx.drawImage(bloodSky,0,0);
+    drawBloodClouds(ctx,time);
+    drawValleyCliffs(ctx,time,travel);
+    if(gap && gap.near<14) {
+      const mist=ctx.createRadialGradient(195,204,6,195,204,141);
+      mist.addColorStop(0,"#a62b46");
+      mist.addColorStop(.53,"#531025");
+      mist.addColorStop(1,"#3a0d2300");
+      ctx.fillStyle=mist;
+      ctx.fillRect(44,91,299,125);
+      for (let i=0;i<24;i++) {
+        const x=68+hash(i*253+47)*251;
+        const y=114+(time*(14+hash(i*817)*30)+i*17)%123;
+        ctx.fillStyle=i%4 ? "#9c294526" : "#d6485e72";
+        ctx.fillRect(Math.round(x),Math.round(y),1+i%3,2+i%4);
+      }
+    }
+    redApproach(ctx,travel,gap);
+    const spacing=6.9, origin=240.4;
+    const index=Math.ceil((travel+valleyRoadNear-origin)/spacing);
+    const lamps=Array.from({length:5},(_,i)=>{
+      const number=index+4-i;
+      const z=origin+number*spacing-travel;
+      return valleyLampPose(number,z,gap?.near);
+    }).filter(Boolean);
+    ctx.save();
+    ctx.globalCompositeOperation="screen";
+    for(const {number,side,z,opacity} of lamps) {
+      const [x,y,s]=fireProject(z,side*.77,0);
+      const flutter=.80+.11*Math.sin(time*19+number)+.07*Math.sin(time*31+number*5);
+      lightPool(ctx,x,y,69*s,21*s,opacity*flutter*.74,"221,34,41");
+    }
+    ctx.restore();
+    for (const lamp of lamps) drawValleyLantern(ctx,time,lamp);
+  }
+
   function draw(ctx,section,time,travel,turn=0,reverse=false,shore=Infinity,lens=0,gap,arrowPorts=[],redFloorStart,corner) {
-    if ((section==="mine" || section==="guard" || corner) && tunnelAssetsReady && mineSet?.naturalWidth) {
+    if(section==="fire") drawRedValley(ctx,time,travel,gap);
+    else if ((section==="water" || section==="rock") && gap && gap.near<15.5) drawRiverExit(ctx,time,travel,turn,gap,lens);
+    else if (["rot","platform","chase","wall"].includes(section)) drawSwamp(ctx,time,travel,turn,1,gap,reverse);
+    else if ((section==="mine" || section==="guard" || corner) && tunnelAssetsReady && mineSet?.naturalWidth) {
       drawMine(ctx,time,travel,turn,lens,gap,arrowPorts,redFloorStart,corner);
     }
     else drawBase(ctx,section,time,travel,turn,reverse,shore);
@@ -1631,11 +2289,22 @@
     atlas.src="assets/materials.png";
   }
   if(mineSet) mineSet.src="assets/mine-set.png";
+  if(valleyCliffs) valleyCliffs.src="assets/red-valley-cliffs.png";
+  if(valleyLanterns) valleyLanterns.src="assets/red-valley-lanterns.png";
+  if(swampSky) swampSky.src="assets/swamp-open-sky.png";
+  if(swampProps) swampProps.src="assets/swamp-open-props.png";
+  if(swampTrees) swampTrees.src="assets/swamp-canopy-trees.png";
+  if(redSwampSky) redSwampSky.src="assets/swamp-red-sky.png";
+  if(redSwampProps) redSwampProps.src="assets/swamp-red-props.png";
+  if(redSwampTrees) redSwampTrees.src="assets/swamp-red-trees.png";
+  if(redSwampStone) redSwampStone.src="assets/swamp-red-stone.png";
   let tunnelAssetsReady=false;
-  const ready=Promise.all([atlas,mineSet].map(image=>image?.decode().catch(()=>undefined))).then(()=>{
+  const tunnelReady=Promise.all([atlas,mineSet].map(image=>image?.decode().catch(()=>undefined))).then(()=>{
     tunnelAssetsReady=true;
   });
-  window.Level3RunnerWorld={ draw, mineCorner, mineCornerPose, mineCornerTrack, drawMineDoor, mineEntranceLamps, mineLampSwing, mineLightAt, drawMineLighting, mineTexture, rollingLogMesh, project, mineLens, mineHorizon, mineRidge, clipMineRidge, mineRing, mineWallLane, tunnelTriangle, roofUv, crossbeamOpacity, rockFace, hash, plane, shape, material, materialFacet, palettes, ready };
+  const backgroundSheets=[valleyCliffs,valleyLanterns,swampSky,swampProps,swampTrees,redSwampSky,redSwampProps,redSwampTrees,redSwampStone];
+  const ready=Promise.all([tunnelReady,...backgroundSheets.map(image=>image?.decode().catch(()=>undefined))]);
+  window.Level3RunnerWorld={ draw, mineCorner, mineCornerPose, mineCornerTrack, platformWellFloor, drawMineDoor, mineEntranceLamps, mineLampSwing, mineLightAt, drawMineLighting, mineTexture, rollingLogMesh, project, fireProject, swampTrack, runnerFoot, valleyLampPose, mineLens, mineHorizon, mineRidge, clipMineRidge, mineRing, mineWallLane, tunnelTriangle, roofUv, crossbeamOpacity, rockFace, hash, plane, shape, material, materialFacet, palettes, ready };
   if (typeof window.requestIdleCallback === "function") {
     const themes=Object.values(palettes);
     let remaining=themes.length*16;

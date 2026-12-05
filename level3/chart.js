@@ -2,6 +2,8 @@
   "use strict";
 
   const duration = 118.615375;
+  const runnerSpeed = 8.6;
+  const wallBreak=62.19;
 
   // Seconds in the shipped mix. Section boundaries are also outcome sync points.
   const sections = [
@@ -26,11 +28,61 @@
     return { id, section, start, hit, end, action, ...options };
   }
 
-  function exchange(section, number, start, hit, end, attack, counter) {
+  function swordMove(id,section,start,hit,end,action,options) {
+    const inputEnd=Math.min(end-.012,hit+.115);
+    return movement(id,section,start,hit,end,action,{...options,inputEnd});
+  }
+
+  function exchange(section, number, start, hit, end, attack, counter, response) {
     return {
       id: `${section}-${number}`, section, start, hit, end,
-      action: "box", attack, counter, final: number === 4
+      action: "box", attack, counter, response, inputEnd: hit - .10, final: number === 4
     };
+  }
+
+  // Alternate a defensive kick with a separate attack. The final accent leaves room for the fall.
+  const bulldogRounds = [
+    [69.44, 70.30, 'cross'],
+    [71.16, 72.01, 'cross', 'duck'],
+    [72.87, 73.73, 'body'],
+    [74.58, 75.44, 'uppercut'],
+    [76.30, 77.16, 'body'],
+    [78.01, 78.87, 'cross', 'pull'],
+    [79.73, 80.99, 'uppercut'],
+  ];
+  const bulldogExchanges = bulldogRounds.flatMap(([incoming, answer, counter, opponentEvades], index) => {
+    const number = index + 1;
+    const defenseId = `bulldog-kick-${number}`;
+    const duck = index % 2 === 0;
+    return [
+      movement(defenseId, 'bulldog', Math.max(69.09, incoming - .49), incoming, incoming + .27, 'box', {
+        attack: duck ? 'hook' : 'cross', response: duck ? 'duck' : 'slip',
+        inputEnd: incoming - .075, defenseOnly: true, damage: 8,
+      }),
+      movement(`bulldog-${number}`, 'bulldog', answer - .44, answer, answer + .27, 'box', {
+        attack: 'cross', counter, response: 'strike', inputEnd: answer - .09,
+        afterDefense: defenseId, opponentEvades, damage: 20, final: number === bulldogRounds.length,
+      }),
+    ];
+  });
+  const bulldogFinal = bulldogExchanges.at(-1);
+  const bulldogDecision = { walk: 81.43, entrance: 81.57, grip: 81.80, raised: 82.11, end: 82.28 };
+  const bulldogFall = { delay: .048, duration: .52, contact: .90 };
+
+  function bulldogFeedback(exchange) {
+    if (!exchange || exchange.event.section !== 'bulldog' || exchange.result === 'skipped') return null;
+    const { event, result, at } = exchange;
+    if (result === 'evaded') return { kind: event.opponentEvades, target: 'bulldog', damage: 0, at };
+    if (result === 'success' && event.defenseOnly) return { kind: event.response, target: 'guk', damage: 0, at };
+    const received = result === 'miss';
+    return { kind: received ? event.attack : event.counter, target: received ? 'guk' : 'bulldog', damage: event.damage, at };
+  }
+
+  function bulldogVerdict(frame) {
+    const { walk, entrance, grip, raised, end } = bulldogDecision;
+    if (frame.time < entrance || frame.time >= end || frame.results[bulldogFinal.id] !== 'success') return null;
+    const ease = value => { const p = Math.max(0, Math.min(1, value)); return p*p*(3-2*p); };
+    return { arrival: ease((frame.time-walk)/(grip-walk)), lift: ease((frame.time-grip)/(raised-grip)), raised, event:bulldogFinal };
   }
 
   const mineGap = { width: 2.48, recoverFor: 1.07 };
@@ -42,6 +94,74 @@
     return movement("mine-arrow-"+(side<0 ? "left" : "right"), "mine", hit-.25, hit, hit+.10,
       "jump", { arrowSide: side, inputEnd: hit+.05, jumpArc: arrowJump, jumpClearance: .56 });
   }
+  const clubThrow = 91.27;
+  const clubMoments = {
+    jump:82.28, land:82.62, rearArrival:83.83, dobermanArrival:84.88,
+    tvImpact:.23, tvLanding:.45, tvBlast:.71, floorBreak:.84, exit:92.15, lip:92.49, drop:92.51,
+  };
+  const duelIntro = { land:93.31, corners:93.96, count:[93.99,94.42,94.85], fight:95.28 };
+  const duelOpening = { castAt:96, kickLead:.27, kickLand:.23, stepPlants:[.235,.47], sweepLead:.19, sweepFall:.26, sweepLand:.32, homeAt:99.20 };
+  const uppercut = { ...exchange('efim',2,99.81,100.27,100.72,null,'uppercut','uppercut'), missResult:'skipped' };
+  const eruptions = [105.41,106.27,107.13].map((hit,index)=>({
+    ...exchange('efim',`eruption-${index+1}`,hit-.46,hit,hit+.38,'eruption',index===2 ? 'air-kick' : null,
+      ['fire-retreat','fire-duck','fire-kick'][index]),
+    defenseOnly:index<2, requiresSuccess:index ? `efim-eruption-${index}` : undefined, damage:18, successDamage:25, holdsForFinish:true,
+  }));
+  const punisher = { ...exchange('efim','punisher',107.68,107.99,108.47,'air-kick',null,'fire-punisher'),
+    final:true, punishFailed:eruptions[2].id };
+  const duelVolley = { uppercut, eruptions, punisher, chargeAt:104.71 };
+  const unit = value => Math.max(0, Math.min(1, value));
+  const ease = value => { const p=unit(value); return p*p*(3-2*p); };
+  const clubWalks = [
+    [82.64,83.06,112,132],
+    [83.78,84.24,132,183],
+    [84.72,85.50,183,297],
+    [86.25,88.55,297,484],
+    [89.17,91.16,484,685],
+    [clubMoments.exit,clubMoments.lip,685,782],
+  ];
+
+  function clubExit(time, won=true) {
+    const { tvImpact, tvLanding, tvBlast, floorBreak, drop } = clubMoments;
+    const age=won ? time-clubThrow : -1;
+    return {
+      smoke: won ? time-(clubThrow+tvImpact) : -1,
+      body: won && time>=clubThrow+tvLanding && time<clubThrow+tvBlast,
+      blast: won ? time-(clubThrow+tvBlast) : -1,
+      opening: ease((age-floorBreak)/.12),
+      jump: won ? unit((time-drop)/.19) : 0,
+    };
+  }
+
+  function clubRoute(time, leave=true) {
+    const {jump,land,exit}=clubMoments;
+    const flight=unit((time-jump)/(land-jump));
+    const air=40*Math.sin(flight*Math.PI)*(flight<1 ? 1 : 0);
+    let x=47+65*flight;
+    let pace=0;
+    for (const [from,to,start,end] of clubWalks) {
+      if (time<from || from===exit && !leave) break;
+      const p=unit((time-from)/(to-from));
+      x=start+(end-start)*ease(p);
+      pace=4*p*(1-p);
+    }
+    const { jump:leaving }=clubExit(time,leave);
+    x+=30*ease(leaving);
+    const fall=leaving<.43 ? -19*Math.sin(Math.PI*.5*leaving/.43) : -19+113*((leaving-.43)/.57)**1.55;
+    return { x, air, pace, leaving, floor:173+19*flight+fall, camera:Math.max(0,x-127) };
+  }
+
+  function clubCounterHop(time,hit,press) {
+    const takeoff=Math.max(press,hit-.24);
+    const apex=hit-.04;
+    const land=hit+.19;
+    const smooth=value=>{ const p=Math.max(0,Math.min(1,value)); return p*p*(3-2*p); };
+    const air=time<takeoff ? 0 : 34*(time<apex
+      ? smooth((time-takeoff)/(apex-takeoff))
+      : 1-smooth((time-apex)/(land-apex)));
+    return { takeoff, land, air };
+  }
+
   const events = [
     movement("mine-gap", "mine", 6.18, 6.42, 6.52, "jump", mineGap),
     movement("mine-gap-two", "mine", 7.90, 8.14, 8.24, "jump", mineGap),
@@ -66,40 +186,80 @@
       rolling: { release: 21.86, rightRelease: 21.94, ground: 22.29, victim: 22.71, victimLead: 4 }
     }),
     movement("step-one", "turn", 25.22, 25.70, 25.77, "jump",
-      { platform: {lane:-.75,height:16,width:.64,length:3.26} }),
+      { platform: {lane:-.76,height:28,width:.62,length:2.86} }),
     movement("step-two", "turn", 25.82, 26.35, 26.42, "jump",
-      { platform: {lane:.75,height:25,width:.64,length:3.16} }),
+      { platform: {lane:.76,height:42,width:.62,length:2.83} }),
     movement("step-three", "turn", 26.47, 26.99, 27.06, "jump",
-      { platform: {lane:0,height:19,width:.66,length:3.24}, reward: "cereal" }),
-    movement("swordsman", "fire", 28.39, 29.56, 29.66, "dash"),
-    movement("flame", "fire", 29.79, 30.42, 30.59, "jump"),
-    movement("pyro", "fire", 31.32, 32.13, 32.25, "jump"),
-    movement("rock", "rock", 36.03, 36.84, 37.00, "jump"),
-    movement("warrior-center", "rot", 39.42, 40.28, 40.42, "dash"),
-    movement("warrior-low", "rot", 40.68, 41.56, 41.72, "jump"),
-    movement("warrior-platform", "platform", 42.48, 43.27, 43.42, "jump"),
-    movement("gap", "platform", 45.36, 46.27, 46.43, "jump"),
-    movement("chase-center", "chase", 50.55, 51.42, 51.57, "dash"),
-    movement("chase-low", "chase", 52.12, 53.13, 53.30, "jump"),
-    movement("chase-dash", "chase", 57.76, 58.26, 58.38, "dash"),
-    movement("chase-jump", "chase", 58.41, 58.70, 58.86, "dash-jump"),
-    movement("wall", "wall", 61.06, 61.70, 61.85, "jump"),
+      { platform: {lane:0,height:56,width:.67,length:3.20}, reward: "heart" }),
+    movement("flame", "fire", 29.79, 30.42, 30.59, "jump",
+      { skull: { release:29.78, side:-1, height:23 } }),
+    movement("skull-two", "fire", 30.62, 30.85, 30.95, "jump",
+      { skull: { release:30.21, side:1, height:31 } }),
+    movement("skull-three", "fire", 31.01, 31.28, 31.37, "jump",
+      { skull: { release:30.64, side:-1, height:39 } }),
+    movement("skull-four", "fire", 31.43, 31.71, 31.80, "jump",
+      { skull: { release:31.07, side:1, height:47 } }),
+    movement("pyro", "fire", 31.85, 32.13, 32.25, "jump",
+      { skull: { release:31.49, side:-1, height:56 } }),
+    movement("water-heart", "water", 34.46, 35.13, 35.13, "jump", {
+      inputEnd: 34.99, river: "heart", height: 50, reward: "heart", rewardAt: 35.13,
+      landAt: 35.57, optional: true, score: 0
+    }),
+    movement("waterfall", "rock", 36.03, 36.84, 37.00, "jump", {
+      inputEnd: 36.79, river: "waterfall", landAt: 37.46, recoverFor: .65
+    }),
+    swordMove("warrior-center", "rot", 39.42, 40.28, 40.42, "dash", { blade:"lunge", side:-1 }),
+    swordMove("warrior-low", "rot", 40.68, 41.56, 41.72, "jump", { blade:"sweep", hopUntil:42.19 }),
+    swordMove("warrior-counter", "rot", 41.75, 41.99, 42.12, "dash", { blade:"counter", side:1, airFrom:"warrior-low" }),
+    swordMove("warrior-platform", "platform", 42.48, 43.27, 43.42, "jump", {
+      blade:"ledge", deck:{lead:.90,length:5.9,height:24,halfWidth:1.28}
+    }),
+    swordMove("warrior-storm", "platform", 44.00, 44.55, 44.70, "dash", { blade:"storm", side:-1 }),
+    movement("gap", "platform", 45.92, 46.27, 46.27, "jump", { trench: 3.28, recoverFor: .85, inputEnd: 46.20 }),
+    swordMove("chase-ignition", "chase", 49.75, 50.13, 50.29, "jump", { blade:"sweep" }),
+    swordMove("chase-center", "chase", 50.94, 51.42, 51.57, "dash", { blade:"lunge", side:-1 }),
+    swordMove("chase-return", "chase", 51.91, 52.28, 52.43, "dash", { blade:"counter", side:1 }),
+    swordMove("chase-low", "chase", 52.66, 53.13, 53.30, "jump", { blade:"sweep" }),
+    swordMove("chase-cross", "chase", 54.41, 54.84, 55.00, "dash", { blade:"counter", side:1 }),
+    swordMove("chase-ankles", "chase", 55.72, 56.13, 56.29, "jump", { blade:"sweep" }),
+    swordMove("chase-backhand", "chase", 56.61, 56.99, 57.14, "dash", { blade:"lunge", side:-1 }),
+    swordMove("chase-dash", "chase", 57.76, 58.26, 58.38, "dash", { blade:"storm", side:-1, hopUntil:58.92 }),
+    swordMove("chase-jump", "chase", 58.41, 58.70, 58.86, "dash-jump", { blade:"sweep", airFrom:"chase-dash" }),
+    movement("wall", "wall", 61.06, 61.70, wallBreak, "jump", {inputEnd:61.85,breach:true}),
 
-    exchange("bulldog", 1, 70.59, 71.56, 71.72, "jab", "jaw"),
-    exchange("bulldog", 2, 73.38, 74.13, 74.29, "cross", "jaw"),
-    exchange("bulldog", 3, 76.72, 77.56, 77.71, "uppercut", "nose"),
-    exchange("bulldog", 4, 80.13, 80.99, 81.10, "hook", "jaw"),
+    ...bulldogExchanges,
 
-    exchange("doberman", 1, 82.36, 83.13, 83.28, "body", "body"),
-    exchange("doberman", 2, 84.92, 85.70, 85.87, "hook", "jaw"),
-    exchange("doberman", 3, 87.76, 88.70, 88.82, "jab", "nose"),
-    exchange("doberman", 4, 91.25, 92.13, 92.21, "cross", "uppercut"),
+    { ...exchange("doberman", 1, 82.67, 83.13, 83.28, "body", "body", "rush"), clubFoe:"rivet" },
+    { ...exchange("doberman", 0, 83.96, 84.42, 84.61, "body", "body", "hop"),
+      id:"club-rear", clubFoe:"rear", damage:12 },
+    exchange("doberman", 2, 84.92, 85.70, 85.87, "hook", "jaw", "strike"),
+    { ...exchange("doberman", 3, 87.76, 88.70, 88.82, "jab", "nose", "prop"), defenseOnly:true },
+    exchange("doberman", 4, 90.50, clubThrow, 91.36, "cross", "cross", "throw"),
 
-    exchange("efim", 1, 93.79, 94.70, 94.86, "cross", "body"),
-    exchange("efim", 2, 99.22, 100.27, 100.43, "body", "uppercut"),
-    exchange("efim", 3, 105.36, 106.27, 106.43, "uppercut", "nose"),
-    exchange("efim", 4, 112.63, 113.56, 113.71, "hook", "hook")
+    { ...exchange("efim", 1, 95.56, 96.41, 96.57, "fire", null, "skull-duck"), defenseOnly:true },
+    { ...exchange("efim", "kick", 96.85, 97.27, 97.74, null, "air-kick", "jump-kick"), missResult:'skipped' },
+    { ...exchange("efim", "sweep", 98.12, 98.56, 99.15, "sweep", null, "sweep-hop"), defenseOnly:true, damage:12 },
+    uppercut,...eruptions,punisher,
+    { ...exchange('efim','shadow-kick',111.39,111.85,112.18,null,'air-kick','shadow-kick'), missResult:'skipped', damage:15 },
+    exchange("efim", 4, 112.63, 113.56, 113.71, "hook", "uppercut", "finish")
   ];
+
+  const boxingEvents = new Map(['bulldog','doberman','efim'].map(section=>
+    [section,events.filter(event=>event.section===section)]));
+
+  function boxingContacts(frame,section=frame.section.id) {
+    const contacts=[];
+    for (const event of boxingEvents.get(section) ?? []) {
+      const result=frame.results[event.id];
+      if (result!=='miss' && (result!=='success' || event.defenseOnly)) continue;
+      const offsets=result==='success' && event.response==='throw' ? [clubMoments.tvImpact] : [0];
+      for (const offset of offsets) {
+        const at=event.hit+offset;
+        if (at<=frame.time) contacts.push({event,result,at,offset});
+      }
+    }
+    return contacts;
+  }
 
   const moments = {
     mineDoorStart: .42,
@@ -116,10 +276,33 @@
     fogThins: 18.06,
     fogClears: 18.66,
     television: 24.70,
-    surfLaunch: 34.10,
-    surfHeart: 35.13,
+    bloodVeil: sections.find(section=>section.id==="fire").start,
+    bloodAbyss: 30.27,
+    pyroKick: 32.56,
+    pyroDrop: 32.90,
+    pyroSplash: sections.find(section=>section.id==="water").start,
+    surfLaunch: 34.29,
+    flowerLaunch: 46.63,
+    flowerDive: 46.98,
     flowerBloom: 47.15,
-    wallBreak: 62.09
+    flowerJump: 47.84,
+    flowerCross: 48.06,
+    flowerFlip: 48.39,
+    flowerLand: 48.77,
+    wallLaunch: 61.945,
+    wallBreak,
+    wallLand: 62.51
+  };
+
+  const ringIntro = {
+    pan: 62.61,
+    push: 63.16,
+    guk: { record: 63.91, salute: 64.56, lower: 65.15 },
+    cross: 65.39,
+    bulldog: { record: 65.96, salute: 66.61, lower: 67.20 },
+    approach: 67.48,
+    ready: 68.53,
+    gong: 68.86,
   };
 
   function mineEntrance(time) {
@@ -207,11 +390,26 @@
     const age=time-hit;
     const front=.70;
     const vigil=clampUnit((time-start+.13)/.16)*(1-clampUnit((time-end)/.12));
+    const departure=clampUnit((age-(platform.length-front)/runnerSpeed)/.13);
     const footing=clampUnit((age+.035)/.15)
-      *clampUnit(((platform.length-front)/8.6+.06-age)/.075);
+      *(1-departure*departure);
     return {front,footing,vigil};
   }
 
+
+  function stepPlatformLanding(event, launch) {
+    return Math.min(event.hit + .205, Math.max(event.hit + .12, launch + .24));
+  }
+
+  function unsupportedDrop(age,height,lane,offset=0) {
+    const fallAge=Math.max(0,age);
+    return {height:height-145*Math.min(1,(fallAge/.31)**2),lane,offset,fallAge,falling:age>=0};
+  }
+
+  function checkerEdge(event) {
+    const {front}=stepPlatformPose(event.hit,event);
+    return event.hit+(event.platform.length-front)/runnerSpeed;
+  }
 
   function stepRoute(time,steps,inputs,results={},watching=false) {
     const unit=value=>Math.max(0,Math.min(1,value));
@@ -219,37 +417,55 @@
       const p=unit(value);
       return p*p*(3-2*p);
     };
-    const support=(event,at,landing)=>{
-      if (!event || at<landing) return 0;
-      return event.platform.height*stepPlatformPose(at,event).footing;
+    const footingAt=(event,at)=>{
+      if (!event) {
+        if (!steps.length) return {height:0,lane:0,footing:0,falling:false};
+        const entry=steps[0].hit-(stepPlatformPose(at,steps[0]).front+.40)/runnerSpeed;
+        return at<entry ? {height:0,lane:0,footing:0,falling:false} : unsupportedDrop(at-entry,0,0);
+      }
+      const {height,lane}=event.platform;
+      const edge=checkerEdge(event);
+      const age=at-edge;
+      if (age<=0) return {height,lane,footing:1,falling:false};
+      if(event===steps.at(-1)) {
+        const stepDown=unit(age/.14);
+        return {height:height*(1-stepDown**2),lane,footing:0,falling:false};
+      }
+      return unsupportedDrop(age,height,lane);
     };
-    let previous,previousLanding=0,previousPress;
+    let previous,previousLanding=0,previousPress,queuedPress,failed=false,launchAt=-Infinity;
     for (const event of steps) {
-      if (results[event.id]==="miss" && time>=event.end) {
-        previous=undefined;
-        previousPress=undefined;
+      if ((results[event.id]==="miss" || results[event.id]==="skipped") && time>=event.end) {
+        failed=true;
         continue;
       }
       const press=inputs[event.id] ?? (watching ? event.hit-.25 : Infinity);
       if (press>time) continue;
-      const landing=Math.min(event.hit+.205,Math.max(event.hit+.12,press+.24));
-      if (time<landing) {
-        const progress=unit((time-press)/(landing-press));
+      const launch=Math.max(press,event.hit-.50,previous && !failed ? previousLanding+.055 : -Infinity);
+      if (time<launch) {
+        queuedPress=press;
+        break;
+      }
+      launchAt=launch;
+      const landing=stepPlatformLanding(event,launch);
+      if (time+1e-8<landing) {
+        const progress=unit((time-launch)/(landing-launch));
         const blend=ease(progress);
-        const startLane=previous?.platform.lane ?? 0;
-        const startHeight=support(previous,press,previousLanding);
+        const from=failed ? {lane:0,height:0} : footingAt(previous,launch);
+        const startLane=from.lane;
+        const startHeight=from.height;
         const height=startHeight+(event.platform.height-startHeight)*blend
-          +Math.sin(Math.PI*progress)*(29+17*(landing-press));
-        const floor=startHeight+(event.platform.height-startHeight)*unit((progress-.65)/.35);
-        return {lane:startLane+(event.platform.lane-startLane)*blend,height,floor,airborne:true,progress,press};
+          +Math.sin(Math.PI*progress)*(29+17*(landing-launch));
+        return {lane:startLane+(event.platform.lane-startLane)*blend,height,airborne:true,progress,press,launchAt};
       }
       previous=event;
       previousLanding=landing;
       previousPress=press;
+      failed=false;
     }
-    const height=support(previous,time,previousLanding);
-    return {lane:previous?.platform.lane ?? 0,height,floor:height,airborne:false,progress:0,
-      press:previousPress,landAge:previous ? time-previousLanding : Infinity};
+    const support=footingAt(previous,time);
+    return {...support,airborne:false,progress:0,press:previousPress,queuedPress,launchAt,
+      landAge:previous && support.footing ? Math.max(0,time-previousLanding) : Infinity};
   }
 
   function guardBurnPose(age) {
@@ -317,7 +533,257 @@
     };
   }
 
-  const chart = { duration, sections, events, moments, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformPose, stepRoute, guardBurnPose, guardRollMotion, mineLogMotion };
+  function fireTravel(time) {
+    return time*runnerSpeed;
+  }
+
+  function pyroWaterPose(time) {
+    const age=time-moments.pyroSplash;
+    const ease=value=>{
+      const progress=Math.max(0,Math.min(1,value));
+      return progress*progress*(3-2*progress);
+    };
+    const dip=offset=>ease((age-offset)/.10)*(1-ease((age-offset-.11)/.16));
+    return {age,bodyDip:dip(0),riderDip:dip(.018),bones:ease((age-.105)/.138)};
+  }
+
+  function riverTakeoff(event,input) {
+    return event.river==="heart" ? input : Math.max(input,event.hit-.40);
+  }
+
+  function riverWatchInput(event) {
+    return event.hit-(event.river==="heart" ? .26 : .30);
+  }
+
+  function swampBlade(time,event) {
+    const elapsed=time-event.hit;
+    const limit=value=>Math.max(0,Math.min(1,value));
+    const smooth=value=>{const p=limit(value);return p*p*(3-2*p);};
+    const windup=smooth((time-event.start)/.14)*(1-smooth((elapsed+.065)/.065));
+    const slashes=swampStrikeOffsets(event);
+    const index=slashes.findLastIndex(offset=>offset<=elapsed+.029);
+    const strokeAge=elapsed-(slashes[index] ?? 0);
+    const cutting=index>=0 && strokeAge<.105;
+    const advance=smooth((elapsed+.11)/.11)*(1-smooth((elapsed-slashes.at(-1))/.21));
+    const sweep=event.blade==="sweep" || (event.blade!=="lunge" && index%2===1);
+    const pose=cutting ? (sweep ? 3 : 2) : windup>.27 ? 1 : 0;
+    return {elapsed,windup,advance,pose,index,strokeAge,cutting};
+  }
+
+  const swampSlashes={
+    lunge: [0,.054,.107,.161,.214,.321,.375],
+    sweep: [0,.043,.089,.135,.181,.227],
+    counter: [0,.045,.091,.143,.205,.251],
+    ledge: [0,.047,.096,.144,.214,.261,.322,.371],
+    storm: [0,.042,.084,.126,.214,.256,.298,.340,.428,.470,.512,.554]
+  };
+
+  // The return sequence subdivides the 140 BPM pulse into eighths of a beat.
+  const fireSlashes=Object.fromEntries(Object.entries({
+    lunge:[0,1,2,3,4,6,7,8,9,10],
+    sweep:[0,1,2,3,4,5,6,7,8],
+    counter:[0,1,2,3,5,6,7,8,9],
+    storm:[0,.5,1,1.5,2,3,3.5,4,4.5,5,6,6.5,7,7.5,8,9]
+  }).map(([pattern,counts])=>[pattern,counts.map(count=>count*60/(140*8))]));
+
+  function swampStrikeOffsets(event) {
+    return (event.section==="chase" ? fireSlashes : swampSlashes)[event.blade];
+  }
+
+  function swampEvadeTiming(event,input) {
+    const launchAt=event.airFrom ? input : Math.max(input,event.hit-.26);
+    const airborne=event.section==="chase" && event.blade && !event.side
+      ? swampStrikeOffsets(event).at(-1)+.055 : .34;
+    const end=event.hopUntil ?? (event.trench ? event.hit+event.trench/runnerSpeed : event.hit+(event.side ? .46 : airborne));
+    const landAt=event.airFrom ? Math.max(end,launchAt+.38) : end;
+    return {launchAt,landAt};
+  }
+
+  function swampEvade(time,event,input,previous) {
+    const {launchAt,landAt}=swampEvadeTiming(event,input);
+    if (time<launchAt || time>=landAt) return null;
+    const progress=(time-launchAt)/(landAt-launchAt);
+    const arch=Math.sin(progress*Math.PI);
+    const boosted=Boolean(event.airFrom && previous?.height>0);
+    const fromHeight=boosted ? previous.height : 0;
+    const fromLane=boosted ? previous.lane : 0;
+    const step=Math.min(1,(time-launchAt)/Math.max(.05,event.hit-launchAt));
+    const exit=Math.max(0,(time-event.hit-.14)/(landAt-event.hit-.14));
+    const lane=(event.side ?? 0)*.87*step*(1-exit*exit)+fromLane*(1-progress)**2;
+    const lift=boosted ? 73 : event.side ? (event.hopUntil ? 27 : 0) : event.section==="chase" ? 66 : event.trench ? 60 : 56;
+    return {lane,height:fromHeight*(1-progress)+lift*arch,progress,launchAt,landAt,
+      power:event.side && !lift ? .65 : .09+.57*arch,airborne:lift>0,boosted,fromHeight,fromLane};
+  }
+
+  function swampEvadeLead(event,input,events,inputs,watch) {
+    if (!event.airFrom) return null;
+    const lead=events.find(cue=>cue.id===event.airFrom);
+    if (!lead) return null;
+    return swampEvade(input,lead,inputs[lead.id] ?? (watch ? lead.hit-.19 : Infinity));
+  }
+
+  function swampBloomPose(time) {
+    const {flowerLaunch,flowerDive,flowerBloom,flowerJump,flowerCross,flowerFlip,flowerLand}=moments;
+    const clamp=value=>Math.max(0,Math.min(1,value));
+    const ease=value=>{ const p=clamp(value); return p*p*(3-2*p); };
+    const climb=clamp((time-flowerLaunch)/.25);
+    const fall=clamp((time-flowerDive)/(flowerBloom-flowerDive));
+    const age=time-flowerBloom;
+    const brake=.10;
+    const stoppedAt=flowerCross+brake*.5;
+    const burstAge=time-flowerFlip;
+    const deceleration=clamp((time-flowerCross)/brake);
+    // Integrate braking, hold position in the flower and recover the original track position before the chase.
+    const travelTime=burstAge>=0 ? time-(flowerFlip-stoppedAt)*(1-ease(burstAge/.78))
+      : time>=flowerCross ? flowerCross+brake*deceleration*(1-deceleration*.5) : time;
+    const z=(stoppedAt-travelTime)*runnerSpeed;
+    const entry=clamp((time-flowerJump)/(flowerCross-flowerJump));
+    const cover=ease(deceleration);
+    const spit=clamp(burstAge/(flowerLand-flowerFlip));
+    const takeoff=burstAge<0 ? 50*Math.sin(Math.PI*entry)+24*entry-54*cover
+      : 64*4*spit*(1-spit)+24*(1-spit)**2;
+    return {age,z,flight:time>=flowerLaunch && age<.06, push:climb*(2-climb),drop:fall*fall,
+      height:162*climb*(2-climb)*(1-fall*fall), bloom:clamp((age-.05)/.60),
+      travelTime, burstAge, cover, heroHeight:takeoff,
+      inside:deceleration===1 && burstAge<0, jumping:time>=flowerJump && time<flowerLand,
+      heroDepth:burstAge>=0 ? 2.4*(1-spit)**2 : 0 };
+  }
+
+  function swampPursuit(time,event,countered) {
+    const clamp=n=>Math.max(0,Math.min(1,n));
+    const smooth=n=>{const p=clamp(n);return p*p*(3-2*p);};
+    const emergence=smooth((time-moments.flowerFlip-.04)/.47);
+    const baseline=5.2+3.8*(1-smooth((time-moments.flowerFlip)/1.43));
+    const pace=swampChaseStride(time);
+    const stride=pace-Math.floor(pace);
+    const runPose=4+Math.floor(pace)%2;
+    if (!event) return {depth:baseline,lane:.59,opacity:emergence,pose:runPose,lift:3.3*Math.sin(Math.PI*stride),lean:0};
+    const attack=swampBlade(time,event);
+    const age=attack.elapsed;
+    const right=event.blade==="counter" ? -1 : 1;
+    const charge=smooth((time-event.start)/.25)*(1-smooth((age-.12)/.49));
+    const attackDuration=swampStrikeOffsets(event).at(-1);
+    const lunge=smooth((age+.13)/.13)*(1-smooth((age-.085)/.26));
+    const follow=(attack.cutting ? .25+.24*Math.cos((attack.index%3)*1.6) : 0)
+      *smooth((age+.035)/.07)*(1-smooth((age-attackDuration)/.14));
+    const recovery=smooth((age-.07)/.13)*(1-smooth((age-.29)/.29));
+    const lane=.59+right*(.45*charge-.72*lunge-.32*follow);
+    const pose=attack.cutting ? attack.pose : recovery>.33 ? 6 : attack.windup>.30 ? 7 : runPose;
+    const lift=event.blade==="counter" ? 16*lunge : Math.max(0,3.3*(1-charge)*Math.sin(Math.PI*stride));
+    return {depth:baseline-1.5*charge-1.45*lunge-.56*follow+(countered ? 1.34*recovery : 0),lane,opacity:emergence,pose,lift,lean:right*(.13*lunge+.08*follow-.095*recovery),attack};
+  }
+
+  function swampChaseStride(time) {
+    return Math.max(0,time-moments.flowerFlip)*6.45;
+  }
+
+  function swampDeck(time,event,input=Infinity) {
+    const {lead,length,height}=event.deck;
+    const near=(event.hit-time)*runnerSpeed-lead;
+    const launchAt=Math.max(input,event.hit-.33);
+    const landAt=Math.max(event.hit+.105,Number.isFinite(launchAt) ? launchAt+.17 : 0);
+    const leaveAt=event.hit+(length-lead)/runnerSpeed;
+    const groundAt=leaveAt+.21;
+    const deck={near,far:near+length,launchAt,landAt,leaveAt,groundAt,lift:0,ride:false,air:false,progress:0,power:0};
+    if (time<launchAt || time>=groundAt) return deck;
+    if (time<landAt) {
+      const progress=(time-launchAt)/(landAt-launchAt);
+      const arch=Math.sin(progress*Math.PI);
+      return {...deck,air:true,progress,lift:height*progress+36*arch,power:.09+.59*arch};
+    }
+    if (time<leaveAt) return {...deck,lift:height,ride:true};
+    return {...deck,lift:height*(1-((time-leaveAt)/(groundAt-leaveAt))**2)};
+  }
+
+  function riverJump(time,event,input) {
+    const launch=riverTakeoff(event,input);
+    if (time<launch || time>=event.landAt) return null;
+    const limit=value=>Math.max(0,Math.min(1,value));
+    const progress=limit((time-launch)/(event.landAt-launch));
+    if (event.river==="waterfall") {
+      return {lane:0,height:70*Math.sin(Math.PI*progress),progress,power:.19+.64*Math.sin(Math.PI*progress)};
+    }
+    const rise=limit((time-launch)/(event.rewardAt-launch));
+    const drop=limit((time-event.rewardAt)/(event.landAt-event.rewardAt));
+    const height=event.height*Math.sin(rise*Math.PI*.5)*(1-drop*drop);
+    return {lane:0,height,progress,power:.21+.44*Math.sin(Math.PI*progress)};
+  }
+
+  function skullDeck(event,time) {
+    const contact=fireTravel(event.hit)-fireTravel(time);
+    return {near:contact-.29,far:contact+1.57,lane:event.skull.side*.30};
+  }
+
+  const skullEdgeMargin=.11;
+  const skullSupportDrift=1.24;
+
+  function limitCourseTap(steps,start,departure) {
+    for (const [i,cue] of steps.entries()) {
+      const previous=steps[i-1];
+      const edge=previous ? departure(previous) : start;
+      const sectionStart=sections.find(section=>section.id===cue.section).start;
+      cue.inputStart=Math.max(sectionStart,cue.start-.24,previous ? previous.hit-.095 : -Infinity);
+      cue.inputEnd=Math.min(cue.end,edge+.135);
+      if(previous) cue.previousSupport=previous.id;
+    }
+  }
+
+  const checkerCourse=events.filter(event=>event.platform);
+  const firstTile=checkerCourse[0];
+  limitCourseTap(checkerCourse,firstTile.hit-(stepPlatformPose(firstTile.hit,firstTile).front+.40)/runnerSpeed,checkerEdge);
+  limitCourseTap(events.filter(event=>event.skull),moments.bloodAbyss,cue=>
+    cue.hit+(skullDeck(cue,cue.hit).far-skullEdgeMargin+skullSupportDrift)/runnerSpeed);
+
+  function skullRoute(time,steps,inputs,results,watching) {
+    const unit=value=>Math.max(0,Math.min(1,value));
+    const ease=value=>{const p=unit(value);return p*p*(3-2*p);};
+    let previous,land=0,launchAt=-Infinity,failed=false;
+    const support=at=>{
+      if (!previous) return at<moments.bloodAbyss ? {height:0,offset:0,lane:0}
+        : unsupportedDrop(at-moments.bloodAbyss,0,0);
+      const {far,lane}=skullDeck(previous,at);
+      const rear=far-skullEdgeMargin;
+      const overrun=Math.max(0,-rear);
+      if(overrun>skullSupportDrift) return unsupportedDrop((overrun-skullSupportDrift)/runnerSpeed,
+        previous.skull.height,lane,-skullSupportDrift);
+      return {height:previous.skull.height,offset:Math.min(0,rear),lane,onDeck:previous};
+    };
+    const flight=(at,start,end,from,to,launch,finishing=false)=>{
+      const p=unit((at-start)/(end-start));
+      const mix=ease(p);
+      return {height:from.height+(to.height-from.height)*mix+34*Math.sin(Math.PI*p),
+        offset:from.offset+(to.offset-from.offset)*mix,lane:from.lane+(to.lane-from.lane)*mix,
+        progress:p,airborne:true,landAge:Infinity,launchAt:launch,finishing};
+    };
+    for (const step of steps) {
+      if (results[step.id]==="miss" || results[step.id]==="skipped") {
+        if (time>=step.end) failed=true;
+        continue;
+      }
+      const input=inputs[step.id] ?? (watching ? step.hit-.29 : Infinity);
+      const lead=step===steps[0] ? .41 : .34;
+      const lift=Math.max(input,step.hit-lead,previous && !failed ? land+.065 : -Infinity);
+      if (lift>time) break;
+      launchAt=lift;
+      const touch=Math.max(step.hit,lift+.135);
+      const {far,lane}=skullDeck(step,touch);
+      const target={height:step.skull.height,offset:Math.min(0,far-skullEdgeMargin),lane};
+      if (time+1e-8<touch) {
+        return flight(time,lift,touch,failed ? {height:0,offset:0,lane:0} : support(lift),target,launchAt);
+      }
+      previous=step;
+      land=touch;
+      failed=false;
+    }
+    if (previous && previous===steps.at(-1)) {
+      const lift=Math.min(moments.pyroKick-.045,Math.max(previous.hit+.18,land+.105));
+      if (time>=lift) return flight(time,lift,moments.pyroKick,support(lift),{height:24,offset:0,lane:0},lift,true);
+    }
+    const footing=support(time);
+    return {...footing,progress:0,airborne:false,landAge:footing.onDeck ? Math.max(0,time-land) : Infinity,launchAt};
+  }
+
+  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, skullDeck, skullRoute };
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
   globalThis.Level3Chart = chart;
 })();

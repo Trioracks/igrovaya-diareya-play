@@ -207,6 +207,7 @@
       end(heading) {
         if (phase !== "chuma") return;
         if (heading === "Game Over") leaderboard.record("game_over", 0);
+        if (heading === "Итог забега") leaderboard.record("quit", 0);
         endRun(heading);
       },
     };

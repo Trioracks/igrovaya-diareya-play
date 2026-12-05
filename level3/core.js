@@ -9,9 +9,23 @@
   const QUICK_RISE = .18;
   const JUMP_DESCENT = .41;
   const CEILING_CLEARANCE = .24;
+  const LOW_SWORD_CLEARANCE = .44;
   const HIT_RECOVERY = .40;
+  const HIT_FADE = .84;
+  const EXTRA_RUNNER_PROTECTION = 1;
   const RUNNER_DEFEAT_HOLD = .88;
+  const boxingDefeat = { landAt:.48, bloodAt:.55, end:1.55 };
   const clamp = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
+
+  function boxingDamage(frame) {
+    const fatal=frame.knockout?.winner==='opponent';
+    const last=frame.last;
+    if (!fatal && (last?.event.action!=='box' || last.event.section!==frame.section.id || last.result!=='miss')) return null;
+    const age=frame.time-(fatal ? frame.knockout.at : last.at);
+    const fade=fatal ? boxingDefeat.bloodAt : .78;
+    if (age<0 || !fatal && age>=fade) return null;
+    return {age, fatal, grayscale:1-clamp((age-.06)/(fade-.06),0,1)};
+  }
 
   function createRun(chart, options = {}) {
     const { sections, events, duration } = chart;
@@ -27,10 +41,6 @@
     let bonusScore = options.checkpoint?.score ?? 0;
     const startTime = time;
     const introStart = sections.find(item => item.id === 'intro')?.start ?? duration;
-    const water = sections.find(item => item.id === 'water');
-    let rampAt = chart.moments?.surfHeart
-      ?? (water ? water.start + (water.end - water.start) * .63 : Infinity);
-    if (rampAt < time) rampAt = Infinity;
 
     const sectionEvents = new Map(sections.map(item => [item.id, []]));
     for (const event of events) sectionEvents.get(event.section).push(event);
@@ -38,6 +48,8 @@
     if (eventIndex === -1) eventIndex = events.length;
     const inputs = Object.create(null);
     const results = Object.create(null);
+    const collected = Object.create(null);
+    let pickup = null;
     let last = null;
     let jump = null;
     let recovery = null;
@@ -58,12 +70,17 @@
     }
 
     function resolve(event, result) {
+      if (event.action === 'box' && knockout) return;
+      if (event.action !== 'box' && result === 'miss' && time < (recovery?.protectedUntil ?? -Infinity)) {
+        result = 'skipped';
+      }
       results[event.id] = result;
       if (result === 'skipped') return;
       last = { event, result, at: time };
       queuedSignals.push({ type: 'exchange', ...last });
 
       if (event.action === 'box') {
+        if (result === 'evaded') return;
         if (event.final) {
           const won = result === 'success' && gukHP > 0;
           if (won) opponentHP = 0;
@@ -73,27 +90,36 @@
           return;
         }
         if (result === 'success') {
-          opponentHP = Math.max(0, opponentHP - (event.damage ?? 25));
+          if (event.defenseOnly) return;
+          if (!event.clubFoe) opponentHP = Math.max(0, opponentHP - (event.successDamage ?? event.damage ?? 25));
           bonusScore += event.score ?? 100;
         } else {
-          gukHP = Math.max(0, gukHP - (event.damage ?? 25));
+          gukHP = Math.max(event.holdsForFinish ? 1 : 0, gukHP - (event.damage ?? 25));
+          if (gukHP === 0) knockout = { winner: 'opponent', event, at: time };
         }
         return;
       }
 
       if (result === 'success') {
         bonusScore += event.score ?? 100;
-        if (event.reward) heal(event.reward);
+        if (event.reward && event.rewardAt !== undefined) {
+          pickup = { event, at: event.rewardAt };
+        } else if (event.reward && event.platform && chart.stepPlatformLanding) {
+          pickup = { event, at: chart.stepPlatformLanding(event, inputs[event.id] ?? event.hit - .25) };
+        } else if (event.reward) heal(event.reward);
       } else {
+        if (event.optional) return;
         hearts = Math.max(0, hearts - (event.damage ?? 1));
         const lift = jumpPower(time);
         jump = null;
         const fatal = hearts === 0;
         if (fatal) runnerLossAt = Math.min(duration, time + RUNNER_DEFEAT_HOLD);
         const until = fatal ? runnerLossAt : time + (event.recoverFor ?? HIT_RECOVERY);
+        const fadeUntil = until + HIT_FADE;
         recovery = {
-          at: time, until, fadeUntil: until + .84, fatal, lift,
-          kind: event.recoverFor ? 'pit' : 'hit',
+          at: time, until, fadeUntil, protectedUntil: fatal ? fadeUntil : fadeUntil + EXTRA_RUNNER_PROTECTION, fatal, lift,
+          kind: event.recoverFor || event.platform || event.skull ? 'pit' : 'hit',
+          supportLoss: Boolean(event.platform || event.skull),
           direction: -(event.arrowSide ?? 1)
         };
       }
@@ -131,15 +157,29 @@
 
     function resolutionFor(event) {
       if (!event || runnerLossAt < Infinity) return { at: Infinity };
-      if (mode === 'watch') return { at: event.hit, result: 'success' };
+      if (event.punishFailed) return { at:event.hit, result:results[event.punishFailed]==='success' ? 'skipped' : 'miss' };
+      if (event.requiresSuccess && results[event.requiresSuccess]!=='success') return { at:event.hit, result:'miss' };
+      if (event.afterDefense) {
+        const attempted = results[event.afterDefense] === 'success'
+          && (mode === 'watch' || inputs[event.id] !== undefined);
+        if (!attempted) return { at: event.hit, result: event.final ? 'miss' : 'skipped' };
+        return { at: event.hit, result: event.opponentEvades ? 'evaded' : 'success' };
+      }
+      if (mode === 'watch') return { at: event.breach ? event.end : event.hit, result: 'success' };
       if (event.action !== 'box' && recovery && (event.inputEnd ?? event.end) + TIME_EPSILON < recovery.until) {
         return { at: event.end, result: 'skipped' };
+      }
+      if (event.action === 'box' && event.inputEnd !== undefined) {
+        return { at: event.hit, result: inputs[event.id] !== undefined ? 'success' : event.missResult ?? 'miss' };
       }
       if (event.action === 'run-under') return ceilingContact(event);
       if (event.jumpClearance !== undefined) {
         return { at: event.end, result: jumpPower(event.end) >= event.jumpClearance ? 'success' : 'miss' };
       }
-      if (inputs[event.id] !== undefined) return { at: Math.max(event.hit, inputs[event.id]), result: 'success' };
+      if (inputs[event.id] !== undefined) return { at: event.breach ? event.end : Math.max(event.hit, inputs[event.id]), result: 'success' };
+      if (event.blade === 'sweep' && jumpPower(event.end) >= LOW_SWORD_CLEARANCE) {
+        return { at: event.end, result: 'success' };
+      }
       return { at: event.end, result: 'miss' };
     }
 
@@ -150,17 +190,23 @@
         const event = events[eventIndex];
         const resolution = resolutionFor(event);
         const sectionEnd = runnerLossAt < Infinity ? Infinity : section.end;
-        const rewardAt = runnerLossAt < Infinity ? Infinity : rampAt;
-        const nextAt = Math.min(resolution.at, sectionEnd, rewardAt, runnerLossAt);
+        const pickupAt = runnerLossAt < Infinity ? Infinity : pickup?.at ?? Infinity;
+        const landAt = jump?.landAt ?? Infinity;
+        const nextAt = Math.min(resolution.at, sectionEnd, pickupAt, landAt, runnerLossAt);
         if (nextAt > limit + TIME_EPSILON || (!includeBoundary && nextAt >= limit - TIME_EPSILON)) break;
         time = Math.max(time, nextAt);
         if (nextAt === runnerLossAt) phase = 'defeated';
         else if (nextAt === resolution.at) {
           eventIndex += 1;
           resolve(event, resolution.result);
-        } else if (nextAt === rewardAt) {
-          rampAt = Infinity;
-          heal('heart');
+        } else if (nextAt === pickupAt) {
+          const { id, reward } = pickup.event;
+          pickup = null;
+          collected[id] = time;
+          heal(reward);
+        } else if (nextAt === landAt) {
+          jump.landAt = Infinity;
+          queuedSignals.push({ type: 'land', at: time });
         } else stepSection();
       }
       if (phase === 'running') time = limit;
@@ -171,9 +217,13 @@
           || time < (recovery?.until ?? -Infinity)) return null;
       return sectionEvents.get(section.id).find(event => {
         if (event.action === 'run-under') return false;
+        if (event.punishFailed || event.requiresSuccess && results[event.requiresSuccess]!=='success') return false;
+        if (event.afterDefense && results[event.afterDefense] !== 'success') return false;
+        if (event.previousSupport && inputs[event.previousSupport] === undefined && !results[event.previousSupport]) return false;
+        const open = event.inputStart ?? event.start;
         const close = event.inputEnd ?? event.end;
         const beforeClose = event.inputEnd === event.hit ? time < close - TIME_EPSILON : time <= close + TIME_EPSILON;
-        return time + TIME_EPSILON >= event.start && beforeClose && inputs[event.id] === undefined && !results[event.id];
+        return time + TIME_EPSILON >= open && beforeClose && inputs[event.id] === undefined && !results[event.id];
       }) ?? null;
     }
 
@@ -191,7 +241,12 @@
       return jump.turn + (jump.finish - jump.turn) * progress;
     }
 
-    function tap(sample) {
+    function tap(sample, displayedPromptId) {
+      const displayed = displayedPromptId ? prompt() : null;
+      // The audio clock can pass the cutoff before the next frame removes the cue.
+      if (displayed?.action === 'box' && displayed.id === displayedPromptId) {
+        sample = Math.min(sample, displayed.inputEnd ?? displayed.end);
+      }
       advance(sample, false);
       const event = prompt();
       if (event) {
@@ -201,13 +256,18 @@
       advance(time);
       const openingDoor = section.id === 'mine' && time < (chart.moments?.mineRunStart ?? 0);
       const falling = time < (recovery?.until ?? -Infinity);
+      const platformCourse = !event && (section.id === 'fire' && time >= (chart.moments?.bloodAbyss ?? Infinity)
+        || section.id === 'turn' && sectionEvents.get(section.id).some(cue => cue.platform && time >= cue.start));
       if (mode === 'play' && phase === 'running' && section.start < introStart && runnerLossAt === Infinity
-          && !openingDoor && !falling && event?.action !== 'dash' && event?.action !== 'box') {
+          && !openingDoor && !falling && !platformCourse && section.id !== 'water' && section.id !== 'rock'
+          && !event?.platform && !event?.skull && !event?.blade && !event?.trench && !event?.breach
+          && event?.action !== 'dash' && event?.action !== 'box') {
         const [quickRise, descent] = event?.jumpArc ?? [QUICK_RISE, JUMP_DESCENT];
         const rise = event ? Math.max(quickRise, event.hit - time) : quickRise;
         const from = jumpPower();
         const turn = from > 0 ? jumpRotation() : 0;
-        jump = { at: time, rise, descent, from, turn, finish: Math.floor(turn + .5) + 1 };
+        const landAt = time + rise + descent;
+        jump = { at: time, rise, descent, from, turn, landAt, finish: Math.floor(turn + .5) + 1 };
         if (!event) queuedSignals.push({ type: 'jump', at: time });
       }
       return Boolean(event);
@@ -222,8 +282,8 @@
       const outcome = event && (results[event.id] || (inputs[event.id] === undefined ? null : 'success'));
       return {
         time, phase, mode, section, progress: clamp((time - section.start) / (section.end - section.start), 0, 1),
-        event, current: event, events: activity, outcome, last, results, inputs, hearts, score: totalScore(), gukHP, opponentHP,
-        recovery: time < (recovery?.fadeUntil ?? -Infinity) ? recovery : null,
+        event, current: event, events: activity, outcome, last, results, inputs, collected, hearts, score: totalScore(), gukHP, opponentHP,
+        recovery: time < (recovery?.protectedUntil ?? -Infinity) ? recovery : null,
         knockout, jumpPower: jumpPower(), jumpRotation: jumpRotation(), jumpAt: jump?.at, promptId: activePrompt?.id ?? null,
       };
     }
@@ -237,7 +297,7 @@
     return { advance, tap, frame, takeSignals, get phase() { return phase; }, get checkpoint() { return { ...checkpoint }; } };
   }
 
-  const exported = { createRun };
+  const exported = { createRun, boxingDamage, boxingDefeat };
   if (typeof module !== 'undefined') module.exports = exported;
-  root.Level3Core = exported;
+  else root.Level3Core = exported;
 })(globalThis);

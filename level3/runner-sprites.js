@@ -5,9 +5,29 @@
   atlas.src = "assets/runner-goblin.png";
   const somersault = new Image();
   somersault.src = "assets/runner-somersault.png";
+  const fireSkulls = new Image();
+  fireSkulls.src = "../assets/castle-skull.png";
+  const casterAtlas = new Image();
+  casterAtlas.src = "assets/runner-pyromancer.png";
+  const casterImpact = new Image();
+  casterImpact.src = "assets/runner-pyromancer-impact.png";
+  const casterBody = new Image();
+  casterBody.src = "assets/runner-pyromancer-down.png";
+  const casterSkeleton = new Image();
+  casterSkeleton.src = "assets/runner-pyromancer-skeleton.png";
+  const swordswoman = new Image();
+  swordswoman.src = "assets/runner-swamp-swordswoman.png";
+  const swordswomanRun = new Image();
+  swordswomanRun.src = "assets/runner-swamp-pursuit.png";
+  const fireSwordswoman = new Image();
+  fireSwordswoman.src = "assets/runner-swamp-swordswoman-fire.png";
+  const fireSwordswomanRun = new Image();
+  fireSwordswomanRun.src = "assets/runner-swamp-pursuit-fire.png";
+  const CASTER_TILE = 80;
   const SOMERSAULT_FRAMES = 32;
   const SOMERSAULT_TILE = 48;
-  const ready = Promise.allSettled([atlas.decode(), somersault.decode()]);
+  const ready = Promise.allSettled([atlas, somersault, fireSkulls, casterAtlas, casterImpact, casterBody, casterSkeleton,
+    swordswoman, swordswomanRun, fireSwordswoman, fireSwordswomanRun].map(image=>image.decode()));
   const BLEND_TILE = 72;
   const poseBlend = document.createElement("canvas");
   poseBlend.width = poseBlend.height = BLEND_TILE;
@@ -65,6 +85,24 @@
   }
 
   const standFrames = [];
+  const frontStandFrames = [];
+  function standingFront(inhale) {
+    if (frontStandFrames[inhale]) return frontStandFrames[inhale];
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = 64;
+    const ink = sprite.getContext('2d');
+    ink.imageSmoothingEnabled = false;
+    ink.drawImage(atlas,28,106,16,19,33,42-inhale,16,20+inhale);
+    ink.save();
+    ink.translate(64,0);
+    ink.scale(-1,1);
+    ink.drawImage(atlas,28,106,16,19,34,42-inhale,16,20+inhale);
+    ink.restore();
+    ink.drawImage(atlas,0,64,64,43,0,-inhale,64,43);
+    frontStandFrames[inhale] = sprite;
+    return sprite;
+  }
+
   function standingBack(inhale) {
     if (standFrames[inhale]) return standFrames[inhale];
     const sprite = document.createElement("canvas");
@@ -84,11 +122,12 @@
   }
 
   function goblin(ctx, x, y, size, view, time, pose, intensity = 0, turn = 0, pace = 1) {
-    if (pose === "stand" && view === "back" && atlas.naturalWidth) {
+    if (atlas.naturalWidth && (pose === 'stand' && view !== 'side' || pose === 'surf' && view === 'back')) {
       const inhale = Number(Math.sin(time * Math.PI / 1.12) > .27);
       const width = Math.round(64 * size);
-      ctx.drawImage(standingBack(inhale), Math.round(x) - Math.round(width / 2),
-        Math.round(y) - Math.round(width * 62 / 64), width, width);
+      const height = pose === "surf" ? Math.round(width * .93) : width;
+      ctx.drawImage(view === 'front' ? standingFront(inhale) : standingBack(inhale), Math.round(x) - Math.round(width / 2),
+        Math.round(y) - Math.round(height * 62 / 64), width, height);
       return;
     }
     const tuckAmount = pose === "jump" ? Math.max(0, Math.min(1, (intensity - .12) / .56)) : 0;
@@ -217,6 +256,73 @@
     stroke(ctx, light, 1.35, points.slice(0, 3));
   }
 
+  function casterFrame(ctx,frame) {
+    ctx.drawImage(casterAtlas,frame*CASTER_TILE,0,CASTER_TILE,CASTER_TILE,-40,-74,CASTER_TILE,CASTER_TILE);
+  }
+
+  function pyromancer(ctx,x,y,s,time,{wind,throwing,recoil,crouch,side}) {
+    if (!casterAtlas.naturalWidth) return;
+    const frame=crouch>.43 || (recoil>.62 && throwing<.18) ? 3 : throwing>.19 ? 2 : wind>.23 ? 1 : 0;
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.scale(s*(frame===1 || frame===2 ? -side : 1),s);
+    ctx.rotate(throwing*.045-recoil*.04);
+    casterFrame(ctx,frame);
+    if(frame===1) {
+      const px=-22, py=-45;
+      const radius=3+wind*3+.6*Math.sin(time*28);
+      ctx.globalAlpha*=.82;
+      poly(ctx,"#f46438",[[px-radius,py+1],[px,py-radius*1.52],[px+radius,py],[px+1,py+radius]]);
+      poly(ctx,"#ffe096",[[px-radius*.48,py],[px,py-radius*.75],[px+radius*.42,py],[px,py+radius*.57]]);
+    }
+    ctx.restore();
+  }
+
+  function fireSkull(ctx,x,y,s,time,variant) {
+    const width=Math.max(4,Math.round(s*35)), height=Math.round(width*112/96);
+    if(fireSkulls.naturalWidth) {
+      const frame=1+(Math.floor(time*15)+variant*3)%7;
+      ctx.drawImage(fireSkulls,frame*96,0,96,112,Math.round(x-width*.5),Math.round(y-height*.60),width,height);
+    } else {
+      poly(ctx,"#e74530",[[x-s*12,y],[x,y-s*18],[x+s*11,y],[x,y+s*10]]);
+      poly(ctx,"#fdda88",[[x-s*6,y],[x,y-s*8],[x+s*6,y],[x+s*3,y+s*6],[x-s*3,y+s*6]]);
+    }
+    if(width>=19) {
+      ctx.save();
+      ctx.translate(Math.round(x),Math.round(y));
+      ctx.scale(s,s);
+      poly(ctx,"#b43d2d",[[-10,-6],[-8,-11],[8,-11],[10,-5],[8,3],[6,9],[-6,9],[-8,4]]);
+      poly(ctx,"#f6b765",[[-8,-6],[-6,-10],[6,-10],[8,-6],[7,2],[5,4],[5,7],[-5,7],[-5,4],[-7,2]]);
+      poly(ctx,"#72222e",[[-7,-4],[-3,-5],[-2,-1],[-5,1],[-7,0]]);
+      poly(ctx,"#72222e",[[7,-4],[3,-5],[2,-1],[5,1],[7,0]]);
+      poly(ctx,"#7d2931",[[-2,3],[0,0],[2,3],[1,4],[-1,4]]);
+      stroke(ctx,"#963334",1,[[-4,5],[4,5]]);
+      ctx.restore();
+    }
+  }
+
+  function drawCasterBody(ctx,image,x,y,s,tilt,anchorX=.5,anchorY=.51) {
+    if (!image.naturalWidth) return;
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.scale(s,s);
+    ctx.rotate(tilt);
+    ctx.drawImage(image,-image.width*anchorX,-image.height*anchorY);
+    ctx.restore();
+  }
+
+  function pyromancerImpact(ctx,x,y,s,tilt) {
+    drawCasterBody(ctx,casterImpact,x,y,s,tilt,.61,.32);
+  }
+
+  function pyromancerBody(ctx,x,y,s,tilt) {
+    drawCasterBody(ctx,casterBody,x,y,s,tilt);
+  }
+
+  function pyromancerSkeleton(ctx,x,y,s,tilt) {
+    drawCasterBody(ctx,casterSkeleton,x,y,s,tilt);
+  }
+
   function enemy(ctx, type, x, y, size, time, attack, amount, armless = false, weaponStuck = false) {
     ctx.save();
     ctx.translate(x, y);
@@ -226,23 +332,6 @@
     const base = type === "ghost" ? "#d45828" : type === "warrior" ? "#8a6c45" : type === "knight" ? "#594e5a" : "#674943";
     const highlight = type === "ghost" ? "#fba94d" : type === "warrior" ? "#e1ba76" : type === "knight" ? "#a29091" : "#a87759";
     const ink = type === "ghost" ? "#601a16" : "#1e171a";
-    if (type === "pyro") {
-      const fire = amount > .3 ? .85 + Math.sin(time * 34) * .15 : .2;
-      poly(ctx, ink, [[-15,-2],[-11,-18],[-13,-28],[-7,-37],[1,-39],[8,-34],[10,-25],[9,-16],[14,-3],[7,0]]);
-      poly(ctx, "#522641", [[-13,-3],[-9,-17],[-12,-28],[-6,-35],[1,-37],[7,-33],[8,-22],[5,-14],[12,-3],[6,-1]]);
-      poly(ctx, "#87353b", [[-11,-27],[-7,-33],[-1,-36],[4,-33],[5,-30],[-2,-30],[-4,-23],[-9,-22]]);
-      poly(ctx, "#20142a", [[-5,-26],[-2,-30],[3,-31],[7,-27],[7,-22],[3,-20],[-3,-22]]);
-      stroke(ctx, "#ffab3d", 1.4, [[-1,-26],[1,-26],[4,-27]]);
-      chunk(ctx, ink, "#6b3b48", "#a35c49", [-7,-17], [-13,-7 - 12 * fire], 5);
-      chunk(ctx, ink, "#633545", "#a35c49", [6,-16], [13,-5 - 8 * fire], 5);
-      ctx.globalAlpha *= fire;
-      for (const [dx, dy] of [[-13,-7 - 12 * fire],[13,-5 - 8 * fire]]) {
-        poly(ctx,"#c93825",[[dx-6,dy],[dx-7,dy-5],[dx-3,dy-12],[dx,dy-7],[dx+3,dy-15],[dx+7,dy-4],[dx+5,dy+2]]);
-        poly(ctx,"#ffc454",[[dx-4,dy],[dx-1,dy-6],[dx+1,dy-3],[dx+3,dy-9],[dx+4,dy-2],[dx+2,dy+2]]);
-      }
-      ctx.restore();
-      return;
-    }
     if (type === "warrior" || type === "ghost") {
       for (let i=0;i<5;i++) {
         const hair = Math.sin(time * 12 + i * .6) * (4 + i * .9);
@@ -295,5 +384,19 @@
     ctx.restore();
   }
 
-  window.Level3RunnerSprites = { goblin, enemy, poly, shadow, stroke, ready };
+  function swampSwordswoman(ctx,x,y,size,pose,time,burning=false) {
+    if (!swordswoman.naturalWidth) {
+      enemy(ctx,"warrior",x,y,size,time,pose===3 ? "sweep" : "center",pose===0 ? 0 : .7);
+      return;
+    }
+    const pursuit=pose>=4 && swordswomanRun.naturalWidth;
+    const index=pursuit ? pose-4 : pose<4 ? pose : pose===7 ? 1 : 0;
+    const sheet=pursuit ? swordswomanRun : swordswoman;
+    const flameSheet=pursuit ? fireSwordswomanRun : fireSwordswoman;
+    const width=Math.round(128*size), height=Math.round(112*size);
+    ctx.drawImage(burning && flameSheet.naturalWidth ? flameSheet : sheet,index*128,0,128,112,
+      Math.round(x)-Math.round(width/2),Math.round(y-98*size),width,height);
+  }
+
+  window.Level3RunnerSprites = { goblin, enemy, swampSwordswoman, pyromancer, pyromancerImpact, pyromancerBody, pyromancerSkeleton, fireSkull, poly, shadow, stroke, ready };
 })();
