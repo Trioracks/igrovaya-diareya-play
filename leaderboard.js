@@ -24,6 +24,10 @@
   let flushing = false;
   let retry;
   let delay = 3000;
+  let deliveryError = "";
+  let relay;
+  let relayPreferred = false;
+  let relayRequestId = 0;
 
   function read(key) {
     try { return JSON.parse(localStorage.getItem(prefix + key)); } catch { return null; }
@@ -43,9 +47,62 @@
     } catch { return []; }
   }
 
+  function relayPage() {
+    if (relay) return relay;
+    const iframe = document.createElement("iframe");
+    const relayOrigin = new URL(origin).origin;
+    iframe.hidden = true;
+    iframe.title = "Подключение к лидерборду";
+    iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    iframe.src = relayOrigin + "/api/record-bridge";
+    relay = new Promise((resolve, reject) => {
+      function ready(event) {
+        if (event.origin !== relayOrigin || event.source !== iframe.contentWindow ||
+            event.data?.type !== "leaderboard-ready") return;
+        clearTimeout(timeout);
+        window.removeEventListener("message", ready);
+        resolve({ frame: iframe.contentWindow, relayOrigin });
+      }
+      const timeout = setTimeout(() => {
+        window.removeEventListener("message", ready);
+        iframe.remove();
+        relay = undefined;
+        reject(new Error("Leaderboard connection failed"));
+      }, 9000);
+      window.addEventListener("message", ready);
+      document.body.append(iframe);
+    });
+    return relay;
+  }
+
+  async function sendThroughRelay(path, payload) {
+    const { frame, relayOrigin } = await relayPage();
+    const id = ++relayRequestId;
+    return new Promise((resolve, reject) => {
+      const channel = new MessageChannel();
+      const timeout = setTimeout(() => {
+        channel.port1.close();
+        reject(new Error("Leaderboard response timed out"));
+      }, 15_000);
+      channel.port1.onmessage = event => {
+        const { id: received, status, body } = event.data ?? {};
+        if (received !== id || !Number.isInteger(status)) return;
+        clearTimeout(timeout);
+        channel.port1.close();
+        relayPreferred = true;
+        resolve({ status, ok: status >= 200 && status < 300, json: async () => body });
+      };
+      frame.postMessage({ type: "leaderboard-request", id, path, payload }, relayOrigin, [channel.port2]);
+    });
+  }
+
   async function send(path, payload) {
+    if (relayPreferred && navigator.onLine) {
+      try { return await sendThroughRelay(path, payload); }
+      catch { relayPreferred = false; }
+    }
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
+    const timeout = setTimeout(() => controller.abort(), 10_000);
     const options = { signal: controller.signal };
     if (payload) {
       options.method = "POST";
@@ -53,6 +110,10 @@
       options.body = JSON.stringify(payload);
     }
     try { return await fetch(origin + "/api/" + path, options); }
+    catch (error) {
+      if (!origin || !navigator.onLine) throw error;
+      return await sendThroughRelay(path, payload);
+    }
     finally { clearTimeout(timeout); }
   }
 
@@ -60,22 +121,40 @@
     localStorage.removeItem(prefix + key);
   }
 
-  async function flush() {
+  function pendingDelivery() {
+    if (!entries("score").length) return "";
+    if (!navigator.onLine) return "Результат на устройстве. Отправим при подключении.";
+    return deliveryError || "Результат на устройстве. Ждём подтверждения сервера.";
+  }
+
+  async function flush(force = false) {
+    if (flushing || (!force && !navigator.onLine)) return;
     clearTimeout(retry);
     retry = undefined;
-    if (flushing || !navigator.onLine) return;
     flushing = true;
+    let sendingScore = false;
     try {
       for (const key of entries("score")) {
         const score = read(key);
         if (!score) continue;
+        sendingScore = true;
         const response = await send("scores", score);
-        if (!response.ok && ![400, 409].includes(response.status)) throw new Error("Retry score");
         const result = await response.json().catch(() => ({}));
+        const saved = response.ok && result.saved === true;
+        const rejected = response.status === 400 && typeof result.error === "string";
+        if (!saved && !rejected) {
+          deliveryError = response.status === 429 ? "Слишком много запросов. Результат на устройстве."
+            : response.ok ? "Сервер прислал неполный ответ. Результат на устройстве."
+            : "Ошибка сервера (" + response.status + "). Результат на устройстве.";
+          throw new Error("Retry score");
+        }
+        if (rejected && !write("rejected." + score.runId, score)) throw new Error("Keep score");
         remove(key);
-        const saved = response.ok && result.saved !== false;
+        deliveryError = "";
+        let personal;
         if (saved && Number.isSafeInteger(result.place)) {
-          write("personal", { runId: score.runId, place: result.place, score: result.score });
+          personal = { runId: score.runId, place: result.place, score: result.score };
+          write("personal", personal);
         }
         const resultText = saved ? "Результат сохранён" : "Сервер не смог подтвердить результат";
         status.textContent = resultText;
@@ -87,9 +166,14 @@
               screen.place = result.place;
               screen.proposal.score = result.score ?? screen.proposal.score;
             }
+          } else if (personal && !screen.proposal) {
+            Object.assign(screen, { personal, place: personal.place });
+            scoreLabel.hidden = false;
           }
+          renderBoard();
           void refreshScores();
         }
+        sendingScore = false;
       }
       for (const key of entries("event")) {
         const batch = read(key);
@@ -106,8 +190,14 @@
       delay = 3000;
       if (entries("event").length || entries("score").length) retry = setTimeout(flush, 1500);
     } catch {
-      retry = setTimeout(flush, delay);
-      delay = Math.min(delay * 2, 60_000);
+      if (sendingScore) {
+        deliveryError ||= "Сервер лидерборда недоступен. Результат на устройстве.";
+        if (screen) renderBoard();
+      }
+      if (navigator.onLine) {
+        retry = setTimeout(flush, delay);
+        delay = Math.min(delay * 2, 60_000);
+      }
     } finally { flushing = false; }
   }
 
@@ -187,6 +277,7 @@
   function renderBoard() {
     const canEnter = Boolean(screen.proposal && !screen.submitted);
     const personal = screen.proposal ?? screen.personal;
+    const pending = pendingDelivery();
     list.replaceChildren();
     for (let index = 0; index < Math.max(10, screen.scores.length); index++) {
       const entry = screen.scores[index];
@@ -203,10 +294,10 @@
     }
     nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
     skipButton.textContent = canEnter ? "Пропустить" : "В меню";
-    retryButton.hidden = !screen.failed && !screen.placeFailed;
+    retryButton.hidden = !screen.failed && !screen.placeFailed && !pending;
     moreButton.hidden = !screen.more;
     moreButton.disabled = screen.loading;
-    message.textContent = screen.feedback ?? (screen.loading ? "Загружаем топ-10…"
+    message.textContent = pending || screen.feedback || (screen.loading ? "Загружаем топ-10…"
       : screen.failed ? (screen.scores.length ? "Последняя загруженная таблица. Связь с сервером недоступна."
         : "Связь с сервером недоступна. Можно повторить.")
       : screen.scores.length ? "" : "Пока нет записей.");
@@ -311,7 +402,8 @@
       return;
     }
     screen.submitted = true;
-    screen.feedback = "Результат сохранён на устройстве. Ждём подтверждения сервера.";
+    screen.feedback = "";
+    deliveryError = "";
     formError.textContent = "";
     renderBoard();
     skipButton.focus({ preventScroll: true });
@@ -324,6 +416,7 @@
   });
   skipButton.addEventListener("click", closeBoard);
   retryButton.addEventListener("click", () => {
+    void flush(true);
     void refreshScores();
     void refreshPlace();
   });
@@ -335,7 +428,10 @@
       void refreshPlace();
     }
   });
-  window.addEventListener("pageshow", flush);
+  window.addEventListener("pageshow", () => { void flush(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void flush();
+  });
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
   window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, offer, openBoard, closeBoard, record, toTick,
     get modalOpen() { return !board.hidden; } };
