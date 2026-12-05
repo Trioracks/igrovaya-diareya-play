@@ -166,7 +166,7 @@
     song.pause();
     const cleared = run.state.phase === "finished" && Number.isFinite(run.state.finishContactAt);
     if (cleared) {
-      opening.startInterlude(() => window.location.replace("chuma.html?from=story"));
+      opening.startInterlude(() => window.location.replace("chuma.html?from=story&v=landscape"));
       return;
     }
     ui.total.textContent = scoreText(score);
@@ -234,11 +234,12 @@
     if (heart.hidden) return;
     const t = Math.max(0, (age - .35) / .73);
     const blend = t * t * (3 - 2 * t);
-    const bounds = ui.screen.getBoundingClientRect();
-    const to = meter.lastElementChild.getBoundingClientRect();
-    const x = bounds.width * .50 * (1 - blend) + (to.left + to.width / 2 - bounds.left) * blend;
-    const y = bounds.height * .55 * (1 - blend) + (to.top + to.height / 2 - bounds.top) * blend -
-      bounds.height * .12 * Math.sin(t * Math.PI);
+    const { clientWidth: width, clientHeight: height } = ui.screen;
+    const to = meter.lastElementChild;
+    const targetX = ui.hud.offsetLeft + to.offsetLeft + to.offsetWidth / 2;
+    const targetY = ui.hud.offsetTop + to.offsetTop + to.offsetHeight / 2;
+    const x = width * .50 * (1 - blend) + targetX * blend;
+    const y = height * .55 * (1 - blend) + targetY * blend - height * .12 * Math.sin(t * Math.PI);
     heart.style.left = x.toFixed(1) + "px";
     heart.style.top = y.toFixed(1) + "px";
   }
@@ -520,7 +521,7 @@
     ui.loading.hidden = false;
     displayPhase("loading");
     opening.startBoot();
-    document.documentElement.requestFullscreen?.().catch(() => {});
+    window.GameViewport.enterFullscreen();
   }, { once: true });
   Promise.all([
     window.RunnerView.loadArt(percent => opening.setProgress(Math.min(percent, 99))),

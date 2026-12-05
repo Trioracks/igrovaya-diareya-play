@@ -926,7 +926,7 @@
       }
       resumeAudio();
       const playing = track.play();
-      if (restart && !automatic) document.documentElement.requestFullscreen?.().catch(() => {});
+      if (restart && !automatic) window.GameViewport.enterFullscreen();
       await playing;
       clock.reset(track.currentTime, performance.now() / 1000);
       if(performanceLog) performanceLog.last=0;
@@ -1074,7 +1074,7 @@
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click",()=>location.assign("index.html"));
+  exitButton.addEventListener("click",()=>location.assign("index.html?v=landscape"));
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();
@@ -1196,6 +1196,10 @@
     watch.disabled = false;
     if (fromLevelOne && !openingPreview && !inspectPhase) {
       interactive=true;
+      if (window.GameViewport.mobile.matches) {
+        overlay.addEventListener("click", window.GameViewport.enterFullscreen, {once:true});
+        tapHint.addEventListener("click", window.GameViewport.enterFullscreen, {once:true});
+      }
       begin({automatic:true});
     }
   }).catch(reason => {

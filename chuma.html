@@ -2,11 +2,12 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090c09">
   <title>Чума во время пира · Игровая Диарея</title>
   <link rel="stylesheet" href="chuma.css?v=story">
   <link rel="stylesheet" href="game-continue.css">
+  <link rel="stylesheet" href="game-viewport.css?v=landscape">
   <link rel="preload" as="image" href="assets/chuma-actors.png">
   <link rel="preload" as="image" href="assets/chuma-opening-tiles.png">
   <link rel="preload" as="image" href="assets/chuma-opening-poses.png">
@@ -44,10 +45,11 @@
   <script defer src="chuma-hud.js"></script>
   <script defer src="chuma-defeat.js"></script>
   <script defer src="chuma-opening.js"></script>
-  <script defer src="chuma-game.js?v=story"></script>
+  <script defer src="game-viewport.js?v=landscape"></script>
+  <script defer src="chuma-game.js?v=landscape"></script>
 </head>
 <body>
-  <main class="stage" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
+  <main class="stage game-viewport" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
     <canvas id="world" width="384" height="216" aria-hidden="true"></canvas>
     <canvas id="overlay" width="384" height="216" tabindex="-1" aria-label="Игровая сцена. Нажми на экран или пробел при подсказке. Escape — пауза."></canvas>
     <button class="tap-hint" id="tap-hint" type="button" hidden>
@@ -65,7 +67,7 @@
           <button id="launch" type="button" disabled>Играть</button>
           <button id="watch" type="button" disabled>Смотреть</button>
         </div>
-        <a href="index.html">В главное меню</a>
+        <a href="index.html?v=landscape">В главное меню</a>
         <p class="error" id="error" role="alert" hidden></p>
       </div>
     </section>
@@ -73,7 +75,7 @@
       <div class="panel">
         <h2>Пауза</h2>
         <button id="resume" type="button">Продолжить</button>
-        <a href="index.html">В главное меню</a>
+        <a href="index.html?v=landscape">В главное меню</a>
       </div>
     </section>
     <section class="veil" id="result-panel" hidden>
@@ -81,7 +83,7 @@
         <h2 id="result"></h2>
         <p id="score"></p>
         <button id="replay" type="button">Ещё раз</button>
-        <a href="index.html">В главное меню</a>
+        <a href="index.html?v=landscape">В главное меню</a>
       </div>
     </section>
     <section class="veil continue-screen" id="defeat-panel" aria-labelledby="defeat-title" hidden>

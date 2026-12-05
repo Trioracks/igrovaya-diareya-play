@@ -2,10 +2,11 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Годы на бис · Игровая Диарея</title>
   <link rel="stylesheet" href="game.css?v=story">
   <link rel="stylesheet" href="game-continue.css">
+  <link rel="stylesheet" href="game-viewport.css?v=landscape">
   <script defer src="game-core.js"></script>
   <script defer src="level.js"></script>
   <script defer src="game-scenes.js"></script>
@@ -27,11 +28,12 @@
   <script defer src="game-view.js"></script>
   <script defer src="game-opening.js?v=story"></script>
   <script defer src="game-tape-stop.js"></script>
-  <script defer src="game.js?v=story"></script>
+  <script defer src="game-viewport.js?v=landscape"></script>
+  <script defer src="game.js?v=landscape"></script>
 </head>
 <body>
   <main>
-    <div class="screen" id="screen" data-state="ready">
+    <div class="screen game-viewport" id="screen" data-state="ready">
       <canvas id="world" width="384" height="216" aria-label="Игровое поле. Клик, тап или пробел — прыжок. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет автоматически."></canvas>
       <div class="hud" id="hud" hidden>
         <div class="life-counter" id="lives" role="group" aria-label="Жизни: 3"></div>
@@ -58,7 +60,7 @@
             <h2 class="opening-logo">Плата Гоблина</h2>
             <p class="opening-subtitle">Игровая диарея</p>
           </div>
-          <a class="opening-button level-link" href="chuma.html">Уровень 2</a>
+          <a class="opening-button level-link" href="chuma.html?v=landscape">Уровень 2</a>
           <button class="opening-button new-game" id="start" type="button" disabled><span aria-hidden="true"></span>Новая игра</button>
         </section>
         <p class="error" id="error" role="alert" hidden></p>
