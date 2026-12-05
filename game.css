@@ -240,8 +240,6 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   clip-path: polygon(0 0, 40% 0, 40% 25%, 72% 25%, 72% 40%, 100% 40%, 100% 60%,
     72% 60%, 72% 75%, 40% 75%, 40% 100%, 0 100%);
 }
-.cutscene { background: #080d0a; overflow: hidden; }
-.cutscene-content { position: absolute; inset: 0; }
 .villain-portrait {
   position: absolute;
   inset: 0 0 auto;
@@ -272,37 +270,7 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   clip-path: polygon(33% 20%, 55% 19%, 62% 26%, 65% 53%, 61% 72%, 55% 84%,
     48% 91%, 37% 87%, 31% 73%, 29% 56%, 30% 35%);
 }
-.villain-caption {
-  position: absolute;
-  inset: 53% 6% auto;
-  display: flex;
-  justify-content: center;
-  align-items: baseline;
-  gap: 1em;
-  color: #d3efaa;
-  font: normal clamp(8px, 1.65cqw, 17px)/1.35 "Press Start 2P", ui-monospace, monospace;
-}
-.villain-caption h2 { margin: 0; font: inherit; text-transform: uppercase; }
-.villain-caption p { margin: 0; color: #a3bf93; font-size: clamp(7px, 1.1cqw, 11px); }
-.villain-speech {
-  position: absolute;
-  inset: 62% 6% auto;
-  color: #e0efcf;
-  font: normal clamp(7px, 1.65cqw, 17px)/1.4 "Press Start 2P", ui-monospace, monospace;
-}
-.villain-speech p:last-child { color: #a9dd7b; }
-.villain-speech span { visibility: hidden; }
-.skip-scene:hover:not(:disabled), .skip-scene:focus-visible { background: #1c3323; }
-.skip-scene {
-  background: #071009;
-  position: absolute;
-  bottom: 3%;
-  right: 3%;
-  padding: .68em .72em;
-  color: #a3bf93;
-  font-size: clamp(7px, 1.12cqw, 11px);
-}
-.cutscene::after, .level-title::after {
+.level-title::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -417,5 +385,4 @@ a { color: var(--olive); }
 @media (max-width: 520px) {
   header { gap: 3px; }
   .panel button { padding: 5px 8px; font-size: 12px; }
-  .villain-speech { inset: 61% 4.5% auto; line-height: 1.3; }
 }

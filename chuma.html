@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090c09">
   <title>Чума во время пира · Игровая Диарея</title>
-  <link rel="stylesheet" href="chuma.css?v=encounters">
+  <link rel="stylesheet" href="chuma.css?v=chapter-three">
   <link rel="stylesheet" href="game-continue.css">
+  <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
   <link rel="stylesheet" href="game-viewport.css?v=landscape">
   <link rel="preload" as="image" href="assets/chuma-actors.png">
   <link rel="preload" as="image" href="assets/chuma-opening-tiles.png">
@@ -47,7 +48,8 @@
   <script defer src="chuma-defeat.js"></script>
   <script defer src="chuma-opening.js"></script>
   <script defer src="game-viewport.js?v=landscape"></script>
-  <script defer src="chuma-game.js?v=koba-branches"></script>
+  <script defer src="game-interlude.js?v=chapter-three"></script>
+  <script defer src="chuma-game.js?v=chapter-three"></script>
 </head>
 <body>
   <main class="stage game-viewport" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
@@ -102,6 +104,20 @@
         </div>
       </div>
     </section>
+    <section class="cutscene chapter-interlude" id="chapter-three-interlude" aria-label="Переход к третьей главе" hidden>
+      <div class="cutscene-content">
+        <div class="interlude-art" role="img">
+          <img class="interlude-backdrop" alt="" hidden>
+          <img class="interlude-left" alt="" hidden>
+          <img class="interlude-right" alt="" hidden>
+          <div class="interlude-light" aria-hidden="true" hidden></div>
+        </div>
+        <div class="villain-caption" hidden><h2></h2></div>
+        <div class="villain-speech" role="group" hidden><div aria-hidden="true"></div></div>
+        <button class="skip-scene" type="button">Пропустить</button>
+      </div>
+    </section>
+    <iframe id="dungeon-campaign" title="Уровень 3 — Dungeon Rap" allow="autoplay; fullscreen" hidden></iframe>
   </main>
   <audio id="track" data-src="assets/chuma-track.mp3" preload="auto" crossorigin="anonymous"></audio>
 </body>

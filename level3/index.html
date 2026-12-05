@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100b0b">
+  <title>Dungeon Rap · Игровая Диарея</title>
+  <link rel="stylesheet" href="level3.css">
+  <link rel="preload" as="image" href="assets/materials.png">
+  <link rel="preload" as="image" href="assets/runner-goblin.png">
+  <link rel="preload" as="image" href="assets/mine-set.png">
+  <script defer src="../game-core.js"></script>
+  <script defer src="chart.js"></script>
+  <script defer src="core.js"></script>
+  <script defer src="runner-sprites.js"></script>
+  <script defer src="guard-sprites.js"></script>
+  <script defer src="runner-world.js"></script>
+  <script defer src="runner-view.js"></script>
+  <script defer src="boxing-view.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main class="stage" data-state="ready" aria-label="Уровень 3 — Dungeon Rap">
+    <canvas id="scene" width="384" height="216" aria-label="Игровая сцена"></canvas>
+    <button class="tap" id="tap" aria-label="TAP" type="button" hidden></button>
+    <button class="pause" id="pause" aria-label="Пауза" title="Пауза" type="button" hidden><span aria-hidden="true"></span></button>
+    <section class="veil launch" id="launch-panel" aria-labelledby="title">
+      <div class="panel launch-card">
+        <p class="level">Уровень 3</p>
+        <h1 id="title">Dungeon<br>Rap</h1>
+        <p class="credit">feat. МФ Гук</p>
+        <div class="actions">
+          <button type="button" id="play">Играть</button>
+          <button type="button" id="watch">Смотреть</button>
+        </div>
+        <p class="hint">Нажимай, когда появится рука. На клавиатуре — пробел.</p>
+        <a href="../index.html" target="_top">Главное меню</a>
+        <p id="error" role="alert" hidden></p>
+      </div>
+    </section>
+    <section class="veil" id="pause-panel" aria-labelledby="pause-title" hidden>
+      <div class="panel overlay-card">
+        <h2 id="pause-title">Пауза</h2>
+        <button type="button" id="resume">Продолжить</button>
+        <button type="button" class="quiet" id="pause-exit">В меню уровня</button>
+      </div>
+    </section>
+    <section class="veil defeat" id="defeat-panel" aria-labelledby="defeat-title" hidden>
+      <div class="panel overlay-card">
+        <h2 id="defeat-title">Нокаут</h2>
+        <p class="result-line">Очки <output id="defeat-score">000000</output></p>
+        <div class="actions">
+          <button type="button" id="continue">Continue</button>
+          <button type="button" class="quiet" id="exit">Exit</button>
+        </div>
+      </div>
+    </section>
+    <section class="veil result" id="result-panel" aria-labelledby="result-title" hidden>
+      <div class="panel overlay-card">
+        <h2 id="result-title">Уровень пройден!</h2>
+        <p class="result-line">Очки <output id="result-score">000000</output></p>
+        <button type="button" id="replay">Ещё раз</button>
+        <a href="../index.html" target="_top">Главное меню</a>
+      </div>
+    </section>
+  </main>
+  <audio id="track" data-src="assets/dungeon-rap.mp3" preload="auto" crossorigin="anonymous"></audio>
+</body>
+</html>

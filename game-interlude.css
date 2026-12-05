@@ -1,3 +1,48 @@
+.cutscene { background: #080d0a; overflow: hidden; }
+.cutscene-content { position: absolute; inset: 0; }
+.villain-caption {
+  position: absolute;
+  inset: 53% 6% auto;
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 1em;
+  color: #d3efaa;
+  font: normal clamp(8px, 1.65cqw, 17px)/1.35 "Press Start 2P", ui-monospace, monospace;
+}
+.villain-caption h2 { margin: 0; font: inherit; text-transform: uppercase; }
+.villain-caption p { margin: 0; color: #a3bf93; font-size: clamp(7px, 1.1cqw, 11px); }
+.villain-speech {
+  position: absolute;
+  inset: 62% 6% auto;
+  color: #e0efcf;
+  font: normal clamp(7px, 1.65cqw, 17px)/1.4 "Press Start 2P", ui-monospace, monospace;
+}
+.villain-speech p:last-child { color: #a9dd7b; }
+.villain-speech span { visibility: hidden; }
+.skip-scene:hover:not(:disabled), .skip-scene:focus-visible { background: #1c3323; }
+.skip-scene {
+  background: #071009;
+  position: absolute;
+  bottom: 3%;
+  right: 3%;
+  padding: .68em .72em;
+  color: #a3bf93;
+  font-size: clamp(7px, 1.12cqw, 11px);
+}
+.cutscene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #000;
+  opacity: var(--shade, 1);
+  pointer-events: none;
+}
+@media (max-width: 520px) {
+  .villain-speech { inset: 61% 4.5% auto; line-height: 1.3; }
+}
+
 .interlude-art {
   position: absolute;
   inset: 0 0 50%;
@@ -109,4 +154,42 @@
   object-fit: cover;
   object-position: center 48%;
   mask-image: linear-gradient(90deg, transparent, black 16% 84%, transparent);
+}
+
+.chapter-interlude { position: absolute; inset: 0; z-index: 1; }
+.chapter-interlude .skip-scene {
+  z-index: 2;
+  border: 0;
+  font-family: "Press Start 2P", ui-monospace, monospace;
+  font-weight: normal;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.chapter-interlude .villain-speech p { margin: 0; }
+.chapter-interlude .villain-speech p:not(:last-child) { margin-bottom: .1em; }
+.chapter-interlude .interlude-art[data-layout="order"] .interlude-right {
+  inset: 0 7%;
+  width: 86%;
+  object-fit: contain;
+  mask-image: linear-gradient(90deg, transparent, black 15% 85%, transparent);
+}
+.interlude-art[data-layout="handshake"] {
+  background: linear-gradient(90deg, #18131b, #3e2434, #18131b);
+}
+.interlude-art[data-layout="handshake"] .interlude-left {
+  inset: 0 12%;
+  width: 76%;
+  mask-image: linear-gradient(90deg, transparent, black 13% 87%, transparent);
+}
+.interlude-art:is([data-layout="handshake-clear"], [data-layout="hatch"]) {
+  bottom: 0;
+  border: 0;
+  background: #241622;
+}
+.interlude-art[data-layout="hatch"] { background: #20161c; }
+.interlude-art[data-layout="hatch"] .interlude-left {
+  mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent);
+}
+.chapter-interlude:has(.interlude-art[data-layout="hatch"]) .skip-scene {
+  opacity: clamp(0, calc((1 - var(--shade, 1)) * 2), 1);
 }

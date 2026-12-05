@@ -25,6 +25,7 @@ body { margin: 0; min-height: 100dvh; display: grid; place-items: center; }
 canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 #overlay { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .stage[data-state="running"] #overlay { cursor: pointer; }
+#dungeon-campaign { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 .veil { position: absolute; inset: 0; display: grid; place-items: center; background: #141711c9; }
 .stage[data-state="defeat"] #defeat-panel { animation: loss-blackout .22s ease-out both; }
 @media (prefers-reduced-motion: reduce) {

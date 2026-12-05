@@ -107,11 +107,7 @@
     const openingPortrait = cutscene.querySelector(".villain-portrait");
     const villainFace = cutscene.querySelector(".villain-face");
     const art = cutscene.querySelector(".interlude-art");
-    const caption = cutscene.querySelector(".villain-caption");
-    const speaker = cutscene.querySelector(".villain-caption h2");
-    const recipient = cutscene.querySelector(".villain-caption p");
-    const speech = get("villain-speech");
-    const speechText = get("villain-text");
+    const { showDialogue, setLetters } = root.GameInterlude.createDialogue(cutscene);
     const skip = get("skip-scene");
     const title = get("level-title");
 
@@ -143,7 +139,6 @@
       stopMusic: () => stop(scene),
     });
     let playingInterlude = false;
-    let text = [];
     let activeShot = introShot;
     let finishScene;
 
@@ -157,7 +152,6 @@
     let waitingForArt = false;
     let litCells = 0;
     let bootActive = false;
-    let shownLetters = -1;
     let lastVoice = -1;
     let laughPlayed = false;
     let laughBlocked = false;
@@ -306,16 +300,6 @@
       }
     }
 
-    function setLetters(count) {
-      if (shownLetters === count) return;
-      shownLetters = count;
-      for (const { line, written, pending } of text) {
-        const visible = Math.max(0, count);
-        written.data = line.slice(0, visible);
-        pending.textContent = line.slice(visible);
-        count -= line.length;
-      }
-    }
 
     function startTitle(levelName, heading, next) {
       title.querySelector("p").textContent = levelName;
@@ -373,24 +357,6 @@
       frame = requestAnimationFrame(tick);
     }
 
-    function showDialogue(name, lines, description = "") {
-      caption.hidden = speech.hidden = !lines.length;
-      speaker.textContent = name;
-      recipient.textContent = description;
-      recipient.hidden = !description;
-      speech.setAttribute("aria-label", lines.join(" "));
-      speechText.replaceChildren();
-      text = lines.map(line => {
-        const row = document.createElement("p");
-        const written = document.createTextNode("");
-        const pending = document.createElement("span");
-        row.append(written, pending);
-        speechText.append(row);
-        return { line, written, pending };
-      });
-      shownLetters = -1;
-      setLetters(0);
-    }
 
     function showShot(shot, now) {
       activeShot = shot;

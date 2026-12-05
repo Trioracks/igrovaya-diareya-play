@@ -51,14 +51,103 @@
     },
   ];
 
-  const artwork = new Set(runnerFrames);
-  for (const { shots } of calls) {
-    for (const { left, right, backdrop } of shots) {
-      for (const image of [left, right, backdrop]) if (image) artwork.add(image);
+  const efimWarning = {
+    speaker: "Макаревич 6", speed: 36, rate: 1.02, starts: [8050, 9250, 10320],
+    lines: ["Если ты их не остановишь,", "я сам за тобой приду.", "И уничтожу тебя."],
+  };
+  const afterChuma = [
+    {
+      duration: 16600, fadeAt: 16170, quietAt: 11480,
+      shots: [
+        { at: 0, layout: "office", left: "makarevich-listens", label: "Макаревич ждёт ответа. Никто не снимает трубку." },
+        { at: 2180, layout: "office", left: "makarevich-shouts", label: "Макаревич срывается.",
+          text: { speaker: "Макаревич 6", speed: 43, rate: 1.08, starts: [2340], lines: ["Чёрт!"] } },
+        { at: 3110, layout: "office", left: "makarevich-dials", label: "Макаревич набирает другой номер." },
+        { at: 4720, layout: "office-call", left: "makarevich-calls", right: "efim-listens.png", reveal: true, label: "Ефим отвечает на звонок.",
+          text: { speaker: "Макаревич 6", speed: 36, starts: [5070, 6050], lines: ["Ефим, твою мать.", "Похоже, все наши собаки полегли."] } },
+        { at: 7880, layout: "office-call", left: "makarevich-calls", right: "efim-listens.png", text: efimWarning, label: "Макаревич требует остановить Гоблина и Кобу." },
+        { at: 10320, layout: "shout", left: "makarevich-shouts", right: "efim-listens.png", text: efimWarning, label: "Макаревич грозит Ефиму." },
+        { at: 11480, layout: "order", right: "efim-orders.png", label: "Ефим кладёт трубку и зовёт отряд.",
+          text: { speaker: "Ефим", speed: 40, rate: .94, starts: [11980, 13210, 14380], lines: ["Блин. Собаки, ко мне.", "Кто на ногах — за мной.", "Этих двоих надо остановить."] } },
+      ],
+    },
+    {
+      duration: 14020, fadeAt: 11080, blackAt: 12280,
+      shots: [
+        { at: 0, layout: "handshake-clear", left: "koba-handshake.png", label: "Гоблин и Коба пожимают друг другу руки." },
+        { at: 1010, layout: "handshake", left: "koba-handshake.png", label: "Коба рассказывает про MF Гука.",
+          text: { speaker: "Коба", speed: 40, rate: 1.03, starts: [1200, 2290, 3560], lines: ["Найди MF Гука.", "Он внизу, в подземелье.", "Там он каждый день боксирует."] } },
+        { at: 4920, layout: "handshake", left: "koba-handshake.png", label: "Коба объясняет, как выйти на Ефима.",
+          text: { speaker: "Коба", speed: 40, rate: 1.03, starts: [5100, 6440, 7850], lines: ["Он выведет тебя на Ефима.", "На лидера Собак Абстракта.", "Спускайся через люк."] } },
+        { at: 9000, layout: "handshake", left: "koba-handshake.png", label: "Гоблин соглашается.",
+          text: { speaker: "Гоблин", speed: 52, rate: 1.1, starts: [9150], lines: ["Окей."] } },
+        { at: 10300, layout: "hatch", left: "empty-hatch.png", label: "Открытый люк. Шаги Гоблина затихают внизу." },
+      ],
+    },
+  ];
+
+  function artworkFor(scenes, extra) {
+    const artwork = new Set(extra);
+    for (const { shots } of scenes) {
+      for (const { left, right, backdrop } of shots) {
+        for (const image of [left, right, backdrop]) if (image) artwork.add(image);
+      }
     }
+    return artwork;
   }
 
-  function create({ art, reducedMotion, showDialogue, setLetters, setShade, playMusic, setMusicVolume, stopMusic }) {
+  function imageSource(name) {
+    return assetPath + (name.endsWith(".png") ? name : name + ".webp");
+  }
+
+  function createDialogue(cutscene) {
+    const caption = cutscene.querySelector(".villain-caption");
+    const speaker = caption.querySelector("h2");
+    const recipient = caption.querySelector("p");
+    const speech = cutscene.querySelector(".villain-speech");
+    const text = speech.querySelector("div");
+    let rows = [];
+    let shownLetters = -1;
+
+    function setLetters(count) {
+      if (shownLetters === count) return;
+      shownLetters = count;
+      for (const { line, written, pending } of rows) {
+        const visible = Math.max(0, count);
+        written.nodeValue = line.slice(0, visible);
+        pending.textContent = line.slice(visible);
+        count -= line.length;
+      }
+    }
+
+    function showDialogue(name, lines, description = "") {
+      caption.hidden = speech.hidden = !lines.length;
+      speaker.textContent = name;
+      if (recipient) {
+        recipient.textContent = description;
+        recipient.hidden = !description;
+      }
+      speech.setAttribute("aria-label", lines.join(" "));
+      text.replaceChildren();
+      rows = lines.map(line => {
+        const row = cutscene.ownerDocument.createElement("p");
+        const written = cutscene.ownerDocument.createTextNode("");
+        const pending = cutscene.ownerDocument.createElement("span");
+        row.append(written, pending);
+        text.append(row);
+        return { line, written, pending };
+      });
+      shownLetters = -1;
+      setLetters(0);
+    }
+
+    return { showDialogue, setLetters };
+  }
+
+  function create({ art, reducedMotion, showDialogue, setLetters, setShade, playMusic, setMusicVolume, stopMusic, afterLevel = 1 }) {
+    const chapterThree = afterLevel === 2;
+    const scenes = chapterThree ? afterChuma : calls;
+    const artwork = artworkFor(scenes, chapterThree ? [] : runnerFrames);
     const left = art.querySelector(".interlude-left");
     const right = art.querySelector(".interlude-right");
     const backdrop = art.querySelector(".interlude-backdrop");
@@ -66,8 +155,8 @@
     const clips = new Map(Object.entries({
       lift: assetPath + "handset-lift.wav",
       hang: assetPath + "handsets-down.wav",
-      bell: assetPath + "booth-bell.wav",
-      run: "assets/chuma-sfx-run.wav",
+      ...(chapterThree ? { handshake: "assets/hit.wav", descent: assetPath + "ladder-descent.wav" }
+        : { bell: assetPath + "booth-bell.wav", run: "assets/chuma-sfx-run.wav" }),
       talk: "assets/opening-talk.wav",
     }).map(([name, src]) => {
       const media = new Audio();
@@ -86,12 +175,14 @@
     let lastVoice = -1;
     let soundIndex = 0;
     let skipping = false;
+    let shade = 1;
+    let musicVolume = 0;
 
     function prepare(context) {
       if (!images.length) {
         for (const name of artwork) {
           const image = new Image();
-          image.src = assetPath + name + ".webp";
+          image.src = imageSource(name);
           images.push(image);
         }
       }
@@ -140,10 +231,10 @@
       }
     }
 
-    function dial(tones) {
+    function dial(tones, seconds = .085, volume = .105) {
       if (audioContext?.state !== "running") return;
       const rate = 16000;
-      const buffer = audioContext.createBuffer(1, 1360, rate);
+      const buffer = audioContext.createBuffer(1, Math.round(seconds * rate), rate);
       const samples = buffer.getChannelData(0);
       for (let i = 0; i < samples.length; i++) {
         const time = Math.floor(i / 2) * 2 / rate;
@@ -153,13 +244,22 @@
       const source = audioContext.createBufferSource();
       const gain = audioContext.createGain();
       source.buffer = buffer;
-      gain.gain.value = .105;
+      gain.gain.value = volume;
       source.connect(gain).connect(audioContext.destination);
       source.addEventListener("ended", () => gain.disconnect(), { once: true });
       source.start();
     }
 
-    const soundCues = [
+    const soundCues = chapterThree ? [
+      [
+        [0, () => sound("lift", .66)],
+        [460, () => dial([425], .44, .15)], [1320, () => dial([425], .43, .15)],
+        [2150, () => sound("hang", .64)], [3110, () => sound("lift", .65)],
+        [3300, () => dial([697, 1209])], [3505, () => dial([770, 1336])], [3700, () => dial([852, 1477])],
+        [4720, () => sound("lift", .59, 1.1)], [11480, () => sound("hang", .79)],
+      ],
+      [[480, () => sound("handshake", .22, .96)], [10380, () => sound("descent", .64)]],
+    ] : [
       [
         [850, () => sound("lift", .74)],
         [1140, () => dial([697, 1209])], [1350, () => dial([770, 1336])], [1570, () => dial([852, 1477])],
@@ -177,7 +277,7 @@
     function picture(element, name) {
       element.hidden = !name;
       if (!name) return;
-      const src = assetPath + name + ".webp";
+      const src = imageSource(name);
       if (element.getAttribute("src") !== src) element.src = src;
     }
 
@@ -199,10 +299,12 @@
       }
       light.hidden = shot.layout !== "street-ring";
       light.style.opacity = animate ? String(.37 + .31 * Math.sin((time - 1150) / 145)) : ".45";
-      const age = time - shoutAt;
-      const shake = animate && shot.layout === "shout" && age < 230 ? 1 - age / 230 : 0;
+      const age = time - shot.at;
+      const shakeTime = chapterThree ? 220 : 230;
+      const shake = animate && shot.layout === "shout" && age < shakeTime ? 1 - age / shakeTime : 0;
       art.style.transform = shake ? `translate(${Math.cos(age / 17) * 1.15 * shake}cqw, ${Math.sin(age / 12) * .48 * shake}cqw)` : "";
-      right.style.transform = animate && shot.layout === "smirk" ? `scale(${1 + .095 * clamp((time - shot.at) / 1230)})` : "";
+      if (animate && shot.reveal) right.style.transform = `translateX(${112 * (1 - clamp(age / 300)) ** 2}%)`;
+      else right.style.transform = animate && shot.layout === "smirk" ? `scale(${1 + .095 * clamp(age / 1230)})` : "";
     }
 
     function type(time, text) {
@@ -219,7 +321,7 @@
       if (voice > 0 && voice !== lastVoice) {
         lastVoice = voice;
         const shout = shot.layout === "shout";
-        sound("talk", shout ? .17 : .085, shout ? 1.02 : text === dogs ? .98 : text === koba ? 1.03 : 1.12);
+        sound("talk", shout ? .17 : .085, shout ? 1.02 : text.rate ?? (text === dogs ? .98 : text === koba ? 1.03 : 1.12));
       }
     }
 
@@ -243,21 +345,22 @@
     }
 
     function tick(now) {
-      let time = now - callStarted;
-      if (time >= calls[callIndex].duration) {
-        if (callIndex === calls.length - 1) { finish(); return; }
+      let time = Math.max(0, now - callStarted);
+      if (time >= scenes[callIndex].duration) {
+        if (callIndex === scenes.length - 1) { finish(); return; }
         startCall(callIndex + 1, now);
         time = 0;
       }
-      const { shots, duration, fadeAt } = calls[callIndex];
+      const { shots, duration, fadeAt, blackAt = duration, quietAt = chapterThree ? Infinity : 9400 } = scenes[callIndex];
       const nextShot = shots.findLast(shot => time >= shot.at);
       const cues = soundCues[callIndex];
       while (soundIndex < cues.length && time >= cues[soundIndex][0]) cues[soundIndex++][1]();
       paint(time, nextShot);
       type(time, nextShot.text);
-      const shade = Math.max(1 - clamp(time / 190), clamp((time - fadeAt) / (duration - fadeAt)));
+      shade = Math.max(1 - clamp(time / 190), clamp((time - fadeAt) / (blackAt - fadeAt)));
       setShade(shade);
-      setMusicVolume((callIndex === 0 && time >= 9400 ? .18 : .42) * (1 - shade));
+      musicVolume = (callIndex === 0 && time >= quietAt ? .18 : .42) * (1 - shade);
+      setMusicVolume(musicVolume);
       frame = requestAnimationFrame(tick);
     }
 
@@ -276,11 +379,13 @@
       cancelAnimationFrame(frame);
       for (const clip of clips.values()) stopClip(clip);
       const start = performance.now();
+      const initialShade = shade;
+      const initialVolume = musicVolume;
       function fade(now) {
-        const shade = clamp((now - start) / 280);
-        setShade(shade);
-        setMusicVolume(.42 * (1 - shade));
-        if (shade < 1) frame = requestAnimationFrame(fade);
+        const fraction = clamp((now - start) / 280);
+        setShade(initialShade + (1 - initialShade) * fraction);
+        setMusicVolume(initialVolume * (1 - fraction));
+        if (fraction < 1) frame = requestAnimationFrame(fade);
         else finish();
       }
       frame = requestAnimationFrame(fade);
@@ -289,5 +394,5 @@
     return { prepare, start, skip };
   }
 
-  root.GameInterlude = { create };
+  root.GameInterlude = { create, createDialogue };
 })(globalThis);

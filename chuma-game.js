@@ -10,7 +10,8 @@
   // Keep the campaign's already activated media element and the fullscreen document.
   const track = campaignFrame ? campaignFrame.ownerDocument.getElementById("song") : localTrack;
   track.preload = "auto";
-  track.src = localTrack.dataset.src;
+  track.src = new URL(localTrack.dataset.src, location.href);
+  const trackEvents = new AbortController();
   const viewport = campaignFrame ? window.parent.GameViewport : window.GameViewport;
   const tapeStop = window.GameTapeStop.create(track,{reverseSource:"assets/chuma-track-reverse.wav"});
   const launch = document.querySelector("#launch");
@@ -33,6 +34,26 @@
   const level = window.ChumaLevel;
   const clock = window.RunnerCore.createSongClock();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const cutscene = document.querySelector("#chapter-three-interlude");
+  const dungeon = document.querySelector("#dungeon-campaign");
+  const skipInterlude = cutscene.querySelector(".skip-scene");
+  const interlude = window.GameInterlude.create({
+    afterLevel: 2,
+    art: cutscene.querySelector(".interlude-art"),
+    reducedMotion,
+    ...window.GameInterlude.createDialogue(cutscene),
+    setShade: shade => cutscene.style.setProperty("--shade", shade),
+    playMusic() {
+      track.pause();
+      track.currentTime = 0;
+      track.volume = 0;
+      track.play().catch(() => {});
+    },
+    setMusicVolume: volume => { track.volume = volume; },
+    stopMusic: () => track.pause(),
+  });
+  interlude.prepare();
+  skipInterlude.addEventListener("click", () => interlude.skip());
   const search = new URLSearchParams(location.search);
   const openingPreview = search.has("opening");
   const music = window.ChumaKobaCues;
@@ -171,12 +192,15 @@
         const output=context.createGain();
         output.gain.value=.87;
         input.connect(output).connect(context.destination);
-        for (const media of [track,tapeStop.reverse,...trackCues].filter(Boolean)) {
+        const trackSource = context.createMediaElementSource(track);
+        trackSource.connect(input);
+        for (const media of [tapeStop.reverse,...trackCues].filter(Boolean)) {
           context.createMediaElementSource(media).connect(input);
         }
-        mixer={context,input,output};
+        mixer={context,input,output,trackSource};
       }
     }
+    if (mixer) interlude.prepare(mixer.context);
     mixer?.context.resume().then(() => flightAudio.prepare(mixer)).catch(() => {});
     streetAudio.resume(mixer);
   }
@@ -807,7 +831,33 @@
     return perfect ? perfect.snapshot().held : run.waitingForKey();
   }
 
+  function startDungeonInterlude() {
+    setStatus("interlude");
+    trackEvents.abort();
+    tapeStop.cancel();
+    for (const channel of trackCues) channel.pause();
+    track.playbackRate = 1;
+    track.src = new URL("assets/opening-scene.mp3", location.href);
+    let launchDungeon;
+    const start = new Promise(resolve => { launchDungeon = resolve; });
+    dungeon.campaign = {
+      mode: interactive ? "play" : "watch", start, track,
+      context: mixer?.context ?? campaignFrame?.campaignAudio, trackSource: mixer?.trackSource,
+    };
+    dungeon.src = "level3/index.html?v=chapter-three";
+    cutscene.hidden = false;
+    skipInterlude.focus({ preventScroll: true });
+    interlude.start(() => {
+      setStatus("dungeon");
+      dungeon.hidden = false;
+      cutscene.hidden = true;
+      dungeon.focus({ preventScroll: true });
+      launchDungeon();
+    });
+  }
+
   function finish() {
+    if (stage.dataset.state === "interlude" || stage.dataset.state === "dungeon") return;
     stopTrigger();
     stopReloadClock();
     cancelAnimationFrame(animation);
@@ -843,8 +893,12 @@
       stage.dataset.frameStats=JSON.stringify({interval:report(performanceLog.frames),render:report(performanceLog.render),
         slowest:performanceLog.slow,byCue});
     }
-    setStatus("result");
-    replay.focus({ preventScroll: true });
+    if (!openingPreview && !inspectPhase && result?.complete && finalCue === "S10") {
+      startDungeonInterlude();
+    } else {
+      setStatus("result");
+      replay.focus({ preventScroll: true });
+    }
   }
 
   function startDefeat(result) {
@@ -1170,6 +1224,13 @@
 
   document.addEventListener("keydown", event => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (stage.dataset.state === "interlude") {
+      if (event.code === "Escape" || event.code === "Space") {
+        event.preventDefault();
+        interlude.skip();
+      }
+      return;
+    }
     if (stage.dataset.state==="defeat") {
       if (event.code==="ArrowDown" || event.code==="ArrowUp") {
         event.preventDefault();
@@ -1209,9 +1270,10 @@
   });
   window.addEventListener("blur",stopTrigger);
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-  track.addEventListener("waiting", () => { waiting = true; });
-  track.addEventListener("playing", () => { waiting = false; });
-  track.addEventListener("ended", finish);
+  const trackListener = { signal: trackEvents.signal };
+  track.addEventListener("waiting", () => { waiting = true; }, trackListener);
+  track.addEventListener("playing", () => { waiting = false; }, trackListener);
+  track.addEventListener("ended", finish, trackListener);
   function inspectionTime() {
     const fraction = Math.min(.999, Math.max(0,Number(search.get("at") ?? .5) || 0));
     return inspectPhase.start+(inspectPhase.end-inspectPhase.start)*fraction;
