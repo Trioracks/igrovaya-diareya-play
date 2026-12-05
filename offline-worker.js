@@ -4,12 +4,32 @@ const { version, paths } = self.OFFLINE_BUNDLE;
 const prefix = "igrovaya-offline:" + self.registration.scope + ":";
 const cacheName = prefix + version;
 const files = new Set(paths.map(path => new URL(path, self.registration.scope).href));
+const manifestUrl = new URL("offline-files.js", self.registration.scope).href;
+
+function status(loaded, ready = false) {
+  return { type: "offline-status", version, loaded, total: files.size, ready };
+}
+
+async function report(message) {
+  for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+    client.postMessage(message);
+  }
+}
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    for (let offset = 0; offset < paths.length; offset += 12) {
-      await cache.addAll(paths.slice(offset, offset + 12).map(path => new Request(path, { cache: "reload" })));
+    const stored = new Set((await cache.keys()).map(request => request.url));
+    const missing = [...files].filter(url => !stored.has(url));
+    let loaded = files.size - missing.length;
+    await report(status(loaded));
+    for (let offset = 0; offset < missing.length; offset += 8) {
+      const downloads = await Promise.allSettled(missing.slice(offset, offset + 8)
+        .map(url => cache.add(new Request(url, { cache: "reload" }))));
+      loaded += downloads.filter(result => result.status === "fulfilled").length;
+      await report(status(loaded));
+      const failed = downloads.find(result => result.status === "rejected");
+      if (failed) throw failed.reason;
     }
     await self.skipWaiting();
   })());
@@ -21,7 +41,12 @@ self.addEventListener("activate", event => {
       if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name);
     }
     await self.clients.claim();
+    await report(status(files.size, true));
   })());
+});
+
+self.addEventListener("message", event => {
+  if (event.data?.type === "offline-status") event.source?.postMessage(status(files.size, true));
 });
 
 async function mediaRange(response, range) {
@@ -47,6 +72,12 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const imageRetry = request.destination === "image" && url.searchParams.has("chuma-image-retry");
   url.search = "";
+  if (url.href === manifestUrl) {
+    event.respondWith(new Response("self.OFFLINE_BUNDLE = " + JSON.stringify(self.OFFLINE_BUNDLE) + ";", {
+      headers: { "Content-Type": "text/javascript; charset=utf-8" },
+    }));
+    return;
+  }
   if (!files.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);

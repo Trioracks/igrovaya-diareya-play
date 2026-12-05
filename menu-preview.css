@@ -45,8 +45,17 @@
   clip-path: inset(50%);
 }
 
+#offline-status {
+  position: absolute;
+  left: 5.5%;
+  bottom: 1%;
+  margin: 0;
+  color: #b7d298;
+  font: normal clamp(9px, 1.45cqw, 14px)/1.2 system-ui, sans-serif;
+}
+
 @media (pointer: coarse) and (hover: none) {
-  .opening-menu-options { bottom: 5%; }
+  .opening-menu-options { bottom: 6%; }
 
   .boot-menu .opening-menu-options .opening-button {
     min-width: 44px;

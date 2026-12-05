@@ -11,7 +11,6 @@
   const form = document.querySelector("#score-form");
   const nameInput = document.querySelector("#score-name");
   const status = document.querySelector("#leaderboard-status");
-  const offlineStatus = document.querySelector("#offline-status");
   const formError = document.querySelector("#score-error");
   const message = document.querySelector("#leaderboard-message");
   const list = document.querySelector("#leaderboard-list");
@@ -337,21 +336,6 @@
     }
   });
   window.addEventListener("pageshow", flush);
-  if ("serviceWorker" in navigator) {
-    offlineStatus.textContent = "Загружаем файлы для офлайн-игры…";
-    navigator.serviceWorker.register("./offline-worker.js", { updateViaCache: "none" })
-      .then(registration => {
-        const worker = registration.installing;
-        worker?.addEventListener("statechange", () => {
-          if (worker.state === "redundant" && !registration.active) {
-            offlineStatus.textContent = "Офлайн-копия пока недоступна";
-          }
-        });
-        return navigator.serviceWorker.ready;
-      })
-      .then(() => { offlineStatus.textContent = "Доступно офлайн"; })
-      .catch(() => { offlineStatus.textContent = "Офлайн-копия пока недоступна"; });
-  }
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
   window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, offer, openBoard, closeBoard, record, toTick,
     get modalOpen() { return !board.hidden; } };
