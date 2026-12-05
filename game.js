@@ -7,7 +7,7 @@
     "score", "lives", "tap-hint", "life-award", "life-award-label", "flight-heart",
     "pause", "paused", "resume", "restart",
     "victory-banner", "game-over", "game-over-menu", "game-over-record", "continue-count", "run-continue", "run-exit",
-    "finished", "result-title", "total", "dodges", "hits", "best", "replay", "mute",
+    "finished", "total", "dodges", "hits", "best", "replay", "mute",
   ];
   const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   const song = ui.song;
@@ -165,8 +165,11 @@
     }
     song.pause();
     const cleared = run.state.phase === "finished" && Number.isFinite(run.state.finishContactAt);
-    ui.finished.dataset.cleared = String(cleared);
-    ui["result-title"].textContent = cleared ? "Уровень пройден!" : "Итог забега";
+    if (cleared) {
+      displayPhase("finished");
+      window.location.replace("chuma.html?from=level1");
+      return;
+    }
     ui.total.textContent = scoreText(score);
     ui.dodges.textContent = String(dodges);
     ui.hits.textContent = String(hits);

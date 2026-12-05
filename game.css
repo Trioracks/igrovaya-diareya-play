@@ -232,8 +232,6 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   text-decoration: none;
 }
 .level-link:hover { color: #f1ffd0; }
-.next-level { display: none; }
-#finished[data-cleared="true"] .next-level { display: inline-block; margin: 3px 7px; color: #d3efaa; }
 .new-game span {
   width: .68em;
   height: .86em;

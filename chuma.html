@@ -56,6 +56,22 @@
     <button class="pause" id="pause" type="button" aria-label="Пауза" title="Пауза" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
     </button>
+    <section class="veil interlude" id="interlude" aria-label="После первого уровня" hidden>
+      <div class="panel call" id="villain-call">
+        <img class="call-portrait" src="assets/opening-villain.png" alt="" width="192" height="96">
+        <h2>Макаревич 6</h2>
+        <p class="call-recipient">Звонит Собакам Абстракта</p>
+        <p>Челы, так не пойдёт. Вы должны остановить его.</p>
+        <button id="next-call" type="button">Далее</button>
+      </div>
+      <div class="panel call" id="koba-call" hidden>
+        <canvas class="call-portrait" id="koba-portrait" width="36" height="36" aria-hidden="true"></canvas>
+        <h2 id="koba-call-title" tabindex="-1">Коба</h2>
+        <p class="call-recipient">Звонит Гоблину</p>
+        <p>Гоблин, приезжай ко мне. Помогу тебе разобраться с Собаками Абстракта.</p>
+        <button id="start-chuma" type="button" disabled>Начать уровень 2</button>
+      </div>
+    </section>
     <section class="veil" id="launch-panel">
       <div class="panel">
         <p class="level">Уровень 2</p>

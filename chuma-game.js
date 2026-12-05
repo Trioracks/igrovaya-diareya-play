@@ -16,6 +16,8 @@
   const tapLabel = document.querySelector("#tap-label");
   const coarsePointer = matchMedia("(pointer: coarse)");
   const launchPanel = document.querySelector("#launch-panel");
+  const interlude = document.querySelector("#interlude");
+  const startChuma = document.querySelector("#start-chuma");
   const pausePanel = document.querySelector("#pause-panel");
   const resultPanel = document.querySelector("#result-panel");
   const defeatPanel = document.querySelector("#defeat-panel");
@@ -27,6 +29,7 @@
   const clock = window.RunnerCore.createSongClock();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const search = new URLSearchParams(location.search);
+  const fromLevelOne = search.get("from") === "level1";
   const openingPreview = search.has("opening");
   const music = window.ChumaKobaCues;
   const storyPhases = window.ChumaPerfect.phases;
@@ -55,12 +58,24 @@
 
   function setStatus(status) {
     stage.dataset.state = status;
+    interlude.hidden = status !== "interlude";
     launchPanel.hidden = status !== "ready";
     pausePanel.hidden = status !== "paused";
     resultPanel.hidden = status !== "result";
     defeatPanel.hidden = status !== "defeat";
     pauseButton.hidden = status !== "running";
     if (status !== "running") tapHint.hidden = true;
+  }
+
+  if (fromLevelOne) {
+    setStatus("interlude");
+    const nextCall = document.querySelector("#next-call");
+    nextCall.addEventListener("click", () => {
+      document.querySelector("#villain-call").hidden = true;
+      document.querySelector("#koba-call").hidden = false;
+      document.querySelector("#koba-call-title").focus({preventScroll:true});
+    });
+    nextCall.focus({preventScroll:true});
   }
 
   try {
@@ -73,6 +88,7 @@
     run = level.createRun(undefined, { autoEntrance:true });
   } catch (reason) {
     console.error(reason);
+    setStatus("ready");
     launch.disabled = true;
     displayError("Не удалось открыть карту. Для этого уровня нужен WebGL.");
     return;
@@ -1055,6 +1071,7 @@
 
   paint();
   launch.addEventListener("click", () => { interactive=!openingPreview && !inspectPhase; begin(); });
+  startChuma.addEventListener("click", () => { interactive=true; begin(); });
   watch.addEventListener("click", () => { interactive=false; begin(); });
   pauseButton.addEventListener("click", pause);
   resumeButton.addEventListener("click", begin);
@@ -1189,8 +1206,14 @@
     paint();
     launch.disabled = false;
     watch.disabled = false;
+    if (fromLevelOne) {
+      const portrait = document.querySelector("#koba-portrait");
+      portrait.getContext("2d").drawImage(window.ChumaChapterBoss.portrait(), 0, 0);
+      startChuma.disabled = false;
+    }
   }).catch(reason => {
     console.error(reason);
+    setStatus("ready");
     displayError("Не удалось загрузить графику вступления. Обнови страницу.");
   });
 })();
