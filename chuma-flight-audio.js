@@ -17,7 +17,8 @@
       const { context, input } = mixer;
       const songTime = track.currentTime;
       const audioTime = context.currentTime;
-      for (const {key,at,media} of cues) {
+      for (const {key,at,media,canSchedule} of cues) {
+        if (canSchedule && !canSchedule()) continue;
         const id = cueId(key,at);
         const buffer = loaded.get(media.src);
         if (!buffer || at < songTime || scheduled.has(id) || played.has(id)) continue;

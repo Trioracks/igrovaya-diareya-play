@@ -201,6 +201,7 @@ test("assist reaches the requested camera without awarding taps and Koba has his
   assert.equal(game.snapshot().health,100);
   assert.equal(game.snapshot().tapCount,0);
   const kobaRisk=actionWindows.find(mark=>mark.id==="S03" && mark.risk);
+  game.advance(kobaRisk.open,{assist:true});
   game.advance(kobaRisk.at);
   assert.equal(game.snapshot().health,75);
 });

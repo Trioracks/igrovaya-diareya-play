@@ -870,6 +870,73 @@
     return {x:crowbar.x+across*side.x+up*rise.x,y:crowbar.y+up*rise.y,z:crowbar.z+across*side.z+up*rise.z};
   }
 
+  function cameraPoint(camera, depth, side, height) {
+    const sin=Math.sin(camera.yaw), cos=Math.cos(camera.yaw);
+    const pitchSin=Math.sin(camera.pitch), pitchCos=Math.cos(camera.pitch);
+    const forward=depth*pitchCos-height*pitchSin;
+    return point(camera.x+sin*forward+cos*side, camera.y+depth*pitchSin+height*pitchCos,
+      camera.z+cos*forward-sin*side);
+  }
+
+  function windshieldCut(subjects,camera,age) {
+    if (age<0 || age>=.54) return;
+    const flinch=ease(age/.05)*(1-ease((age-.08)/.37));
+    camera.roll=(camera.roll ?? 0)-.16*flinch;
+    camera.pitch+=.071*flinch;
+    if (age<.28) {
+      const spin=age*14;
+      for(let i=0;i<8;i++) {
+        const depth=.83-age*(1.9+(i%3)*.51);
+        const side=.17+(i%4-.95)*.085+age*(i%2 ? -.63 : .42);
+        const height=.15+(i%3-1)*.067-age*(.45+i%3*.38);
+        const at=cameraPoint(camera,depth,side,height);
+        const size=.032+(i%4)*.009;
+        sprite(subjects,glassShard(i%3),at.x,at.y-size/2,at.z,size,size*(1.38+Math.sin(spin+i)*.37),{shade:1.26});
+      }
+    }
+    for(let i=0;i<4;i++) {
+      const at=cameraPoint(camera,.56+age*.5,.12+(i%2)*.1+age*.17,.14-i*.067-age*.18);
+      const size=(.036+(i%2)*.011)*(1-ease((age-.18)/.36));
+      sprite(subjects,bloodSpray(i),at.x,at.y-size/2,at.z,size,size*1.65,{shade:1.18});
+    }
+  }
+
+  function dodgeBlast(camera,age) {
+    if (age<0 || age>=.74) return;
+    const duck=ease(age/.16)*(1-ease((age-.28)/.46));
+    camera.y-=.50*duck;
+    camera.z+=.52*duck;
+    camera.pitch-=.17*duck;
+    camera.roll=(camera.roll ?? 0)-.19*duck;
+  }
+
+  function volley(subjects,camera,time,age,contact,muzzle,mark,fromBehind=false) {
+    if (age<0 || age>=contact+.34) return;
+    const {tracer,spark,smokePuff}=globalThis.ChumaChapterBoss.flight;
+    const interpolate=(a,b,p)=>point(mix(a.x,b.x,p),mix(a.y,b.y,p),mix(a.z,b.z,p));
+    for (let i=0;i<3;i++) {
+      const shot=age-i*.045;
+      if (shot<0 || shot>contact) continue;
+      const from=fromBehind ? cameraPoint(camera,.20,.49+i*.09,.10+i*.09) : muzzle;
+      const goal=fromBehind ? cameraPoint(camera,2.18,-.21+i*.16,.04-i*.13)
+        : cameraPoint(camera,.73,.30+i*.085,.15+i*.06);
+      const travel=1-(1-shot/contact)**2;
+      const width=(fromBehind ? .047 : .075)+i*.008;
+      tracer(subjects,interpolate(from,goal,Math.max(0,travel-.30)),interpolate(from,goal,travel),width);
+    }
+    if (age<.08 && !fromBehind) spark(subjects,muzzle,.86*(1-age/.08),time);
+    const sinceHit=age-contact;
+    if (sinceHit<0) return;
+    const flinch=1-ease(sinceHit/.34);
+    camera.roll=(camera.roll ?? 0)+(fromBehind ? -.15 : .10)*flinch;
+    camera.pitch+=(fromBehind ? -.07 : .055)*flinch;
+    if (sinceHit<.088) spark(subjects,mark,.49*(1-sinceHit/.088),time);
+    if (smokePuff) {
+      const size=.26+sinceHit*.81;
+      sprite(subjects,smokePuff(2),mark.x,mark.y+sinceHit*.42-size*.42,mark.z,size,size,{shade:1.17});
+    }
+  }
+
   function scene(s,sprites,actors) {
     const t=s.musicTime, p=s.progress, c=s.chapter;
     const atHatch=s.id==="S04";
@@ -1019,6 +1086,13 @@
     if(c.firstWreckGlassBroken) breakWindshield(subjects,t-cockpit.glass);
     if(c.pilotDown) hitPilot(subjects,t-cockpit.pilot,sprites.stain);
     wreck(boxes,subjects,first,t,c.pilotDown,false,glassState,t-cockpit.pilot);
+    if(c.cockpitCut) windshieldCut(subjects,camera,t-cockpit.pilot);
+    if(c.blastDodged) dodgeBlast(camera,t-77.55);
+    const branches=globalThis.ChumaKobaCues.branches;
+    if(c.bladeHit) volley(subjects,camera,t,t-chase.board,branches.bladeHitAt-chase.board,
+      {...air1,y:air1.y-.40,z:air1.z+.26},point(second.x+1.36,.16,second.z+.15));
+    if(c.hatchHit) volley(subjects,camera,t,t-chase.drainJump,branches.hatchHitAt-chase.drainJump,
+      null,point(manhole.x-.24,manhole.y+.07,manhole.z-.51),true);
     camera.lamps=lamp(camera,lamps);
     Object.assign(camera,{dusk:.91,zone:"CITY_RAIL"});
     const result={camera,boxes,subjects,aim,cabFeet,cabKick,crowbarGrip};

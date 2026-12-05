@@ -204,7 +204,9 @@
   const flightCues=music.phases.filter(phase=>phase.id>="S08").flatMap(phase=>
     phase.marks.filter(([, ,sound])=>sound!=="rotor").map(([at, ,sound])=>{
       const key=sound==="shoot" ? "rifle" : sound;
-      return {key,at:music.toMusic(at)*flightScale,media:trackCues[sounds[key]]};
+      const changesWithInput=phase.id==="S09" && (sound==="shoot" || sound==="spider-strike");
+      return {key,at:music.toMusic(at)*flightScale,media:trackCues[sounds[key]],
+        canSchedule:changesWithInput ? ()=>!interactive : undefined};
     }).filter(({media})=>media));
   const flightAudio=window.ChumaFlightAudio.create(track,flightCues);
   const impactVoices=new Set([trackCues[sounds["heli-metal"]],trackCues[sounds["heli-wall"]]]);

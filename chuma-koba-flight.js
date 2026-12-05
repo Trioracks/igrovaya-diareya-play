@@ -172,16 +172,33 @@
   const interceptEnd=interpolate(launcher,offset(firingEye(interceptShot),-.28,-.16,2.1),.70);
   const shotOrigin=carbineMuzzle(riderFoot(aircraft(critical),critical));
 
-  function inbound(time) {
+  const interceptHit=interpolate(firingEye(intercept),launcher,.10);
+  const wolfHit=interpolate(firingEye(hitAt),launcher,.04);
+
+  function inbound(time,missedIntercept,wolfFires) {
+    if (wolfFires && time>=critical && time<hitAt) {
+      return {start:launcher,end:wolfHit,age:(time-critical)/(hitAt-critical),miss:false,closeAttack:true};
+    }
     if (time<firstLaunch) return null;
     if (time<107.84) return {start:launcher,end:missEnd,age:(time-firstLaunch)/.77,miss:true};
     if (time>=secondLaunch && time<intercept) {
-      return {start:launcher,end:interceptEnd,age:(time-secondLaunch)/(intercept-secondLaunch),miss:false};
+      const end=missedIntercept ? interpolate(interceptEnd,interceptHit,wave(time,interceptShot-.005,intercept)) : interceptEnd;
+      return {start:launcher,end,age:(time-secondLaunch)/(intercept-secondLaunch),miss:false};
     }
     return null;
   }
 
-  function defenseView(time,heli) {
+  function defenseView(time,heli,missedIntercept,wolfFires) {
+    if (wolfFires && time>=cutIn) {
+      if (time<critical+.29) {
+        const recoil=wave(time,critical,critical+.10)*(1-wave(time,critical+.10,critical+.29));
+        const camera=cameraAt(offset(roof,2.38+.10*recoil,1.49,-1.23),-1.55,-.15,47);
+        look(camera,offset(roof,.06,1.18,.38));
+        return {camera,aim:null,external:true};
+      }
+      const target=interpolate(launcher,wolfHit,.60*wave(time,critical,hitAt));
+      return {camera:ladderView(time,heli,offset(target,0,.24,-.58),1.5),aim:null,external:false};
+    }
     const bulletAge=clamp((time-critical)/(hitAt-critical));
     const currentMuzzle=carbineMuzzle(riderFoot(heli,time));
     const bulletOrigin=interpolate(currentMuzzle,shotOrigin,wave(time,critical+.125,critical+.18));
@@ -204,15 +221,15 @@
       }
       return {camera,external:true,aim:null,bulletAt,bulletOrigin};
     }
-    const rocket=inbound(time);
+    const rocket=inbound(time,missedIntercept,wolfFires);
     const firstTurn=wave(time,starts.S09,firstLaunch-.035);
     const reacquire=time>=107.61 && time<secondLaunch;
     const followRoof=wave(time,107.60,108.095);
     let target=interpolate(groundLook(starts.S09),roofHead,firstTurn);
     if (rocket?.miss) target=interpolate(launcher,missEnd,clamp(rocket.age-.015));
-    else if (rocket) target=interpolate(launcher,interceptEnd,clamp(rocket.age+.04));
+    else if (rocket) target=interpolate(launcher,rocket.end,clamp(rocket.age+.04));
     else if (reacquire) target=missEnd;
-    else if (time>=intercept && time<109.11) target=interpolate(interceptEnd,roofHead,wave(time,108.79,109.11));
+    else if (time>=intercept && time<109.11) target=interpolate(missedIntercept ? interceptHit : interceptEnd,roofHead,wave(time,missedIntercept ? 108.73 : 108.79,109.11));
     const zoom=6.9*wave(time,108.23,108.43)*(1-wave(time,108.81,109.12));
     const camera=ladderView(time,heli,target,4*(1-firstTurn)-zoom);
     if (reacquire) look(camera,roofHead,followRoof);
@@ -861,8 +878,8 @@
       rise:{x:-.92*Math.sin(angle),y:Math.cos(angle),z:.39*Math.sin(angle)},shade:1.28});
   }
 
-  function drawWolf(subjects,boxes,art,time) {
-    const age=time-hitAt;
+  function drawWolf(subjects,boxes,art,time,wolfFires) {
+    const age=wolfFires ? -Infinity : time-hitAt;
     const fall=ease((age-.05)/.55);
     const stage=age<0 ? 0 : fall<.997 ? 1 : 2;
     const detailed=Boolean(actorAssets.wolf);
@@ -895,7 +912,12 @@
         box(boxes,a.x,a.y,a.z,size,size*.71,size,"burgundy",1.28+i%3*.28,{yaw:theta});
       }
     }
-    for (const launchAt of [firstLaunch,secondLaunch]) {
+    if (wolfFires && time>=critical && time<critical+.21) {
+      const age=(time-critical)/.21;
+      const flash=.66+.96*(1-age);
+      sprite(subjects,fx.flame(Math.min(3,Math.floor(age*4))),launcher.x,launcher.y-.23,launcher.z,flash,flash*.82,{shade:1.55});
+    }
+    for (const launchAt of wolfFires ? [firstLaunch,secondLaunch,critical] : [firstLaunch,secondLaunch]) {
       if (time>=launchAt && time<launchAt+.17) fx.spark(subjects,launcher,.68,time);
     }
   }
@@ -930,7 +952,7 @@
       face(boxes,[[a.x,a.y,a.z],[b.x,b.y,b.z],[c.x,c.y,c.z]],"metal",1.32);
     }
     const tail=locate(-.71);
-    fx.tracer(subjects,locate(-1.43),tail,.23);
+    fx.tracer(subjects,locate(flight.closeAttack ? -1.88 : -1.43),tail,flight.closeAttack ? .41 : .23);
     fx.spark(subjects,tail,.32,time);
     for (let i=0;i<8;i++) {
       const old=amount-(i+.70)*.04;
@@ -1011,6 +1033,7 @@
     if (!(s.id in starts)) return null;
     const t=roadTime(s);
     const heli=aircraft(t);
+    const {rocketInterceptMissed,wolfShotMissed}=s.chapter ?? {};
     const boxes=[],subjects=[];
     const staticLayers=[{shapes:fx.cityGeometry(),after:0}];
     fx.addCityAtmosphere(subjects,t);
@@ -1030,7 +1053,7 @@
       aim=early ? near.aim : pointAim(groundLook(t),.51,.55);
       drawKamikazes(boxes,subjects,art,t);
     } else if (s.id==="S09") {
-      const plan=defenseView(t,heli);
+      const plan=defenseView(t,heli,rocketInterceptMissed,wolfShotMissed);
       ({camera,aim,external,bulletAt,bulletOrigin}=plan);
     } else {
       camera=farewell(t,heli);
@@ -1042,17 +1065,23 @@
     streetFires(subjects,t);
     drawLadder(boxes,heli,t,lowering);
     fx.helicopter(boxes,subjects,heli,t,0,friendlyHelicopter(),true);
-    if (s.id==="S08" || s.id==="S09") drawWolf(subjects,boxes,art,t);
+    if (s.id==="S08" || s.id==="S09") drawWolf(subjects,boxes,art,t,wolfShotMissed);
     if (s.id==="S09") {
-      const flight=inbound(t);
+      const flight=inbound(t,rocketInterceptMissed,wolfShotMissed);
       if (flight) missile(boxes,subjects,flight,t);
-      if (t>=interceptShot && t<intercept) {
+      if (!rocketInterceptMissed && t>=interceptShot && t<intercept) {
         const from=offset(firingEye(interceptShot),-.43,-.18,.19);
         const travel=(t-interceptShot)/(intercept-interceptShot);
         fx.tracer(subjects,interpolate(from,interceptEnd,Math.max(0,travel-.31)),interpolate(from,interceptEnd,travel),.041);
       }
-      if (t>=intercept && t<109.78) fx.impact(boxes,subjects,interceptEnd,t-intercept,2.38,true);
-      if (t>=critical && t<hitAt) bullet(subjects,bulletOrigin,bulletAt,t);
+      if (t>=intercept && t<109.78) {
+        fx.impact(boxes,subjects,rocketInterceptMissed ? interceptHit : interceptEnd,t-intercept,2.38,true);
+      }
+      if (wolfShotMissed && t>=hitAt) {
+        fx.impact(boxes,subjects,wolfHit,.065+s.damageAge,1.90,true);
+      } else if (!wolfShotMissed && t>=critical && t<hitAt) {
+        bullet(subjects,bulletOrigin,bulletAt,t);
+      }
     }
     if (s.id==="S10") groundFire(subjects,t,heli);
     camera.external=external;

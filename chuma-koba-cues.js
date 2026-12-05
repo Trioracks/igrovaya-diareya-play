@@ -130,7 +130,11 @@
     ]),
   ];
 
-  const api={handover,start,end,toStory,toMusic,phases,cockpit,street};
+  const branches=Object.freeze({
+    bladeHitAt:79.89, hatchHitAt:81.67, pursuitHitAt:92,
+    rifleHitAt:94.40, riflePickAt:94.86, spiderHitAt:97.31, wolfHitAt:111.44,
+  });
+  const api={handover,start,end,toStory,toMusic,phases,cockpit,street,branches};
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   else root.ChumaKobaCues=api;
 })(typeof globalThis==="undefined" ? window : globalThis);

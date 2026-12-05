@@ -223,19 +223,19 @@
       open:koba.toStory(open),close:koba.toStory(close),risk:true}),
   ));
   const controls = {
-    S01: [["jump","Прыгнуть"]],
-    S02: [["cockpit-impact","Ударить ногами"],["crowbar-pickup","Подобрать монтировку"]],
-    S03: [["street-crater","Уклониться от взрыва",true],["blade-step","Шагнуть на лопасть"]],
-    S04: [["jump","Прыгнуть в люк"]],
-    S05: [["crowbar-hit","Ударить паука",true],["crowbar-hit","Ударить второго паука",true,1]],
-    S06: [["rifle-pickup","Подобрать карабин"]],
-    S07: [["shoot","Стрелять в глаз",true,0,.26,-.245]],
-    S08: [["rope-grab","Схватить лестницу"],["shoot","Первая цепь",true,0,.035,.21],
-      ["shoot","Вторая цепь",true,1,.035,.20],["shoot","Третья цепь",true,2,.035,.21]],
-    S09: [["shoot","Перехватить ракету",true,0,.035,.18],["shoot","Стрелять в волка",false,1,.12]],
+    S02: [["cockpit-impact","Ударить ногами","cockpitCut"]],
+    S03: [["street-crater","Уклониться от взрыва","blastMissed"],["blade-step","Шагнуть на лопасть","bladeHit"]],
+    S04: [["jump","Прыгнуть в люк","hatchHit"]],
+    S05: [["crowbar-hit","Ударить паука"],["crowbar-hit","Ударить второго паука",null,1]],
+    S06: [["big-spider","Уклониться от паука","pursuitHit"],["rifle-pickup","Подобрать карабин","riflePickupHit",0,.035,-.005]],
+    S07: [["shoot","Стрелять в глаз","spiderShotMissed",0,.26,-.245]],
+    S08: [["shoot","Первая цепь",null,0,.035,.21],
+      ["shoot","Вторая цепь",null,1,.035,.20],["shoot","Третья цепь",null,2,.035,.21]],
+    S09: [["shoot","Перехватить ракету","rocketInterceptMissed",0,.035,-.005],
+      ["shoot","Стрелять в волка","wolfShotMissed",1,.12,-.08]],
   };
   const actionWindows=Object.freeze([...goblinWindows,...phases.flatMap(phase=>(controls[phase.id] ?? []).map(
-    ([event,label,risk=false,occurrence=0,lead=.035,impactOffset=0])=>{
+    ([event,label,outcome,occurrence=0,lead=.035,impactOffset=0])=>{
       const cue=event==="attack" ? phase.attackAt : event
         ? phase.marks?.filter(mark=>mark[2]===event)[occurrence]?.[0]
         : phase.scripted?.[0] ?? phase.automatic;
@@ -243,7 +243,7 @@
       const beat=koba.toMusic(cue);
       const at=impactOffset ? koba.toStory(beat+impactOffset) : cue;
       const close=beat-lead;
-      return Object.freeze({id:phase.id,label,risk,at,close:koba.toStory(close),
+      return Object.freeze({id:phase.id,label,risk:true,outcome,at,close:koba.toStory(close),
         open:koba.toStory(close-.74)});
     },
   ))].sort((a,b)=>a.open-b.open));
@@ -252,6 +252,15 @@
     if (!windowsByScene.has(window.id)) windowsByScene.set(window.id,[]);
     windowsByScene.get(window.id).push(window);
   }
+  const {bladeHitAt,hatchHitAt,pursuitHitAt,rifleHitAt,riflePickAt,spiderHitAt,wolfHitAt}=koba.branches;
+  const kobaContacts={
+    S03:[[bladeHitAt,"bladeHit",25]],
+    S04:[[hatchHitAt,"hatchHit",25]],
+    S06:[[pursuitHitAt,"pursuitHit",25,"spider-strike"],
+      [rifleHitAt,"riflePickupHit",20,"spider-strike"],[riflePickAt,"riflePickupHit",0,"rifle-pickup"]],
+    S07:[[spiderHitAt,"spiderShotMissed",100,"spider-strike"]],
+    S09:[[110.67,"wolfShotMissed",0,"rocket"],[wolfHitAt,"wolfShotMissed",100,"chain-blast"]],
+  };
   const fightSounds=new Set(["shoot","demon-death","demon-strike","shotgun-threat","shotgun-pump","extinguisher-blast"]);
 
   function create(scale = 1, initialScore = 0, { interactive=false, checkpoint } = {}) {
@@ -359,6 +368,17 @@
     }
 
     function applyWorldChange(phase, at, delta, sound) {
+      if (phase.id==="S06" && delta.riflePicked && chapter.riflePickupHit && at<koba.toStory(riflePickAt)*scale) return;
+      if (phase.id==="S07" && chapter.spiderShotMissed && (delta.spiderCriticalFired || delta.bigSpiderDead)) return;
+      if (phase.id==="S09") {
+        if (chapter.wolfShotMissed && (delta.roofShots===2 || delta.roofWolfDown)) return;
+        if (chapter.rocketInterceptMissed && delta.roofShots===1) return;
+        if (chapter.rocketInterceptMissed && delta.roofRocketIntercepted) {
+          emit(sound,at,phase.id);
+          takeDamage(at);
+          return;
+        }
+      }
       if (sound==="rotary-rail-shot") {
         if (livePlayer && (!rotaryHeld || !rounds || at<rotaryReadyAt)) return;
         fireRail(phase,at,delta.hit);
@@ -550,6 +570,17 @@
 
     function resolveWindow(phase,mark,at) {
       const pressed=taps.has(mark.at);
+      if (mark.outcome) {
+        if (pressed) {
+          if (mark.outcome==="blastMissed") chapter.blastDodged=true;
+          return;
+        }
+        missedCount++;
+        chapter[mark.outcome]=true;
+        if (mark.outcome==="cockpitCut" || mark.outcome==="blastMissed") takeDamage(at);
+        if (mark.outcome==="bladeHit" || mark.outcome==="hatchHit") emit("heli-burst",at,phase.id);
+        return;
+      }
       if (mark.kind==="kick") {
         if (pressed) applyAction(phase);
         else {
@@ -600,6 +631,11 @@
     function advanceWindows(phase,to,branch,assist) {
       const events=interactive && !assist
         ? (windowsByScene.get(phase.id) ?? []).map(mark=>({at:mark.at*scale,mark})) : [];
+      if (interactive && !assist) {
+        for (const [beat,flag,damage,sound] of kobaContacts[phase.id] ?? []) {
+          events.push({at:koba.toStory(beat)*scale,contact:{flag,damage,sound}});
+        }
+      }
       if (branch && phase.id==="foyerKick") {
         events.push({at:koba.toStory(goblinFights.foyerKick.recover)*scale,type:"shove"});
       }
@@ -610,6 +646,17 @@
         if (cue.at<=time || cue.at>to) continue;
         advancePhase(phase,cue.at,branch);
         if (cue.mark && !finishedFights.has(phase.id)) resolveWindow(phase,cue.mark,cue.at);
+        if (cue.contact && chapter[cue.contact.flag]) {
+          const {damage,sound}=cue.contact;
+          if (damage) {
+            if (sound) emit(sound,cue.at,phase.id);
+            takeDamage(cue.at,damage);
+          } else if (sound==="rifle-pickup") {
+            applyWorldChange(phase,cue.at,{riflePicked:true,equip:"rifle",ammo:6},sound);
+          } else {
+            emit(sound,cue.at,phase.id);
+          }
+        }
         if (cue.type==="shove" && Number.isFinite(neighborStrikeAt) && !hits) {
           neighborShoveAt=cue.at;
           applyAction(phase,"shove");

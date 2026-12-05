@@ -756,6 +756,53 @@
     }
   }
 
+  function lungeFrame(strike) {
+    if (strike>.89) return 3;
+    if (strike>.46) return 2;
+    return strike>.14 ? 1 : 0;
+  }
+
+  function chaseAttack(s,camera) {
+    const {pursuitHit,riflePickupHit}=s.chapter ?? {};
+    if (!pursuitHit && !riflePickupHit) return null;
+    const {pursuitHitAt,rifleHitAt}=globalThis.ChumaKobaCues.branches;
+    const time=s.musicTime;
+    const atPickup=riflePickupHit && time>=rifleHitAt-.30;
+    const age=time-(atPickup ? rifleHitAt : pursuitHitAt);
+    const lead=atPickup ? .295 : .25, tail=atPickup ? .29 : .34;
+    if (age<-lead-.00001 || age>=tail) return null;
+    const rearTurn=smooth((age+lead)/lead)*(1-smooth(age/tail));
+    const strike=smooth((age+lead*.73)/(lead*.73))*(1-smooth(age/(tail*.82)));
+    const source=atPickup ? {x:119.58,y:water,z:37.69} : pursuit(s.progress);
+    const contact=atPickup ? {x:121.28,y:water+.16,z:37.68}
+      : {x:camera.x+.13,y:water+.16,z:camera.z+1.58};
+    const pose=join(source,contact,strike);
+    pose.y+=.19*Math.sin(Math.PI*strike);
+    // Look back at the attacker, then regain the existing run or pickup camera.
+    aimAt(camera,{...pose,y:pose.y+1.16},rearTurn*.98);
+    camera.y+=rearTurn*(atPickup ? .22 : -.09);
+    camera.roll=(camera.roll ?? 0)+rearTurn*(atPickup ? -.13 : .09);
+    camera.fov=mix(camera.fov ?? 55,61,rearTurn);
+    return {pose,index:lungeFrame(strike)};
+  }
+
+  function missedEyeShot(s,out,subjects) {
+    const {spiderHitAt}=globalThis.ChumaKobaCues.branches;
+    const age=clamp((s.musicTime-spiderHitAt+.925)/.925);
+    const charge=smooth((age-.04)/.73), strike=smooth((age-.55)/.45);
+    const bite=s.failed ? smooth((s.damageAge ?? 0)/.24) : 0;
+    const pose={x:119.19+1.53*charge+.78*strike+.18*bite,
+      y:water+.10*charge+.48*Math.sin(Math.PI*strike*.79),z:mix(37.51,37.50,strike)};
+    const camera={...blocked,x:blocked.x+.34*charge,y:eye-.27*strike,z:blocked.z-.12*charge,
+      fov:mix(55,63,charge),roll:.086*strike};
+    aimAt(camera,{...pose,y:pose.y+mix(1.16,1.52,strike)},.90);
+    camera.kobaPose="lowered";
+    const frame=bite>.42 && bite<.88 ? 2 : lungeFrame(.61*charge+.39*strike);
+    spiderImage(subjects,out,pose,camera,1,frame);
+    if (age>.37 && age<.91) splash(out,pose.x-.23,pose.z,1.12,fract(age*4.4));
+    return {camera};
+  }
+
   function aimRifle(at,extra={}) {return {...at,width:.14,height:.12,...extra};}
 
   function critCamera(p,out,subjects,art) {
@@ -827,18 +874,27 @@
     const {id}=s, p=clamp(s.progress);
     const cachedBase=id==="S04" || id==="S05";
     const out=cachedBase ? [] : boxes.slice(), subjects=[];
+    const missedShot=id==="S07" && s.chapter?.spiderShotMissed;
+    const delayedPickup=id==="S06" && s.chapter?.riflePickupHit;
+    const pickupAge=delayedPickup ? s.musicTime-globalThis.ChumaKobaCues.branches.riflePickAt : null;
     let view;
     switch (id) {
       case "S05": view={camera:route(sewersRun,p)}; break;
       case "S06": view={camera:route(returnRun,p)}; break;
-      case "S07": view=critCamera(p,out,subjects,art); break;
+      case "S07": view=missedShot ? missedEyeShot(s,out,subjects) : critCamera(p,out,subjects,art); break;
       default: view={camera:{...entry}};
     }
     const {camera}=view;
     const combat=id==="S05", shot=id==="S07";
     const step=combat ? .68 : id==="S06" && p<.61 ? .95 : 0;
     camera.y+=Math.sin(p*PI)*step*.035*Math.sin(p*PI*48);
-    camera.roll=(id==="S06" ? .046 : .019)*Math.sin(p*PI)*Math.sin(p*26);
+    camera.roll=(camera.roll ?? 0)+(id==="S06" ? .046 : .019)*Math.sin(p*PI)*Math.sin(p*26);
+    const attack=id==="S06" ? chaseAttack(s,camera) : null;
+    if (delayedPickup && pickupAge>=-.24 && pickupAge<.38) {
+      const bend=smooth((pickupAge+.24)/.18)*(1-smooth((pickupAge-.03)/.35));
+      camera.y-=.24*bend;
+      aimAt(camera,{...rifleDrop,y:rifleDrop.y+.18},.98*bend);
+    }
     camera.fov??=55;
     camera.motion=step;
     camera.dusk=.91;
@@ -859,11 +915,14 @@
         view.aim=aimRifle(spot,{height:.30});
       }
     }
-    if (combat && p>.74 || id==="S06" || shot) giant(out,subjects,sprites,camera,id,p,shot ? smooth((p-.333)/.254) : 0);
+    if (attack) spiderImage(subjects,out,attack.pose,camera,1,attack.index);
+    else if (!missedShot && (combat && p>.74 || id==="S06" || shot)) {
+      giant(out,subjects,sprites,camera,id,p,shot ? smooth((p-.333)/.254) : 0);
+    }
     if (id==="S06" || shot) {
       soldier(out,subjects,sprites,art);
-      if (id==="S06" && p>.55 && p<.75) {
-        const held=smooth((p-.616)/.026);
+      if (id==="S06" && (delayedPickup ? pickupAge>-.49 && pickupAge<.36 : p>.55 && p<.75)) {
+        const held=delayedPickup ? smooth((pickupAge+.10)/.10) : smooth((p-.616)/.026);
         const pickup=globalThis.ChumaKobaViewmodels?.pickup("rifle");
         const sway=.13*Math.sin(p*15)*(1-held);
         const lean=.18+.49*held;
@@ -885,13 +944,13 @@
           else gun(out,[item.x+.18,item.y,item.z-.64],sway,undefined,1.27);
         }
         const points=viewmodels?.riflePoints;
-        if (p>.585 && points) {
+        if ((delayedPickup ? pickupAge>-.25 : p>.585) && points) {
           view.pickup={muzzle:atTexel(...points.muzzle),grip:atTexel(...points.grip)};
           view.aim=view.pickup.grip;
         }
       }
     }
-    if (shot) sprite(subjects,patchOfSky(),111.6,11.50,18.55,38,35,
+    if (shot && !missedShot) sprite(subjects,patchOfSky(),111.6,11.50,18.55,38,35,
       {sideX:1,sideZ:0,rise:{x:0,y:0,z:1},shade:1.04});
     waterGlints(out,Number.isFinite(s.musicTime) ? s.musicTime : 0);
     const result={camera,boxes:out,subjects,aim:view.aim,pickup:view.pickup,external:Boolean(view.external)};

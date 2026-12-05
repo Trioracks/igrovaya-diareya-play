@@ -288,7 +288,9 @@
     if (phase && Number.isFinite(time)) {
       for (const [markTime,,action] of phase.marks) {
         if (!pattern.test(action)) continue;
-        const age=time-cues.toMusic(markTime);
+        const contact=s.id==="S06" && s.chapter?.riflePickupHit && action==="rifle-pickup"
+          ? cues.branches.riflePickAt : cues.toMusic(markTime);
+        const age=time-contact;
         if (age>=-lead && age<tail) return age;
       }
     }
