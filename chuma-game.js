@@ -49,6 +49,7 @@
   let view, art, opening, street, streetAudio, shotEffects, run, perfect, animation, trigger;
   let shotHistory;
   let reloadFrame = null;
+  let rotaryControl = null;
   const pendingShots = [];
   const repeatShotInterval = 145;
   let lastShotFrame = -Infinity, lastFreeShot = 0;
@@ -645,15 +646,20 @@
     view.draw(camera,subjects,boxes,true,scene.staticLayers);
     ctx.clearRect(0,0,width,height);
     if (!reducedMotion.matches) window.ChumaDefeat.paintHitGlitch(ctx,world,s.damageAge);
-    const showing = interactive && stage.dataset.state === "running" && s.pending && !scene.external;
+    const rotaryPrompt = s.rotaryPrompt && !scene.external;
+    const showing = interactive && stage.dataset.state === "running" && !scene.external && (s.pending || rotaryPrompt);
     tapHint.hidden = !showing;
+    if (!rotaryPrompt && rotaryControl !== null) stopRotary();
     if (showing) {
-      if (tapLabel.textContent !== "TAP") tapLabel.textContent = "TAP";
+      const label = rotaryPrompt ? "Держи TAP" : "TAP";
+      if (tapLabel.textContent !== label) tapLabel.textContent = label;
       tapHint.dataset.action = "";
       tapHint.dataset.status = "";
-      tapHint.dataset.window = "tap";
-      tapHint.style.left = "50%";
-      tapHint.style.top = "46%";
+      tapHint.dataset.window = rotaryPrompt ? "hold" : "tap";
+      if (rotaryPrompt) tapHint.dataset.holding = String(s.rotaryHeld);
+      else delete tapHint.dataset.holding;
+      tapHint.style.left = rotaryPrompt ? "77%" : "50%";
+      tapHint.style.top = rotaryPrompt ? "68%" : "46%";
     }
     if (!scene.external && !s.failed) {
       opening.drawPerfectWeapon(ctx,s,s.shotAge < .34 ? crosshair : aim,camera,reducedMotion.matches,map,scene.screenBlood ?? 0,art);
@@ -1066,7 +1072,26 @@
     reloadFrame = requestAnimationFrame(reloadTick);
   }
 
+  function rotaryInputTime() {
+    const scale=run.timeline[4].start/level.prologue.landAt;
+    return music.toStory(songTime()/scale)*scale;
+  }
+
+  function startRotary(control) {
+    if (rotaryControl !== null || stage.dataset.state !== "running" || !perfect?.snapshot().rotaryPrompt) return false;
+    if (!perfect.setRotaryHeld(true,rotaryInputTime())) return false;
+    rotaryControl=control;
+    return true;
+  }
+
+  function stopRotary(at) {
+    if (rotaryControl === null) return;
+    rotaryControl=null;
+    perfect?.setRotaryHeld(false,at);
+  }
+
   function stopTrigger() {
+    stopRotary();
     if (!trigger) return;
     cancelAnimationFrame(trigger.frame);
     trigger = null;
@@ -1105,11 +1130,14 @@
   resumeButton.addEventListener("click", begin);
   replay.addEventListener("click", begin);
   tapHint.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0 || tapHint.dataset.window !== "tap") return;
+    if (!event.isPrimary || event.button !== 0) return;
+    const mode=tapHint.dataset.window;
+    if (mode!=="tap" && mode!=="hold") return;
     event.preventDefault();
     // Keep the release on this button even if the action hides the prompt.
     if (event.isTrusted) tapHint.setPointerCapture(event.pointerId);
-    act();
+    if (mode==="hold") startRotary(event.pointerId);
+    else act();
   });
   tapHint.addEventListener("click", event => {
     if (event.detail === 0 && tapHint.dataset.window === "tap") act();
@@ -1121,10 +1149,14 @@
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=flight-audio"));
+  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=encounters"));
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();
+    if (startRotary(event.pointerId)) {
+      if (event.isTrusted) overlay.setPointerCapture(event.pointerId);
+      return;
+    }
     actionDown(event.pointerId);
   });
   function canTapStoryOrReload() {
@@ -1144,7 +1176,9 @@
       }
       return;
     }
-    if (event.code === "Escape" && stage.dataset.state === "running") {
+    if ((event.code==="Space" || event.code==="Enter") && startRotary(event.code)) {
+      event.preventDefault();
+    } else if (event.code === "Escape" && stage.dataset.state === "running") {
       event.preventDefault();
       pause();
     } else if (event.code === "Tab" && !event.shiftKey && stage.dataset.state === "running" &&
@@ -1159,12 +1193,14 @@
       act(false,true);
     }
   });
-  for (const type of ["pointerup","pointercancel"]) {
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
     document.addEventListener(type, event => {
+      if (rotaryControl===event.pointerId) stopRotary(rotaryInputTime());
       if (trigger?.control === event.pointerId) stopTrigger();
     });
   }
   document.addEventListener("keyup", event => {
+    if (rotaryControl===event.code) stopRotary(rotaryInputTime());
     if (trigger?.control === event.code) stopTrigger();
   });
   window.addEventListener("blur",stopTrigger);

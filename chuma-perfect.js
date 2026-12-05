@@ -153,11 +153,18 @@
   }));
 
   const fight = phases.filter(phase => /^B0[1-5]$/.test(phase.id));
+  const cover=fight.at(-1);
+  const playerCounters=new Set([2,4,6,8,11,13]);
+  const rotaryRailSounds=new Set(["rotary-rail-shot","heli-metal","rotary-lower","rotary-reload","rotary-loaded"]);
+  const fightPhase = at => fight.find(entry=>entry.start<=at && at<entry.end);
   function combatMark(musicAt, type, delta={}) {
     const at=koba.toStory(musicAt);
-    const phase=fight.find(entry=>entry.start<=at && at<entry.end);
-    phase?.marks.push([at,delta,type]);
-    return phase;
+    fightPhase(at)?.marks.push([at,delta,type]);
+  }
+
+  function helicopterInSight(at) {
+    const facing=(at-cover.start)/(cover.end-cover.start);
+    return facing<.43 || facing>.80;
   }
 
   for (const [index,at] of [52.39,52.96,53.42,53.90,54.38,54.87,55.38,55.94,56.52,57.73,58.17,58.70,59.22,59.69,60.18].entries()) {
@@ -167,9 +174,7 @@
   const fightEnd=koba.toMusic(fight.at(-1).end);
   for (let at=52.53, left=automaticMagazine; at<fightEnd;) {
     const time=koba.toStory(at);
-    const covering=fight.find(phase=>phase.id==="B05");
-    const facing=(time-covering.start)/(covering.end-covering.start);
-    const hit=facing<.43 || facing>.80;
+    const hit=helicopterInSight(time);
     combatMark(at,"rotary-rail-shot",{hit});
     if (hit) combatMark(at+automaticTiming.flight,"heli-metal");
     left--;
@@ -184,6 +189,14 @@
     left=automaticMagazine;
   }
   fight.forEach(phase=>phase.marks.sort((a,b)=>a[0]-b[0]));
+  const liveFightMarks=new Map(fight.map(phase=>
+    [phase.id,phase.marks.filter(([, ,sound])=>!rotaryRailSounds.has(sound))]));
+  for (let beat=52.53; beat<fightEnd; beat+=automaticTiming.interval) {
+    const at=koba.toStory(beat);
+    const phase=fightPhase(at);
+    if (phase) liveFightMarks.get(phase.id).push([at,{hit:helicopterInSight(at)},"rotary-rail-shot"]);
+  }
+  for (const marks of liveFightMarks.values()) marks.sort((a,b)=>a[0]-b[0]);
 
   // The time of a missed attack is on the music clock. A shot interrupts the
   // current encounter, and its later attack window disappears.
@@ -257,7 +270,8 @@
     let weapon = "pistol", equippedAt = -Infinity;
     let pickupItem = null, pickupAt = -Infinity, barrel = null;
     let autoReloadAt=-Infinity, glassAt=-Infinity, airframeHits=0, automaticTarget=null;
-    const airframeTrail=[], counterTrail=[];
+    let rotaryHeld=false, rotaryReadyAt=-Infinity;
+    const airframeTrail=[], counterTrail=[], rotaryEffects=[];
     const collect = (item,at) => { pickupItem=item; pickupAt=at; };
     const storedRounds = {};
     let liftUnlocked = false;
@@ -297,6 +311,8 @@
     const held = () => false;
     const reloadReady = () => false;
     const complete = () => time >= phases.at(-1).end * scale;
+    const rotaryAvailable = () => interactive && !failed() && weapon==="rotary" &&
+      chapter.helicopterEngaged && liveFightMarks.has(current().id);
     const emit = (type, at, id = current().id) => events.push({ type, time: at, id, weapon: type === "shoot" ? "pistol" : "hands" });
 
     function takeDamage(at,amount=25) {
@@ -344,8 +360,10 @@
 
     function applyWorldChange(phase, at, delta, sound) {
       if (sound==="rotary-rail-shot") {
+        if (livePlayer && (!rotaryHeld || !rounds || at<rotaryReadyAt)) return;
         fireRail(phase,at,delta.hit);
         automaticTarget=delta.hit ? airframeHits : null;
+        if (livePlayer) queueRotaryEffects(at,delta.hit);
         return;
       }
       if (sound==="heli-metal") {
@@ -357,13 +375,16 @@
       if (sound==="rotary-lower") { autoReloadAt=at; return; }
       if (sound==="rotary-loaded") { rounds=automaticMagazine; return; }
       if (sound==="heli-counter") {
-        counterTrail.push({id:phase.id,p:progressAt(phase,at/scale),at,index:delta.index});
+        const targetsPlayer=livePlayer && rotaryAvailable() && !rotaryHeld && playerCounters.has(delta.index);
+        counterTrail.push({id:phase.id,p:progressAt(phase,at/scale),at,index:delta.index,targetsPlayer});
         emit("heli-burst",at,phase.id);
         return;
       }
       if (sound==="heli-window" || sound==="heli-wall") {
         if (sound==="heli-window") { glassAt=at; chapter.kitchenGlassBroken=true; }
         emit(sound,at,phase.id);
+        const counter=counterTrail.at(-1);
+        if (livePlayer && counter?.index===delta.index && counter.targetsPlayer) takeDamage(at,16);
         return;
       }
       const {equip,ammo,...world}=delta;
@@ -398,6 +419,24 @@
       } else if (sound) emit(sound, at, phase.id);
     }
 
+    function queueRotaryEffects(at,hit) {
+      const beat=koba.toMusic(at/scale);
+      const later=seconds=>koba.toStory(beat+seconds)*scale;
+      if (hit) rotaryEffects.push({at:later(automaticTiming.flight),sound:"heli-metal"});
+      if (rounds) return;
+      autoReloadAt=at;
+      rotaryEffects.push({at:later(automaticTiming.sound),sound:"rotary-reload"},
+        {at:later(automaticTiming.load),sound:"rotary-loaded"});
+      rotaryReadyAt=later(automaticTiming.end);
+    }
+
+    function playRotaryEffects(phase,to) {
+      while (rotaryEffects[0]?.at<=to) {
+        const {at,sound}=rotaryEffects.shift();
+        applyWorldChange(phase,at,{},sound);
+      }
+    }
+
     function advanceRail(phase, from, to, branch) {
       const crossed = at => from < at && at <= to;
       const soundAt = phase.sound?.[0] * scale;
@@ -405,18 +444,26 @@
       const start = phase.automatic * scale;
       const playerReload=livePlayer && phase.id==="F04F";
       if (!branch && !playerReload && crossed(start)) actionAt = start;
-      for (const [seconds, delta, sound, action] of phase.marks ?? []) {
+      const marks=livePlayer && liveFightMarks.get(phase.id) || phase.marks;
+      for (const [seconds, delta, sound, action] of marks ?? []) {
         const at = seconds * scale;
         if (branch && fightSounds.has(sound)) continue;
         if (playerReload && sound==="reload") continue;
         if (crossed(at) || phase.id==="B11" && at===from && !chapter.controllingKoba) {
+          if (livePlayer) playRotaryEffects(phase,at);
           if (action || phase.id.startsWith("S") && ["rifle-bolt","rope-grab","cockpit-impact"].includes(sound)) {
             actionAt=at;
             chapter.kobaAction=sound;
           }
           applyWorldChange(phase, at, delta, sound);
+          if (failed()) {
+            time=at;
+            rotaryHeld=false;
+            return;
+          }
         }
       }
+      if (livePlayer) playRotaryEffects(phase,to);
     }
 
     function fireRail(phase, at, hit=true, sceneState, stray=false) {
@@ -586,12 +633,21 @@
         if (failed()) return;
         if (to < phase.end * scale || index === phases.length - 1) return;
         index++;
+        if (rotaryHeld && !rotaryAvailable()) rotaryHeld=false;
         hits = 0;
         actionAt = -Infinity;
         encounterDefeatedAt=-Infinity;
         encounterPassedAt=-Infinity;
         chapter.kobaAction=null;
       }
+    }
+
+    function setRotaryHeld(held,at=time) {
+      if (!interactive || failed()) return false;
+      if (at>time) advance(at);
+      if (held && !rotaryAvailable()) return false;
+      rotaryHeld=held;
+      return true;
     }
 
     function fire(at) {
@@ -688,6 +744,7 @@
         automaticReload:weapon==="rotary" && reloadAge<automaticTiming.end ? reloadAge : null,
         automaticShotAge:weapon==="rotary" ? musicAge(lastShotAt) : Infinity,automaticTarget,
         airframeHits,airframeTrail:recentTrail(airframeTrail,1.10,11),counterTrail:recentTrail(counterTrail,.70,3),
+        rotaryHeld,rotaryPrompt:rotaryAvailable(),
         bossGlassAge:musicAge(glassAt),
         pickupItem, pickupAge:(time-pickupAt)/scale,
         action: phase.id.startsWith("S") ? chapter.kobaAction
@@ -715,7 +772,7 @@
       ({score,tapCount,missedCount}=checkpoint);
       kobaCheckpoint=checkpoint;
     }
-    return { advance, tap, fire, reload, advanceReload, snapshot, takeEvents: () => events.splice(0) };
+    return { advance, tap, fire, reload, advanceReload, setRotaryHeld, snapshot, takeEvents: () => events.splice(0) };
   }
 
   const api = { phases, actionWindows, create, reloadDuration, interactionTiming, doorTiming, stairFight, shotgunTiming, automaticTiming };

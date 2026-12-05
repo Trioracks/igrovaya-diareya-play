@@ -244,7 +244,10 @@
     ].map(([spawn, entry, x, y, windup, interval, enterDuration], index) => ({
       id: "jungle-soldier-" + entry + "-" + (index + 1), kind: "soldier", legs: 1,
       spawn, entry, x, y, windup, interval, enterDuration,
-    })),
+    })).concat({
+      id: "jungle-soldier-runner", kind: "soldier", entry: "runner",
+      spawn: 33.63, time: 34.50, speed: 340, shotAt: 34.54, interval: .036,
+    }),
   };
   const olympusClouds = [
     { start: 35.68, end: 36.12, y: 134, kind: "cloud", coins: [35.79, 35.99] },

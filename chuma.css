@@ -105,6 +105,22 @@ button:hover { color: #fff0b0; background: #38442a; }
   text-shadow: 0 2px #251919, 2px 2px #251919, -2px 0 #251919;
 }
 .tap-hint[data-window="tap"]:hover { background: transparent; }
+.tap-hint[data-window="hold"] {
+  font-size: clamp(14px, 3.2cqw, 34px);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  white-space: nowrap;
+  padding: .5em .65em;
+  border: 2px solid #f4dfb8;
+  background: #231818e8;
+  text-shadow: 0 2px #251919;
+}
+.tap-hint[data-window="hold"][data-holding="true"] {
+  color: #ffce70;
+  border-color: #ffce70;
+  background: #4a2d21;
+}
 .tap-hint[data-status]:not([data-status=""]) {
   font-size: clamp(13px, 3.0cqw, 35px);
   text-shadow: 0 2px #251919, 1px 0 #251919, -1px 0 #251919;

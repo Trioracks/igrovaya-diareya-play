@@ -22,15 +22,29 @@
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
     };
-    function pose(x, y, hop, facing, hurt = false) {
+    function pose(x, y, hop, facing, hurt = false, stride) {
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
       ctx.scale(facing, 1);
       const { image, leg: [outline, shade, light] } = hurt ? wounded : standing;
-      // The source uses 32×32 cells. Assemble a single support leg below the jacket.
-      const frame = hop > .45 ? 1 : 0;
+      // The source uses 32×32 cells. Assemble the feet below the jacket.
+      const running = stride !== undefined;
+      const frame = Number(running ? stride > 0 : hop > .45);
       const lean = hop > .5 ? 1 : 0;
       ctx.drawImage(image, frame * 32, 0, 32, 28, -16 + lean, -36, 32, 28);
+      if (running) {
+        const swing = Math.round(stride * 7);
+        const trailingFoot = Math.round(Math.abs(stride) * 5);
+        box(-3 - swing, -9, 4, 8 - trailingFoot, outline);
+        box(-2 - swing, -9, 2, 6 - trailingFoot, shade);
+        box(-4 - swing, -3 - trailingFoot, 6, 2, outline);
+        box(-1 + swing, -9, 4, 9, outline);
+        box(swing, -9, 2, 6, shade);
+        box(1 + swing, -8, 1, 4, light);
+        box(-2 + swing, -2, 6, 2, outline);
+        ctx.restore();
+        return;
+      }
       const tuck = hop > .25 ? 2 : 0;
       // Extend one readable supporting shin; keep the jacket, hands and original shading.
       box(-2 + tuck, -9 - tuck, 5, 9, outline);
@@ -124,14 +138,25 @@
       if (time >= chart.jungleCombat.end) return;
       for (const soldier of chart.jungleCombat.soldiers) {
         if (time < soldier.spawn) continue;
-        const facing = soldier.x < HERO_X ? 1 : -1;
+        const running = soldier.entry === "runner";
+        const facing = !running && soldier.x < HERO_X ? 1 : -1;
         const outcome = state.outcomes.get(soldier.id);
         if (outcome?.kind === "shot") {
           casualty(outcome, soldier, facing, time, chart.terrain);
           continue;
         }
-        if (outcome || time - soldier.spawn > .46) continue;
-        const position = junglePosition(soldier, time);
+        if (outcome || (!running && time - soldier.spawn > .46)) continue;
+        const position = junglePosition(soldier, time, chart.terrain);
+        if (running) {
+          const { x, y, stride } = position;
+          if (x < -36) continue;
+          const dust = ((time - soldier.spawn) * 13) % 1;
+          box(x - 9, y, 18, 2, "#364438");
+          box(x + 12 + dust * 13, y - 1 - dust * 4, 4, 2, "#a38554");
+          box(x + 21 + dust * 9, y - dust * 4, 3, 1, "#c6a96a");
+          pose(x, y, 0, facing, false, stride);
+          continue;
+        }
         if (soldier.entry !== "tree") box(position.x - 7, soldier.y, 13, 2, "#364438");
         pose(position.x, position.y, position.hop, facing);
         leaves(soldier, position, time);

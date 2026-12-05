@@ -570,3 +570,60 @@ test("the faster foyer and slower lift share the Goblin route without a jump in 
   }
   assert.equal(at("B11"), 68.66);
 });
+
+function liveHelicopterFight(scale=1) {
+  const game=create(scale,0,{interactive:true});
+  const time=music=>koba.toStory(music)*scale;
+  const advance=music=>game.advance(time(music));
+  game.advance(time(51.9),{assist:true});
+  game.takeEvents();
+  return {game,time,advance};
+}
+
+test("Interactive minigun stays quiet until held and the first exposed hit costs health on contact", () => {
+  const {game,advance}=liveHelicopterFight();
+  advance(53.41);
+  assert.equal(game.takeEvents().some(event=>event.weapon==="rotary"),false);
+  assert.equal(game.snapshot().rotaryPrompt,true);
+  assert.equal(game.snapshot().rounds,26);
+  assert.equal(game.snapshot().airframeHits,0);
+  advance(53.48);
+  assert.equal(game.snapshot().counterTrail.at(-1).targetsPlayer,true);
+  assert.equal(game.snapshot().health,100);
+  advance(53.54);
+  assert.equal(game.snapshot().health,84);
+  assert.equal(game.snapshot().damageTaken,16);
+});
+
+test("The held minigun suppresses counterfire, stops on release and automatically reloads on empty", () => {
+  const {game,time,advance}=liveHelicopterFight(.97);
+  assert.equal(game.setRotaryHeld(true,time(52.22)),true);
+  advance(53.62);
+  assert.equal(game.snapshot().rotaryHeld,true);
+  assert.equal(game.snapshot().held,false);
+  assert.equal(game.snapshot().health,100);
+  assert.ok(game.snapshot().airframeHits>0);
+  assert.ok(game.snapshot().rounds<26);
+  assert.equal(game.setRotaryHeld(false,time(53.62)),true);
+  game.takeEvents();
+  const remaining=game.snapshot().rounds;
+  advance(54.55);
+  assert.equal(game.snapshot().rotaryHeld,false);
+  assert.equal(game.snapshot().rounds,remaining);
+  assert.equal(game.takeEvents().some(event=>event.weapon==="rotary"),false);
+  assert.equal(game.snapshot().health,84);
+  assert.equal(game.setRotaryHeld(true,time(54.56)),true);
+  advance(58.07);
+  const events=game.takeEvents();
+  assert.ok(events.some(event=>event.type==="rotary-reload"));
+  assert.ok(events.some(event=>event.weapon==="rotary" &&
+    event.time>events.find(cue=>cue.type==="rotary-reload").time));
+  assert.equal(game.snapshot().health,84);
+  advance(60.66);
+  assert.equal(game.snapshot().rotaryPrompt,false);
+  assert.equal(game.snapshot().rotaryHeld,false);
+  assert.equal(game.setRotaryHeld(true,time(60.66)),false);
+  advance(66.80);
+  assert.equal(game.snapshot().chapter.helicopterDead,true);
+  assert.equal(game.snapshot().chapter.bossHp,0);
+});

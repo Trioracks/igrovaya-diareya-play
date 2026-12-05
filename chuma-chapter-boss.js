@@ -854,8 +854,13 @@
   }
 
   function counterStrikes(boxes,subjects,events,camera,time) {
-    for (const {id,p,at,index,age} of events) {
+    for (const {id,p,at,index,age,targetsPlayer} of events) {
       const source=airframePoint(hover(id,p),at,126,54);
+      if (targetsPlayer && age>=0 && age<.11) {
+        const goal=screenOffset(camera,screenCenter(camera,.42),9,7);
+        const flight=age/.11;
+        tracer(subjects,point(source,goal,Math.max(0,flight-.22)),point(source,goal,flight),.083);
+      }
       const hit=counterTarget(id,index);
       if (age<.28) {
         spark(subjects,source,(.64+.24*Math.sin(age*153)**2)*(1-age/.38),time);

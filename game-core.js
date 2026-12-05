@@ -14,8 +14,8 @@
   const RESPAWN_GUARD = 2;
   const CLEAR_REWARD = { barrier: 40, gate: 45, debris: 50, gopnik: 25, double: 40, worker: 25, machinePart: 40, pumpkin: 50, fireSkull: 40, groundFire: 50, fireHoop: 200 };
   const TOLERANCE = 1e-7;
-  const OBSTACLE = { gopnik: 22, double: 24, debris: 17, barrier: 16, gate: 24, worker: 22, machinePart: 17, pumpkin: 20, fireSkull: 25, groundFire: 17 };
-  const CONTACT_RADIUS = { debris: 12, barrier: 11, gate: 10, gopnik: 7, double: 7, worker: 7, machinePart: 9, pumpkin: 10, fireSkull: 14, groundFire: 12 };
+  const OBSTACLE = { gopnik: 22, double: 24, debris: 17, barrier: 16, gate: 24, worker: 22, machinePart: 17, pumpkin: 20, fireSkull: 25, groundFire: 17, soldier: 27 };
+  const CONTACT_RADIUS = { debris: 12, barrier: 11, gate: 10, gopnik: 7, double: 7, worker: 7, machinePart: 9, pumpkin: 10, fireSkull: 14, groundFire: 12, soldier: 10 };
   const ONCOMING_SPEED = { gopnik: 42 };
 
   // Some media backends publish currentTime in ~40 ms steps. Advance between
@@ -118,8 +118,13 @@
     };
   }
 
-  function junglePosition(soldier, time) {
+  function junglePosition(soldier, time, terrain) {
     const age = Math.max(0, time - soldier.spawn);
+    if (soldier.entry === "runner") {
+      const x = HERO_X + (soldier.time - time) * soldier.speed;
+      const y = streetHeight(terrain, time + (x - HERO_X) / SPEED);
+      return { x, y, stride: Math.sin(age * 20 * Math.PI) };
+    }
     const landing = soldier.enterDuration ?? .22;
     const towardHero = soldier.x < HERO_X ? 1 : -1;
     if (age < landing) {
@@ -168,6 +173,8 @@
     state.hoopBonus = null;
     const villageWalkers = chart.villageAttack ? chart.objects.filter(object =>
       object.look === "village" && object.kind === "gopnik" && object.variant !== "pig-keeper") : [];
+    const jungleRunner = chart.jungleCombat?.soldiers.find(soldier => soldier.entry === "runner");
+    let jungleRunnerCleared = false;
     let nextShot = 0;
     state.shot = { active: false, time: -Infinity, facing: 1 };
     // A beat-sized hop keeps the original apex and lands before the next drum hit.
@@ -314,12 +321,31 @@
       }
     }
 
-    function updateJungle() {
+    function updateJungleRunner(previous) {
+      if (!jungleRunner || jungleRunnerCleared || state.recoverAt !== Infinity || state.outcomes.has(jungleRunner.id)) return;
+      const halfWindow = CONTACT_RADIUS.soldier / jungleRunner.speed;
+      const exit = jungleRunner.time + halfWindow;
+      if (state.time < jungleRunner.time - halfWindow || previous >= exit) return;
+
+      const { y } = junglePosition(jungleRunner, state.time, chart.terrain);
+      if (state.time < exit && touchingHeight(jungleRunner, y)) {
+        bump(jungleRunner);
+        return;
+      }
+      if (state.time >= exit && !state.surface && state.y <= y - OBSTACLE.soldier + 3 &&
+          state.jumpAt >= jungleRunner.time - flightTime && state.jumpAt < jungleRunner.time) {
+        jungleRunnerCleared = true;
+      }
+    }
+
+    function updateJungle(previous) {
       const combat = chart.jungleCombat;
       if (!combat) return;
       const shot = state.shot;
       shot.active = state.time >= combat.start && state.time < combat.end && state.recoverAt === Infinity;
-      if (state.time < combat.start || state.time >= (combat.bombs?.[0]?.start ?? combat.helicopterStart)) {
+      if (shot.active) updateJungleRunner(previous);
+      const bombing = state.time >= (combat.bombs?.[0]?.start ?? combat.helicopterStart);
+      if (state.time < combat.start || state.time >= combat.end || (bombing && !jungleRunnerCleared)) {
         shot.facing = 1;
         shot.aimX = null;
         return;
@@ -329,11 +355,13 @@
       while (nextShot < combat.soldiers.length * combat.roundsPerBurst) {
         const soldier = combat.soldiers[Math.floor(nextShot / combat.roundsPerBurst)];
         const round = nextShot % combat.roundsPerBurst;
-        const time = soldier.spawn + (soldier.windup ?? combat.windup) + round * (soldier.interval ?? combat.interval);
+        const firstRound = soldier.shotAt ?? (soldier.spawn + (soldier.windup ?? combat.windup));
+        const time = firstRound + round * (soldier.interval ?? combat.interval);
         if (time > state.time + TOLERANCE) break;
         nextShot++;
-        if (state.recoverAt !== Infinity || state.outcomes.has(soldier.id)) continue;
-        const { x, y } = junglePosition(soldier, time);
+        if (state.recoverAt !== Infinity || state.outcomes.has(soldier.id) ||
+            (soldier === jungleRunner && !jungleRunnerCleared)) continue;
+        const { x, y } = junglePosition(soldier, time, chart.terrain);
         if (shot.targetId !== soldier.id) events.push({ kind: "jungle-burst", time });
         Object.assign(shot, { targetId: soldier.id, time, x, y: y - 16 });
         if (round === combat.roundsPerBurst - 1) {
@@ -343,11 +371,13 @@
       }
 
       const next = combat.soldiers[Math.floor(nextShot / combat.roundsPerBurst)];
-      if (next && next.spawn <= state.time && !state.outcomes.has(next.id)) {
-        const position = junglePosition(next, state.time);
+      if (next && next.spawn <= state.time && !state.outcomes.has(next.id) &&
+          (next !== jungleRunner || jungleRunnerCleared)) {
+        const position = junglePosition(next, state.time, chart.terrain);
         shot.aimX = position.x;
         shot.aimY = position.y - 16;
-        if (state.recoverAt === Infinity && Math.abs(position.x - HERO_X) < 9 && Math.abs(position.y - state.y) < 22) bump(next);
+        if (next !== jungleRunner && state.recoverAt === Infinity &&
+            Math.abs(position.x - HERO_X) < 9 && Math.abs(position.y - state.y) < 22) bump(next);
       } else if (state.time - shot.time < .10) {
         shot.aimX = shot.x;
         shot.aimY = shot.y;
@@ -516,7 +546,7 @@
           updateMotion(dt);
           if (state.recoverAt === Infinity && state.lives > 0) updateObjects();
         }
-        updateJungle();
+        updateJungle(previous);
         updatePigRide(previous);
         updateFinale(previous);
       }
