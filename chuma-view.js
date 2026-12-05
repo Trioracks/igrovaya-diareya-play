@@ -870,6 +870,8 @@
     const spriteBuffer = toBuffer(gl, new Float32Array([-0.5, 0, 0.5, 0, -0.5, 1, 0.5, 1]));
     const movingBuffer = toBuffer(gl, 0, gl.DYNAMIC_DRAW);
     const movingVertices = [];
+    const previousBoxes = [];
+    const previousGlass = [];
     const repeatedMeshes = new WeakMap();
     const staticGeometry = new Map();
     let movingData = new Float32Array(0);
@@ -1075,16 +1077,15 @@
       }
     }
 
-    function appendVisible(vertices, shape, camera, direction) {
-      const cached=repeatedMeshes.get(shape);
-      if (cached===undefined) {
-        repeatedMeshes.set(shape,null);
-        if (shape.points) addFace(vertices,shape);
-        else addBox(vertices,shape);
-        return;
-      }
-      let mesh=cached;
-      if (mesh===null) {
+    function appendVisible(vertices, shape, camera, direction, repeated) {
+      let mesh=repeatedMeshes.get(shape);
+      if (!mesh) {
+        // Most moving shapes are freshly allocated. Cache only geometry reused across frames.
+        if (!repeated) {
+          if (shape.points) addFace(vertices,shape);
+          else addBox(vertices,shape);
+          return;
+        }
         const values=[];
         if (shape.points) addFace(values,shape);
         else addBox(values,shape);
@@ -1119,8 +1120,10 @@
         finishLayers(i);
         const box=movingBoxes[i];
         if (box.glazing) glass.push(box);
-        else appendVisible(movingVertices,box,camera,direction);
+        else appendVisible(movingVertices,box,camera,direction,previousBoxes[i]===box);
+        previousBoxes[i]=box;
       }
+      previousBoxes.length=movingBoxes.length;
       if (staticLayers?.length) {
         finishLayers(movingBoxes.length);
         const count=movingVertices.length/STRIDE;
@@ -1172,10 +1175,15 @@
         gl.uniform1i(worldProgram.uniforms.glazing, 1);
         gl.depthMask(false);
         movingVertices.length = 0;
-        for (const pane of glass) appendVisible(movingVertices,pane,camera,direction);
+        for (let i=0;i<glass.length;i++) {
+          const pane=glass[i];
+          appendVisible(movingVertices,pane,camera,direction,previousGlass[i]===pane);
+          previousGlass[i]=pane;
+        }
         drawMoving(movingVertices);
         gl.depthMask(true);
       }
+      previousGlass.length=glass.length;
       gl.disable(gl.BLEND);
     }
 
@@ -1185,6 +1193,7 @@
       for (const texture of ownedTextures) gl.deleteTexture(texture);
       ownedTextures.clear();
       spriteTextures.clear();
+      previousBoxes.length=previousGlass.length=0;
       for (const buffer of [worldBuffer, skyBuffer, spriteBuffer, movingBuffer]) gl.deleteBuffer(buffer);
       for (const {buffer} of staticGeometry.values()) gl.deleteBuffer(buffer);
       staticGeometry.clear();

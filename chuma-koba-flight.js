@@ -972,32 +972,14 @@
     }
   }
 
-  const cachedBounds=new WeakMap();
-  function spatialBounds(item) {
-    if (cachedBounds.has(item)) return cachedBounds.get(item);
-    let bounds;
-    if (item.points) {
-      const xs=item.points.map(p=>p[0]),ys=item.points.map(p=>p[1]),zs=item.points.map(p=>p[2]);
-      const a=point(Math.min(...xs),Math.min(...ys),Math.min(...zs));
-      const b=point(Math.max(...xs),Math.max(...ys),Math.max(...zs));
-      bounds={center:interpolate(a,b,.5),radius:Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)*.5};
-    } else {
-      const center=offset(item,item.w*.5,item.h*.5,item.d*.5);
-      bounds={center,radius:Math.hypot(item.w,item.h,item.d)*(item.yaw||item.tiltX ? 1.04 : .52)};
-    }
-    cachedBounds.set(item,bounds);
-    return bounds;
-  }
-
   function flightFrustum(camera) {
     const sin=Math.sin(camera.yaw),cos=Math.cos(camera.yaw);
     const sp=Math.sin(camera.pitch),cp=Math.cos(camera.pitch);
     const vertical=Math.tan(camera.fov*Math.PI/360)*1.13;
     const horizontal=vertical*16/9;
     const offscreenMargin=Math.max(vertical,horizontal)+1.08;
-    return item=>{
-      const {center,radius}=spatialBounds(item);
-      const dx=center.x-camera.x,dy=center.y-camera.y,dz=center.z-camera.z;
+    function inView(x,y,z,radius) {
+      const dx=x-camera.x,dy=y-camera.y,dz=z-camera.z;
       const forward=dx*sin+dz*cos;
       const depth=forward*cp+dy*sp;
       if (depth+radius<=0 || depth-radius>=180) return false;
@@ -1005,6 +987,23 @@
       const verticalPosition=dy*cp-forward*sp;
       return Math.abs(horizontalPosition)<depth*horizontal+radius*offscreenMargin &&
         Math.abs(verticalPosition)<depth*vertical+radius*offscreenMargin;
+    }
+    return item=>{
+      if (!item.points) {
+        const {x,y,z,w,h,d,yaw,tiltX}=item;
+        const radius=Math.hypot(w,h,d)*(yaw||tiltX ? 1.04 : .52);
+        return inView(x+w*.5,y+h*.5,z+d*.5,radius);
+      }
+      const [first]=item.points;
+      let [minX,minY,minZ]=first;
+      let maxX=minX,maxY=minY,maxZ=minZ;
+      for (let i=1;i<item.points.length;i++) {
+        const [x,y,z]=item.points[i];
+        minX=Math.min(minX,x); minY=Math.min(minY,y); minZ=Math.min(minZ,z);
+        maxX=Math.max(maxX,x); maxY=Math.max(maxY,y); maxZ=Math.max(maxZ,z);
+      }
+      const width=maxX-minX,height=maxY-minY,depth=maxZ-minZ;
+      return inView(minX+width*.5,minY+height*.5,minZ+depth*.5,Math.hypot(width,height,depth)*.5);
     };
   }
 
@@ -1012,8 +1011,9 @@
     if (!(s.id in starts)) return null;
     const t=roadTime(s);
     const heli=aircraft(t);
-    const {boxes,subjects}=boss.exterior(t);
-    const staticLayers=[];
+    const boxes=[],subjects=[];
+    const staticLayers=[{shapes:fx.cityGeometry(),after:0}];
+    fx.addCityAtmosphere(subjects,t);
     let camera,aim,external=false,ladderHold=false,rifleLowered=false,bulletAt,bulletOrigin;
     const lowering=wave(t,100.77,101.25);
     if (s.id==="S08") {
@@ -1081,7 +1081,8 @@
       return true;
     });
     finishLayers(boxes.length);
-    return {camera,boxes:dynamicBoxes,staticLayers,subjects,aim,external,ladderHold,rifleLowered};
+    const rotor={...heli,flight:clamp((t-100.41)/.70)*clamp((end-t)/1.80)};
+    return {camera,boxes:dynamicBoxes,staticLayers,subjects,aim,external,ladderHold,rifleLowered,rotor};
   }
 
   function collisionBoxes({camera,boxes,staticLayers}) {
@@ -1096,6 +1097,7 @@
   }
 
   function prepare(view,sprites,art) {
+    view.prepareStaticGeometry(fx.cityGeometry());
     view.prepareStaticGeometry(streetGeometry());
     view.prepareStaticGeometry(exitScene(sprites,art).boxes);
   }

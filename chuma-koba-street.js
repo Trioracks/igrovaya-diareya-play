@@ -733,7 +733,7 @@
       cover(out,open);
       architecture.set(key,out);
     }
-    return architecture.get(key).slice();
+    return architecture.get(key);
   }
 
   function bladeHeading(time) {
@@ -872,10 +872,25 @@
 
   function scene(s,sprites,actors) {
     const t=s.musicTime, p=s.progress, c=s.chapter;
+    const atHatch=s.id==="S04";
+    const tunnels=globalThis.ChumaKobaTunnels;
+    if (atHatch && t>=chase.drainLand) {
+      const {entry}=tunnels;
+      const startTunnel=tunnels.scene({...s,progress:1},sprites,actors);
+      const lookBack=ease((t-82.60)/.57)*(1-ease((t-83.62)/.92));
+      const ladderCamera={...entry,y:entry.y-.06*lookBack,z:entry.z+.84*lookBack,fov:mix(58,74,lookBack),
+        roll:.018*Math.sin(t*18)*lookBack,lamps:startTunnel.camera.lamps,motion:.12};
+      look(ladderCamera,{x:manhole.x,y:-1.64,z:17.27},lookBack);
+      startTunnel.camera=ladderCamera;
+      return startTunnel;
+    }
     const room=globalThis.ChumaChapterApartments.geometry({...s,id:"B11"},sprites,actors);
     const render=globalThis.ChumaChapterBoss.exterior(t);
     streetCity??=render.boxes.filter(cityAlongRoad);
-    const boxes=[...room.boxes,...streetCity,...ground(c.streetCrater,c.manholeOpen)], subjects=[...room.subjects,...render.subjects];
+    const streetGround=ground(c.streetCrater,c.manholeOpen);
+    const boxes=atHatch ? room.boxes.slice() : [...room.boxes,...streetCity,...streetGround];
+    const staticLayers=atHatch ? [{shapes:streetCity,after:boxes.length},{shapes:streetGround,after:boxes.length}] : null;
+    const subjects=[...room.subjects,...render.subjects];
     let camera,aim,cabFeet,cabKick,crowbarGrip;
     const lamps=[];
     street(s,boxes,subjects);
@@ -983,22 +998,12 @@
       }
       camera.motion??=.68;
     } else {
-      const tunnels=globalThis.ChumaKobaTunnels;
       const entry=tunnels.entry;
-      if (t>=chase.drainLand) {
-        const startTunnel=tunnels.scene({...s,progress:1},sprites,actors);
-        const lookBack=ease((t-82.60)/.57)*(1-ease((t-83.62)/.92));
-        const ladderCamera={...entry,y:entry.y-.06*lookBack,z:entry.z+.84*lookBack,fov:mix(58,74,lookBack),
-          roll:.018*Math.sin(t*18)*lookBack,lamps:startTunnel.camera.lamps,motion:.12};
-        look(ladderCamera,{x:manhole.x,y:-1.64,z:17.27},lookBack);
-        startTunnel.camera=ladderCamera;
-        return startTunnel;
-      }
       const down=point(104.53,-.14,18.20,.12,-.75,68);
       camera=t<chase.drainJump ? runToHatch(t) : path(t,[[chase.drainJump,holeLip],
         [81.95,down],[chase.drainLand,{...entry,pitch:-.03,fov:66}]]);
       if(c.manholeOpen) {
-        boxes.push(...tunnels.geometry());
+        staticLayers.push(tunnels.staticLayer(boxes.length));
         blade(boxes,t);
       }
       aim={...manhole,width:.39,height:.04};
@@ -1016,8 +1021,21 @@
     wreck(boxes,subjects,first,t,c.pilotDown,false,glassState,t-cockpit.pilot);
     camera.lamps=lamp(camera,lamps);
     Object.assign(camera,{dusk:.91,zone:"CITY_RAIL"});
-    return {camera,boxes,subjects,aim,cabFeet,cabKick,crowbarGrip};
+    const result={camera,boxes,subjects,aim,cabFeet,cabKick,crowbarGrip};
+    if (staticLayers) {
+      result.staticLayers=staticLayers;
+      result.collisionBoxes=tunnels.collisionBoxes;
+    }
+    return result;
   }
 
-  globalThis.ChumaKobaStreet={scene,ready,initial,firstWreck:first,wreck};
+  function prepare(view) {
+    streetCity??=globalThis.ChumaChapterBoss.exterior().boxes.filter(cityAlongRoad);
+    view.prepareStaticGeometry(streetCity);
+    view.prepareStaticGeometry(ground(true,false));
+    view.prepareStaticGeometry(ground(true,true));
+    globalThis.ChumaKobaTunnels.prepare(view);
+  }
+
+  globalThis.ChumaKobaStreet={scene,ready,prepare,initial,firstWreck:first,wreck};
 })();

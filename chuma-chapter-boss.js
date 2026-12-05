@@ -628,8 +628,16 @@
   }
 
   function addCity(boxes,subjects,time) {
+    boxes.push(...cityGeometry());
+    addCityAtmosphere(subjects,time);
+  }
+
+  function cityGeometry() {
     if (!city.length) prepareCity();
-    boxes.push(...city);
+    return city;
+  }
+
+  function addCityAtmosphere(subjects,time) {
     sprite(subjects,cloudBand("upper",189),17.0,23.5,17.1,170,49.8,
       {sideX:0,sideZ:1,shade:1.04});
     sprite(subjects,cloudBand("lower",723),30.4,18.1,14.4,132,27.0,
@@ -1219,6 +1227,6 @@
 
   const ready=Promise.all([loadKoba(),loadAirframe()]);
   const flight={airframe:()=>bossAirframe(28),helicopter:drawHelicopter,kobaPose:index=>kobaFrames?.[index]?.image,
-    impact,rocket,tracer,spark,smoke,smokePuff,flame};
+    impact,rocket,tracer,spark,smoke,smokePuff,flame,cityGeometry,addCityAtmosphere};
   globalThis.ChumaChapterBoss={scene,exterior,ready,flight,portrait:()=>kobaPortrait};
 })();

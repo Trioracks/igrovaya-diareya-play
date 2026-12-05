@@ -283,7 +283,24 @@
   }
 
   buildSewer();
-  function geometry() {return boxes.slice();}
+
+  function staticLayer(after=0) {
+    return {shapes:boxes,after};
+  }
+
+  function collisionBoxes({boxes,staticLayers}) {
+    const geometry=[];
+    let start=0;
+    for (const {shapes,after} of staticLayers) {
+      geometry.push(...boxes.slice(start,after),...shapes);
+      start=after;
+    }
+    return geometry.concat(boxes.slice(start));
+  }
+
+  function prepare(view) {
+    view.prepareStaticGeometry(boxes);
+  }
 
   const imageCache=new Map();
   let spiders=[], koba=[], giantCorpse, smallCorpse, soldierCorpse;
@@ -808,7 +825,8 @@
 
   function scene(s,sprites,art) {
     const {id}=s, p=clamp(s.progress);
-    const out=geometry(), subjects=[];
+    const cachedBase=id==="S04" || id==="S05";
+    const out=cachedBase ? [] : boxes.slice(), subjects=[];
     let view;
     switch (id) {
       case "S05": view={camera:route(sewersRun,p)}; break;
@@ -876,8 +894,13 @@
     if (shot) sprite(subjects,patchOfSky(),111.6,11.50,18.55,38,35,
       {sideX:1,sideZ:0,rise:{x:0,y:0,z:1},shade:1.04});
     waterGlints(out,Number.isFinite(s.musicTime) ? s.musicTime : 0);
-    return {camera,boxes:out,subjects,aim:view.aim,pickup:view.pickup,external:Boolean(view.external)};
+    const result={camera,boxes:out,subjects,aim:view.aim,pickup:view.pickup,external:Boolean(view.external)};
+    if (cachedBase) {
+      result.staticLayers=[staticLayer()];
+      result.collisionBoxes=collisionBoxes;
+    }
+    return result;
   }
 
-  globalThis.ChumaKobaTunnels={scene,geometry,entry,exit,opening,shaft,ready};
+  globalThis.ChumaKobaTunnels={scene,staticLayer,collisionBoxes,prepare,entry,exit,opening,shaft,ready};
 })();

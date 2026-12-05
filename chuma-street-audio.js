@@ -5,6 +5,7 @@
     fire: { file: "chuma-taxi-fire.wav", envelope: "fade", volume: .51, range: 8, damping: .085 },
     truck: { file: "siren-firetruck.wav", envelope: "siren", volume: .47, range: 14, damping: .042, trimLoop: true },
     drone: { file: "village-hoop-drop.wav", envelope: "flight", volume: .46, range: 18, damping: .022, trimLoop: true },
+    rotor: { file: "chuma-helicopter.wav", envelope: "flight", volume: .86, range: 16, damping: .11, trimLoop: true },
   };
   const glass = { envelope: "strike", volume: .52, range: 6 };
   const clamp = value => Math.max(0, Math.min(1, value));

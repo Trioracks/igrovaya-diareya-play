@@ -139,6 +139,7 @@
 
   async function showLoss() {
     displayPhase("loss-transition");
+    effect("life-lost");
     try {
       await tapeStop.play();
     } catch {
@@ -174,7 +175,7 @@
       let startChuma;
       frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
       frame.campaignAudio = campaignAudio;
-      frame.src = "chuma.html?v=performance";
+      frame.src = "chuma.html?v=flight-audio";
       opening.startInterlude(() => {
         displayPhase("chuma");
         ui.screen.hidden = true;
@@ -207,7 +208,7 @@
         if (event.kind === "finish-contact") effect("finish-spin");
       }
       const sound = eventSounds[event.kind];
-      if (sound && age <= .65) effect(sound);
+      if (sound && age <= .65 && !(sound === "life-lost" && run.state.lives === 0)) effect(sound);
     }
   }
 

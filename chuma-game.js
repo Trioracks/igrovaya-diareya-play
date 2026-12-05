@@ -111,7 +111,7 @@
     { file: "opening-select.wav", gain: .59 },
     { file: "chuma-demon-death.wav", gain: .72 },
     { file: "chuma-pistol-empty.wav", gain: .62 },
-    { file: "jump.wav", gain: .32 },
+    { file: "chuma-sfx-jump.wav", gain: .57 },
     { file: "chuma-blast-retro.wav", gain: .70 },
     { file: "foundry-blast.wav", gain: .40 },
     { file: "hit.wav", gain: .44 },
@@ -174,7 +174,7 @@
         mixer={context,input,output};
       }
     }
-    mixer?.context.resume().catch(() => {});
+    mixer?.context.resume().then(() => flightAudio.prepare(mixer)).catch(() => {});
     streetAudio.resume(mixer);
   }
   if (reviewing) window.ChumaReviewAudio=() => {
@@ -192,13 +192,22 @@
     "demon-death":41, "extinguisher-blast":42, "dry-fire":18, "lift-start":10, "floor-tick":1,
     "ceiling-impact":11, "lift-fall":12, "demon-land":0, "demon-strike":28, "demon-burst":20, shove:0,
     "lift-strain":10, jump:19, "stair-blast":20,
-    "shotgun-threat":21,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
+    "shotgun-threat":39,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
     step:26,run:27,"koba-step":26,"koba-run":27,"koba-wind":28,"rocket-pass":28,"cockpit-impact":29,
     "crowbar-pickup":30,"rifle-pickup":30,"crowbar-hit":31,rifle:32,"rifle-bolt":33,
     "rope-drop":34,"rope-grab":34,"koba-point":34,"koba-look":28,"spider-drop":35,"big-spider":35,
     "sewer-demon":17,"kamikaze-scream":36,"koba-land":37,"sewer-land":37,"blade-step":37,
     "street-crater":38,"manhole-blast":38,"chain-blast":38,"spider-strike":37,"door603-impact":24,
     "heli-metal":44,"heli-wall":45,"heli-window":29,"rotary-reload":46,"blood-wash":47,"tap-confirm":1 };
+  const flightScale=run.timeline[4].start/level.prologue.landAt;
+  const flightCues=music.phases.filter(phase=>phase.id>="S08").flatMap(phase=>
+    phase.marks.filter(([, ,sound])=>sound!=="rotor").map(([at, ,sound])=>{
+      const key=sound==="shoot" ? "rifle" : sound;
+      return {key,at:music.toMusic(at)*flightScale,media:trackCues[sounds[key]]};
+    }).filter(({media})=>media));
+  const flightAudio=window.ChumaFlightAudio.create(track,flightCues);
+  const impactVoices=new Set([trackCues[sounds["heli-metal"]],trackCues[sounds["heli-wall"]]]);
+  const voicePriority=voice=>voice.volume+(impactVoices.has(voice) ? 1 : 0);
   const minX = Math.min(...map.regions.map(region => region.x));
   const minZ = Math.min(...map.regions.map(region => region.z));
   const maxX = Math.max(...map.regions.map(region => region.x + region.w));
@@ -241,7 +250,9 @@
       const openingSound = perfect || event.time < level.openingDuration;
       const index = openingSound && key === "shoot" ? 7 : openingSound && key === "reload" ? 8 : sounds[key];
       const channel = trackCues[index];
-      if (!channel || musicTime-cueMusicTime(event.time)>.20) continue;
+      const cueAt=cueMusicTime(event.time);
+      if ((key==="rotor" && event.id?.startsWith("S")) || flightAudio.handles(key,cueAt)) continue;
+      if (!channel || musicTime-cueAt>.20) continue;
       if (key==="shotgun-pump") {
         const {start,lock}=window.ChumaPerfect.shotgunTiming;
         const untilLock=cueMusicTime(event.time+(lock-start)*scale)-cueMusicTime(event.time);
@@ -249,10 +260,11 @@
       }
       const active=trackCues.filter(voice=>voice!==channel && !voice.paused && !voice.ended);
       if(active.length>=4) {
-        const quiet=active.reduce((a,b)=>a.volume<=b.volume ? a : b);
-        if(quiet.volume>channel.volume) continue;
+        const quiet=active.reduce((a,b)=>voicePriority(a)<=voicePriority(b) ? a : b);
+        if(voicePriority(quiet)>voicePriority(channel)) continue;
         quiet.pause();
       }
+      flightAudio.noteFallback(key,cueAt);
       playCue(channel);
     }
   }
@@ -522,6 +534,7 @@
   };
 
   function collisionBoxes(scene) {
+    if (scene.collisionBoxes) return scene.collisionBoxes(scene);
     return scene.staticLayers ? window.ChumaKobaFlight.collisionBoxes(scene) : scene.boxes;
   }
 
@@ -587,7 +600,8 @@
       streetLayer(s.time/songScale,s.foyerKickAge,camera,subjects);
       boxes.push(...opening.persistentWreck(map));
     } else {
-      streetAudio.update(camera,null);
+      const rotor=scene.rotor && !track.paused && !track.seeking && !waiting ? scene.rotor : null;
+      streetAudio.update(camera,rotor ? {rotor} : null);
     }
     if (defeat) {
       if (!defeat.motion) {
@@ -787,6 +801,7 @@
     stopTrigger();
     stopReloadClock();
     cancelAnimationFrame(animation);
+    flightAudio.disable();
     streetAudio.pause();
     const failed=perfect?.snapshot();
     if (failed?.failed) {
@@ -948,6 +963,7 @@
         }
       }
       resumeAudio();
+      flightAudio.enable();
       const playing = track.play();
       if (restart && !automatic) viewport.enterFullscreen();
       await playing;
@@ -1105,7 +1121,7 @@
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=performance"));
+  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=flight-audio"));
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();
@@ -1221,6 +1237,7 @@
   }
   Promise.all([art.ready, opening.ready, street.ready, window.ChumaChapterBoss.ready, window.ChumaKobaStreet.ready,
     window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready]).then(async () => {
+    window.ChumaKobaStreet.prepare(view);
     window.ChumaKobaFlight.prepare(view,opening.storySprites(),art);
     if (inspectPhase) showInspection();
     paint();
