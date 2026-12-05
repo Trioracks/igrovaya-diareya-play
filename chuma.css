@@ -40,18 +40,6 @@ canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%
   line-height: 1.42;
   text-shadow: 0 3px #3a2b21;
 }
-.interlude { background: #10150e; }
-.call { width: min(84%, 38em); gap: clamp(4px, 1cqw, 12px); }
-.call .call-portrait {
-  position: static;
-  width: auto;
-  height: clamp(36px, 15cqw, 160px);
-  image-rendering: pixelated;
-}
-.call p { font-size: clamp(11px, 2cqw, 22px); }
-.call .call-recipient { color: #b4c08d; font-size: clamp(10px, 1.5cqw, 18px); }
-.call h2:focus { outline: none; }
-.call button { min-height: 36px; }
 .level, .instructions, .panel a { font-size: clamp(9px, 1.7cqw, 19px); }
 .level { color: #b4c08d; font-size: clamp(8px, 1.5cqw, 16px); }
 button {

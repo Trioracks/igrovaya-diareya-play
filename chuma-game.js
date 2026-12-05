@@ -16,8 +16,6 @@
   const tapLabel = document.querySelector("#tap-label");
   const coarsePointer = matchMedia("(pointer: coarse)");
   const launchPanel = document.querySelector("#launch-panel");
-  const interlude = document.querySelector("#interlude");
-  const startChuma = document.querySelector("#start-chuma");
   const pausePanel = document.querySelector("#pause-panel");
   const resultPanel = document.querySelector("#result-panel");
   const defeatPanel = document.querySelector("#defeat-panel");
@@ -29,7 +27,7 @@
   const clock = window.RunnerCore.createSongClock();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const search = new URLSearchParams(location.search);
-  const fromLevelOne = search.get("from") === "level1";
+  const fromLevelOne = search.get("from") === "story";
   const openingPreview = search.has("opening");
   const music = window.ChumaKobaCues;
   const storyPhases = window.ChumaPerfect.phases;
@@ -58,24 +56,12 @@
 
   function setStatus(status) {
     stage.dataset.state = status;
-    interlude.hidden = status !== "interlude";
     launchPanel.hidden = status !== "ready";
     pausePanel.hidden = status !== "paused";
     resultPanel.hidden = status !== "result";
     defeatPanel.hidden = status !== "defeat";
     pauseButton.hidden = status !== "running";
     if (status !== "running") tapHint.hidden = true;
-  }
-
-  if (fromLevelOne) {
-    setStatus("interlude");
-    const nextCall = document.querySelector("#next-call");
-    nextCall.addEventListener("click", () => {
-      document.querySelector("#villain-call").hidden = true;
-      document.querySelector("#koba-call").hidden = false;
-      document.querySelector("#koba-call-title").focus({preventScroll:true});
-    });
-    nextCall.focus({preventScroll:true});
   }
 
   try {
@@ -88,7 +74,6 @@
     run = level.createRun(undefined, { autoEntrance:true });
   } catch (reason) {
     console.error(reason);
-    setStatus("ready");
     launch.disabled = true;
     displayError("Не удалось открыть карту. Для этого уровня нужен WebGL.");
     return;
@@ -891,7 +876,7 @@
     if (!inputHold && !track.ended && stage.dataset.state === "running") animation = requestAnimationFrame(tick);
   }
 
-  async function begin({continueRun=false}={}) {
+  async function begin({continueRun=false, automatic=false}={}) {
     if (starting) return;
     starting = true;
     const previousState=stage.dataset.state;
@@ -941,7 +926,7 @@
       }
       resumeAudio();
       const playing = track.play();
-      if (restart) document.documentElement.requestFullscreen?.().catch(() => {});
+      if (restart && !automatic) document.documentElement.requestFullscreen?.().catch(() => {});
       await playing;
       clock.reset(track.currentTime, performance.now() / 1000);
       if(performanceLog) performanceLog.last=0;
@@ -950,10 +935,14 @@
       startReloadClock();
       animation = requestAnimationFrame(tick);
     } catch (reason) {
-      console.error(reason);
       streetAudio.pause();
       setStatus("ready");
-      displayError("Не удалось запустить трек. Попробуй нажать «Запустить» ещё раз.");
+      if (automatic && reason?.name === "NotAllowedError") {
+        launch.focus({preventScroll:true});
+      } else {
+        console.error(reason);
+        displayError("Не удалось запустить трек. Попробуй нажать «Играть» ещё раз.");
+      }
     } finally {
       starting = false;
     }
@@ -1071,7 +1060,6 @@
 
   paint();
   launch.addEventListener("click", () => { interactive=!openingPreview && !inspectPhase; begin(); });
-  startChuma.addEventListener("click", () => { interactive=true; begin(); });
   watch.addEventListener("click", () => { interactive=false; begin(); });
   pauseButton.addEventListener("click", pause);
   resumeButton.addEventListener("click", begin);
@@ -1206,14 +1194,12 @@
     paint();
     launch.disabled = false;
     watch.disabled = false;
-    if (fromLevelOne) {
-      const portrait = document.querySelector("#koba-portrait");
-      portrait.getContext("2d").drawImage(window.ChumaChapterBoss.portrait(), 0, 0);
-      startChuma.disabled = false;
+    if (fromLevelOne && !openingPreview && !inspectPhase) {
+      interactive=true;
+      begin({automatic:true});
     }
   }).catch(reason => {
     console.error(reason);
-    setStatus("ready");
     displayError("Не удалось загрузить графику вступления. Обнови страницу.");
   });
 })();

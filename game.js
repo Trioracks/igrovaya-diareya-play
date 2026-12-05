@@ -166,8 +166,7 @@
     song.pause();
     const cleared = run.state.phase === "finished" && Number.isFinite(run.state.finishContactAt);
     if (cleared) {
-      displayPhase("finished");
-      window.location.replace("chuma.html?from=level1");
+      opening.startInterlude(() => window.location.replace("chuma.html?from=story"));
       return;
     }
     ui.total.textContent = scoreText(score);

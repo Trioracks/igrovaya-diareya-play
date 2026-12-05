@@ -47,6 +47,34 @@
     return { typed, laugh, fade: clamp((elapsed - SCENE_FADE) / (SCENE_END - SCENE_FADE)) };
   }
 
+  const introShot = {
+    speaker: "Макаревич 6", recipient: "Главный злодей", lines: dialogue,
+    duration: SCENE_END, voiceUntil: spoken, beat: dialogueAt,
+  };
+
+  function phoneCall(speaker, recipient, lines, duration) {
+    const voiceUntil = lines.join("").length;
+    return {
+      speaker, recipient, lines, duration, voiceUntil,
+      beat: time => ({
+        typed: Math.min(voiceUntil, Math.floor(Math.max(0, time - .32) * spoken / 6.48)),
+        fade: clamp((time - duration + .5) / .5),
+      }),
+    };
+  }
+
+  const phoneCalls = [
+    phoneCall("Макаревич 6", "Звонит Собакам Абстракта", [
+      "Челы, так не пойдёт.",
+      "Вы должны остановить его.",
+    ], 5.2),
+    phoneCall("Коба", "Звонит Гоблину", [
+      "Гоблин, приезжай ко мне.",
+      "Помогу тебе разобраться",
+      "с Собаками Абстракта.",
+    ], 6.6),
+  ];
+
   function villainPoseAt(sceneTime, sampleTime = -Infinity) {
     if (sampleTime >= laughCues[0][0] && sampleTime < LAUGH_AUDIBLE_END) return "laugh";
     return blinkCues.some(cue => sceneTime >= cue && sceneTime < cue + .13) ? "blink" : "idle";
@@ -100,6 +128,11 @@
     const cutscene = get("cutscene");
     const cutsceneContent = cutscene.querySelector(".cutscene-content");
     const villainFace = cutscene.querySelector(".villain-face");
+    const kobaFace = cutscene.querySelector(".koba-face");
+    const speaker = cutscene.querySelector(".villain-caption h2");
+    const recipient = cutscene.querySelector(".villain-caption p");
+    const speech = get("villain-speech");
+    const speechText = get("villain-text");
     const skip = get("skip-scene");
     const title = get("level-title");
 
@@ -121,16 +154,10 @@
     const confirmCue = audio("opening-select.wav", sceneFxVolume.confirm);
     const talk = audio("opening-talk.wav", sceneFxVolume.talk);
     const laugh = audio("opening-laugh.wav", sceneFxVolume.laugh);
-    const text = dialogue.map(line => {
-      const row = document.createElement("p");
-      const written = document.createTextNode("");
-      const pending = document.createElement("span");
-      pending.textContent = line;
-      row.append(written, pending);
-      get("villain-text").append(row);
-      return { line, written, pending };
-    });
-    get("villain-speech").setAttribute("aria-label", dialogue.join(" "));
+    const kobaAtlas = new Image();
+    let text = [];
+    let activeShot = introShot;
+    let finishScene;
 
     let frame = 0;
     let rainTimer = null;
@@ -302,11 +329,10 @@
       }
     }
 
-    function startTitle() {
-      stop(scene);
-      stop(laugh);
-      stop(talk);
-      stop(confirmCue);
+    function startTitle(levelName, heading, next) {
+      title.querySelector("p").textContent = levelName;
+      title.querySelector("h2").textContent = heading;
+      title.setAttribute("aria-label", levelName + ". " + heading);
       title.style.setProperty("--shade", "1");
       setPhase("level-title");
       startTime = performance.now();
@@ -315,7 +341,7 @@
         const shade = Math.max(1 - clamp(time / .18), clamp((time - 2.24) / .26));
         title.style.setProperty("--shade", shade);
         if (time < TITLE_END) frame = requestAnimationFrame(tick);
-        else onRun();
+        else next();
       }
       frame = requestAnimationFrame(tick);
     }
@@ -347,10 +373,82 @@
       const volume = confirmCue.volume;
       function tick(now) {
         const fade = clamp((now - fadeAt) / 320);
-        fadeScene(elapsed + (now - fadeAt) / 1000, Math.max(dialogueAt(elapsed).fade, fade));
+        fadeScene(elapsed + (now - fadeAt) / 1000, Math.max(activeShot.beat(elapsed).fade, fade));
         confirmCue.volume = volume * (1 - fade);
         if (fade < 1) frame = requestAnimationFrame(tick);
-        else startTitle();
+        else finishScene();
+      }
+      frame = requestAnimationFrame(tick);
+    }
+
+    function showShot(shot, now) {
+      activeShot = shot;
+      startTime = now;
+      const isKoba = shot.speaker === "Коба";
+      villainFace.hidden = isKoba;
+      kobaFace.hidden = !isKoba;
+      speaker.textContent = shot.speaker;
+      recipient.textContent = shot.recipient;
+      speech.setAttribute("aria-label", shot.lines.join(" "));
+      speechText.replaceChildren();
+      text = shot.lines.map(line => {
+        const row = document.createElement("p");
+        const written = document.createTextNode("");
+        const pending = document.createElement("span");
+        row.append(written, pending);
+        speechText.append(row);
+        return { line, written, pending };
+      });
+      shownLetters = -1;
+      setLetters(0);
+      lastVoice = -1;
+      laughPlayed = false;
+      laughBlocked = false;
+      paintVillain(0);
+      cutscene.style.setProperty("--shade", "1");
+    }
+
+    function playScenes(shots, label, onComplete) {
+      let index = 0;
+      finishScene = () => {
+        stop(scene);
+        stop(laugh);
+        stop(talk);
+        stop(confirmCue);
+        onComplete();
+      };
+      finishStarted = false;
+      skip.disabled = false;
+      scene.volume = 0;
+      confirmCue.volume = sceneFxVolume.confirm;
+      talk.playbackRate = 1.12;
+      laugh.playbackRate = LAUGH_RATE;
+      cutscene.setAttribute("aria-label", label);
+      showShot(shots[0], performance.now());
+      setPhase("cutscene");
+      play(confirmCue).catch(() => {});
+      play(scene).catch(() => {});
+
+      function tick(now) {
+        if (now - startTime >= activeShot.duration * 1000) {
+          const nextShot = shots[++index];
+          if (!nextShot) return finishScene();
+          showShot(nextShot, now);
+        }
+        const time = (now - startTime) / 1000;
+        const beat = activeShot.beat(time);
+        setLetters(beat.typed);
+        fadeScene(time, beat.fade);
+        const voice = Math.floor(beat.typed / 3);
+        if (voice > 0 && voice !== lastVoice && !beat.laugh && beat.typed < activeShot.voiceUntil) {
+          lastVoice = voice;
+          play(talk).catch(() => {});
+        }
+        if (beat.laugh && !laughPlayed) {
+          laughPlayed = true;
+          play(laugh).catch(() => { laughBlocked = true; });
+        }
+        frame = requestAnimationFrame(tick);
       }
       frame = requestAnimationFrame(tick);
     }
@@ -366,42 +464,21 @@
         // Prepare the sounds that play after the New Game click has expired.
         for (const media of [laugh, get("song")]) prepareAudio(media);
       }
-      start.disabled = true;
-      lastVoice = -1;
-      laughPlayed = false;
-      laughBlocked = false;
-      paintVillain(0);
-      finishStarted = false;
-      skip.disabled = false;
-      cutscene.style.setProperty("--shade", "1");
-      scene.volume = 0;
-      confirmCue.volume = sceneFxVolume.confirm;
-      talk.playbackRate = 1.12;
-      laugh.playbackRate = LAUGH_RATE;
-      setLetters(0);
-      setPhase("cutscene");
-      play(confirmCue).catch(() => {});
-      play(scene).catch(() => {});
-      startTime = performance.now();
-
-      function tick(now) {
-        const time = (now - startTime) / 1000;
-        const beat = dialogueAt(time);
-        setLetters(beat.typed);
-        fadeScene(time, beat.fade);
-        const voice = Math.floor(beat.typed / 3);
-        if (voice > 0 && voice !== lastVoice && !beat.laugh && beat.typed < spoken) {
-          lastVoice = voice;
-          play(talk).catch(() => {});
-        }
-        if (beat.laugh && !laughPlayed) {
-          laughPlayed = true;
-          play(laugh).catch(() => { laughBlocked = true; });
-        }
-        if (time < SCENE_END) frame = requestAnimationFrame(tick);
-        else startTitle();
+      if (!kobaAtlas.src) {
+        kobaAtlas.src = "assets/chuma-koba-poses.png";
+        kobaAtlas.decode().then(() => {
+          const portrait = get("koba-call-portrait");
+          const context = portrait.getContext("2d");
+          context.imageSmoothingEnabled = false;
+          context.drawImage(kobaAtlas, 199, 7, 93, 111, 56, 0, 80, 96);
+        }).catch(console.error);
       }
-      frame = requestAnimationFrame(tick);
+      start.disabled = true;
+      playScenes([introShot], "Вступительная катсцена", () => startTitle("Уровень 1", "Годы на бис", onRun));
+    }
+
+    function startInterlude(onNextLevel) {
+      playScenes(phoneCalls, "Звонки после первого уровня", () => startTitle("Уровень 2", "Чума во время пира", onNextLevel));
     }
 
     cover.addEventListener("animationend", event => {
@@ -418,7 +495,7 @@
     });
 
     return {
-      startBoot, setProgress, enterMenu,
+      startBoot, setProgress, enterMenu, startInterlude,
       cancelBoot() {
         cancelAnimationFrame(frame);
         bootActive = false;
