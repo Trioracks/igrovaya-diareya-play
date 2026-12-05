@@ -174,7 +174,7 @@
       let startChuma;
       frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
       frame.campaignAudio = campaignAudio;
-      frame.src = "chuma.html?v=campaign";
+      frame.src = "chuma.html?v=calls";
       opening.startInterlude(() => {
         displayPhase("chuma");
         ui.screen.hidden = true;
@@ -456,11 +456,13 @@
   const opening = window.GameOpening.create({ setPhase: displayPhase, onRun: startNewRun, reducedMotion });
   ui.start.addEventListener("click", () => {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContext) return;
-    try {
-      campaignAudio ??= new AudioContext();
-      campaignAudio.resume().catch(() => {});
-    } catch { /* The next level can play its track through native audio. */ }
+    if (AudioContext) {
+      try {
+        campaignAudio ??= new AudioContext();
+        campaignAudio.resume().catch(() => {});
+      } catch { /* The next level can play its track through native audio. */ }
+    }
+    opening.prepareInterlude(campaignAudio);
   });
   ui.restart.addEventListener("click", startRun);
   ui.replay.addEventListener("click", startNewRun);

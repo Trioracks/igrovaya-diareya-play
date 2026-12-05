@@ -195,3 +195,9 @@
 `chuma-courtyard-bus.png`, `chuma-courtyard-mural.png` и `chuma-cockpit-rim.png` созданы встроенным ImageGen по новой раскадровке падения. Запросы описывали старый охристый автобус с выбитыми стёклами, истёртое красное панно с лётчицей и оливковую раму лобового стекла. `chuma-koba-landing-boots.png` содержит раздельные ракурсы левого и правого ботинка сверху. Из `chuma-courtyard-flames.png` взяты четыре фазы пламени, из `chuma-courtyard-smoke.png` три текстуры пульсирующего дымного столба. Геометрия, освещение, позиции и движение рассчитаны в игре.
 
 `chuma-crowbar-ground.png` и `chuma-crowbar-held.png` созданы встроенным ImageGen. Первый запрос описывал отдельный боковой спрайт стальной монтировки со сколотой красной эмалью, раздвоенным крюком и плоским концом. Второй задавал ракурс от первого лица, правую кисть Кобы вокруг того же стержня и бирюзовый рукав. Игра регистрирует точки хвата и крюка и рассчитывает дугу замаха.
+
+## Катсцены между первым и вторым уровнями
+
+Кадры в `interlude/*.webp` созданы встроенным ImageGen по согласованным раскадровкам и игровым образам Макаревича, Собак Абстракта, Гоблина и Кобы.
+
+`interlude/handset-lift.wav` и `interlude/handsets-down.wav` взяты из записи [Rotary Phone Pick up and Hang up](https://freesound.org/people/cookies%2Bpolicy/sounds/556491/) автора cookies+policy, CC0. `interlude/booth-bell.wav` взят из записи [fetap-ring.wav](https://freesound.org/people/DrNI/sounds/164036/) автора DrNI, CC0. Записи обрезаны и обработаны биткрашером.

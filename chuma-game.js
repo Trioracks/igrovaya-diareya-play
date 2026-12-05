@@ -1091,7 +1091,7 @@
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=campaign"));
+  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=calls"));
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();

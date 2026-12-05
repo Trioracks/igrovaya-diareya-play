@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Годы на бис · Игровая Диарея</title>
   <link rel="stylesheet" href="game.css?v=campaign">
+  <link rel="stylesheet" href="game-interlude.css?v=calls">
   <link rel="stylesheet" href="game-continue.css">
   <link rel="stylesheet" href="game-viewport.css?v=landscape">
   <script defer src="game-core.js"></script>
@@ -26,10 +27,11 @@
   <script defer src="game-pumpkin-city.js"></script>
   <script defer src="game-foundry-audio.js"></script>
   <script defer src="game-view.js"></script>
-  <script defer src="game-opening.js?v=story"></script>
+  <script defer src="game-interlude.js?v=calls"></script>
+  <script defer src="game-opening.js?v=calls"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="game-viewport.js?v=landscape"></script>
-  <script defer src="game.js?v=campaign"></script>
+  <script defer src="game.js?v=calls"></script>
 </head>
 <body>
   <main>
@@ -60,7 +62,7 @@
             <h2 class="opening-logo">Плата Гоблина</h2>
             <p class="opening-subtitle">Игровая диарея</p>
           </div>
-          <a class="opening-button level-link" href="chuma.html?v=campaign">Уровень 2</a>
+          <a class="opening-button level-link" href="chuma.html?v=calls">Уровень 2</a>
           <button class="opening-button new-game" id="start" type="button" disabled><span aria-hidden="true"></span>Новая игра</button>
         </section>
         <p class="error" id="error" role="alert" hidden></p>
@@ -74,9 +76,12 @@
               <img class="villain-blink" src="assets/opening-villain-blink.png" alt="">
               <img class="villain-laugh" src="assets/opening-villain-laugh.png" alt="">
             </div>
-            <div class="villain-face koba-face" hidden>
-              <canvas id="koba-call-portrait" width="192" height="96" aria-hidden="true"></canvas>
-            </div>
+          </div>
+          <div class="interlude-art" role="img" hidden>
+            <img class="interlude-backdrop" alt="" hidden>
+            <img class="interlude-left" alt="" hidden>
+            <img class="interlude-right" alt="" hidden>
+            <div class="interlude-light" aria-hidden="true" hidden></div>
           </div>
           <div class="villain-caption">
             <h2>Макаревич 6</h2>

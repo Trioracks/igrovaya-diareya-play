@@ -52,29 +52,6 @@
     duration: SCENE_END, voiceUntil: spoken, beat: dialogueAt,
   };
 
-  function phoneCall(speaker, recipient, lines, duration) {
-    const voiceUntil = lines.join("").length;
-    return {
-      speaker, recipient, lines, duration, voiceUntil,
-      beat: time => ({
-        typed: Math.min(voiceUntil, Math.floor(Math.max(0, time - .32) * spoken / 6.48)),
-        fade: clamp((time - duration + .5) / .5),
-      }),
-    };
-  }
-
-  const phoneCalls = [
-    phoneCall("Макаревич 6", "Звонит Собакам Абстракта", [
-      "Челы, так не пойдёт.",
-      "Вы должны остановить его.",
-    ], 5.2),
-    phoneCall("Коба", "Звонит Гоблину", [
-      "Гоблин, приезжай ко мне.",
-      "Помогу тебе разобраться",
-      "с Собаками Абстракта.",
-    ], 6.6),
-  ];
-
   function villainPoseAt(sceneTime, sampleTime = -Infinity) {
     if (sampleTime >= laughCues[0][0] && sampleTime < LAUGH_AUDIBLE_END) return "laugh";
     return blinkCues.some(cue => sceneTime >= cue && sceneTime < cue + .13) ? "blink" : "idle";
@@ -127,8 +104,10 @@
     });
     const cutscene = get("cutscene");
     const cutsceneContent = cutscene.querySelector(".cutscene-content");
+    const openingPortrait = cutscene.querySelector(".villain-portrait");
     const villainFace = cutscene.querySelector(".villain-face");
-    const kobaFace = cutscene.querySelector(".koba-face");
+    const art = cutscene.querySelector(".interlude-art");
+    const caption = cutscene.querySelector(".villain-caption");
     const speaker = cutscene.querySelector(".villain-caption h2");
     const recipient = cutscene.querySelector(".villain-caption p");
     const speech = get("villain-speech");
@@ -154,7 +133,14 @@
     const confirmCue = audio("opening-select.wav", sceneFxVolume.confirm);
     const talk = audio("opening-talk.wav", sceneFxVolume.talk);
     const laugh = audio("opening-laugh.wav", sceneFxVolume.laugh);
-    const kobaAtlas = new Image();
+    const interlude = root.GameInterlude.create({
+      art, reducedMotion, showDialogue, setLetters,
+      setShade: shade => cutscene.style.setProperty("--shade", shade),
+      playMusic: () => { scene.volume = 0; play(scene).catch(() => {}); },
+      setMusicVolume: volume => { scene.volume = volume; },
+      stopMusic: () => stop(scene),
+    });
+    let playingInterlude = false;
     let text = [];
     let activeShot = introShot;
     let finishScene;
@@ -367,6 +353,10 @@
       if (screen.dataset.state !== "cutscene" || finishStarted) return;
       finishStarted = true;
       skip.disabled = true;
+      if (playingInterlude) {
+        interlude.skip();
+        return;
+      }
       cancelAnimationFrame(frame);
       const fadeAt = performance.now();
       const elapsed = (fadeAt - startTime) / 1000;
@@ -381,17 +371,14 @@
       frame = requestAnimationFrame(tick);
     }
 
-    function showShot(shot, now) {
-      activeShot = shot;
-      startTime = now;
-      const isKoba = shot.speaker === "Коба";
-      villainFace.hidden = isKoba;
-      kobaFace.hidden = !isKoba;
-      speaker.textContent = shot.speaker;
-      recipient.textContent = shot.recipient;
-      speech.setAttribute("aria-label", shot.lines.join(" "));
+    function showDialogue(name, lines, description = "") {
+      caption.hidden = speech.hidden = !lines.length;
+      speaker.textContent = name;
+      recipient.textContent = description;
+      recipient.hidden = !description;
+      speech.setAttribute("aria-label", lines.join(" "));
       speechText.replaceChildren();
-      text = shot.lines.map(line => {
+      text = lines.map(line => {
         const row = document.createElement("p");
         const written = document.createTextNode("");
         const pending = document.createElement("span");
@@ -401,6 +388,12 @@
       });
       shownLetters = -1;
       setLetters(0);
+    }
+
+    function showShot(shot, now) {
+      activeShot = shot;
+      startTime = now;
+      showDialogue(shot.speaker, shot.lines, shot.recipient);
       lastVoice = -1;
       laughPlayed = false;
       laughBlocked = false;
@@ -464,21 +457,25 @@
         // Prepare the sounds that play after the New Game click has expired.
         for (const media of [laugh, get("song")]) prepareAudio(media);
       }
-      if (!kobaAtlas.src) {
-        kobaAtlas.src = "assets/chuma-koba-poses.png";
-        kobaAtlas.decode().then(() => {
-          const portrait = get("koba-call-portrait");
-          const context = portrait.getContext("2d");
-          context.imageSmoothingEnabled = false;
-          context.drawImage(kobaAtlas, 199, 7, 93, 111, 56, 0, 80, 96);
-        }).catch(console.error);
-      }
       start.disabled = true;
       playScenes([introShot], "Вступительная катсцена", () => startTitle("Уровень 1", "Годы на бис", onRun));
     }
 
     function startInterlude(onNextLevel) {
-      playScenes(phoneCalls, "Звонки после первого уровня", () => startTitle("Уровень 2", "Чума во время пира", onNextLevel));
+      playingInterlude = true;
+      finishStarted = false;
+      skip.disabled = false;
+      cutsceneContent.style.translate = "";
+      cutscene.setAttribute("aria-label", "Звонки после первого уровня");
+      openingPortrait.hidden = true;
+      art.hidden = false;
+      setPhase("cutscene");
+      interlude.start(() => {
+        playingInterlude = false;
+        art.hidden = true;
+        openingPortrait.hidden = false;
+        startTitle("Уровень 2", "Чума во время пира", onNextLevel);
+      });
     }
 
     cover.addEventListener("animationend", event => {
@@ -495,7 +492,7 @@
     });
 
     return {
-      startBoot, setProgress, enterMenu, startInterlude,
+      startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare,
       cancelBoot() {
         cancelAnimationFrame(frame);
         bootActive = false;
