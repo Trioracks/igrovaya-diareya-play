@@ -7,6 +7,11 @@
   const canvas = elements.scene;
   const ctx = canvas.getContext('2d', { alpha: false });
   const campaign = window.frameElement?.campaign;
+  let campaignStarted = false;
+  let campaignEnded = false;
+  function campaignEvent(kind) {
+    if (mode === 'play' && !campaignEnded) campaign?.telemetry?.(kind);
+  }
   const track = campaign?.track ?? elements.track;
   const trackSource = new URL(elements.track.dataset.src, location.href).href;
   if (campaign) document.documentElement.dataset.campaign = 'true';
@@ -213,11 +218,14 @@
 
   function finish(frame) {
     if (frame.phase === 'complete') {
+      campaignEvent('campaign_clear');
+      if (mode === 'play') campaignEnded = true;
       track.pause();
       elements['result-score'].value = points(frame.score);
       panel('complete');
       elements.replay.focus();
     } else {
+      campaignEvent('stage3_death');
       panel('loss-transition');
       holdEffect = performance.now();
       if (!BOXING.has(frame.section.id)) {
@@ -257,6 +265,10 @@
     paint(run.frame(), false);
     try {
       await Promise.all([audio.unlock(), track.play()]);
+      if (campaign && mode === 'play' && !campaignStarted) {
+        campaignEvent('stage3_start');
+        campaignStarted = true;
+      }
       songClock.reset(track.currentTime, performance.now() / 1000);
       panel('running');
       frameHandle = requestAnimationFrame(animate);
@@ -327,11 +339,17 @@
   elements.play.addEventListener('click', () => begin('play'));
   elements.watch.addEventListener('click', () => begin('watch'));
   elements.replay.addEventListener('click', titleScreen);
-  elements.exit.addEventListener('click', titleScreen);
-  elements['pause-exit'].addEventListener('click', titleScreen);
+  for (const exit of [elements.exit, elements['pause-exit']]) exit.addEventListener('click', () => {
+    campaignEvent('stage3_exit');
+    if (mode === 'play') campaignEnded = true;
+    titleScreen();
+  });
   elements.pause.addEventListener('click', pause);
   elements.resume.addEventListener('click', resume);
-  elements.continue.addEventListener('click', () => begin(mode, run.checkpoint));
+  elements.continue.addEventListener('click', () => {
+    campaignEvent('stage3_continue');
+    void begin(mode, run.checkpoint);
+  });
   elements.tap.addEventListener('click', tap);
   canvas.addEventListener('pointerdown', tap);
   track.addEventListener('ended', () => {

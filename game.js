@@ -172,6 +172,7 @@
     rememberScore(score);
     if (run.state.lives === 0 || run.state.phase === "lost") {
       leaderboard.finishAttempt(run.state, "death");
+      if (continues === 0) leaderboard.record("game_over", run.state.time);
       void showLoss();
       return;
     }
@@ -186,6 +187,7 @@
         let startChuma;
         frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
         frame.campaignAudio = campaignAudio;
+        frame.campaignTelemetry = kind => leaderboard.record(kind, 0);
         frame.src = "chuma.html?v=chapter-three";
         opening.startInterlude(() => {
           displayPhase("chuma");
@@ -193,7 +195,7 @@
           frame.hidden = false;
           startChuma();
         });
-      });
+      }, { retainSession: true });
       return;
     }
     ui.total.textContent = scoreText(score);
@@ -502,6 +504,7 @@
   exitButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy || leaderboard.modalOpen) return;
     tapeStop.cancel();
+    if (continues > 0) leaderboard.record("quit", run.state.time);
     leaderboard.offer(run.state, "exit", () => {
       opening.enterMenu();
       ui.start.focus({ preventScroll: true });

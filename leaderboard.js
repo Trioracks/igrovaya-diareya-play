@@ -83,18 +83,22 @@
     } finally { flushing = false; }
   }
 
-  function record(kind, time, cause = null, value = null) {
-    if (!session || session.attempt > 100 || session.seq >= 2000) return;
-    const key = "event." + session.runId;
-    const batch = read(key) || { runId: session.runId, version, events: [] };
-    batch.events.push({
-      seq: ++session.seq, attempt: session.attempt, at: Math.round(time * 1000), kind, cause, value,
-    });
+  function queueEvent(runId, event) {
+    const key = "event." + runId;
+    const batch = read(key) || { runId, version, events: [] };
+    batch.events.push(event);
     write(key, batch);
-    if (!flushing && (!retry || kind === "exit" || kind === "clear")) {
+    if (!flushing && (!retry || event.kind === "exit" || event.kind === "clear" || event.kind === "campaign_clear")) {
       clearTimeout(retry);
       retry = setTimeout(flush, 1500);
     }
+  }
+
+  function record(kind, time, cause = null, value = null) {
+    if (!session || session.attempt > 100 || session.seq >= 2000) return;
+    queueEvent(session.runId, {
+      seq: ++session.seq, attempt: session.attempt, at: Math.round(time * 1000), kind, cause, value,
+    });
   }
 
   function startAttempt() {
@@ -139,18 +143,20 @@
     record(reason, state.time);
   }
 
-  function offer(state, reason, complete) {
+  function offer(state, reason, complete, { retainSession = false } = {}) {
     if (!session?.attempts.length || scoreDialog.open) { complete(); return; }
     if (reason) record(reason, state.time);
     document.querySelector("#submit-score-value").textContent = String(session.score);
     formError.textContent = "";
     nameInput.value = "";
-    onClose = complete;
+    onClose = () => {
+      if (!retainSession) session = undefined;
+      complete();
+    };
     scoreDialog.showModal();
   }
 
   scoreDialog.addEventListener("close", () => {
-    session = undefined;
     const complete = onClose;
     onClose = undefined;
     complete?.();
@@ -224,5 +230,6 @@
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
   window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, offer, record, toTick,
     get modalOpen() { return scoreDialog.open || scoresDialog.open; } };
+  queueEvent(crypto.randomUUID(), { seq: 1, attempt: 1, at: 0, kind: "visit", cause: null, value: null });
   void flush();
 })();

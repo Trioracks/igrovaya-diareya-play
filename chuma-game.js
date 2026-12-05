@@ -6,6 +6,11 @@
   const overlay = document.querySelector("#overlay");
   const ctx = overlay.getContext("2d");
   const campaignFrame = window.frameElement?.id === "chuma-campaign" ? window.frameElement : null;
+  let campaignStarted = false;
+  let campaignFinished = false;
+  function campaignEvent(kind) {
+    if (interactive && !campaignFinished) campaignFrame?.campaignTelemetry?.(kind);
+  }
   const localTrack = document.querySelector("#track");
   // Keep the campaign's already activated media element and the fullscreen document.
   const track = campaignFrame ? campaignFrame.ownerDocument.getElementById("song") : localTrack;
@@ -843,6 +848,7 @@
     dungeon.campaign = {
       mode: interactive ? "play" : "watch", start, track,
       context: mixer?.context ?? campaignFrame?.campaignAudio, trackSource: mixer?.trackSource,
+      telemetry: kind => campaignFrame?.campaignTelemetry?.(kind),
     };
     dungeon.src = "level3/index.html?v=chapter-three";
     cutscene.hidden = false;
@@ -875,6 +881,10 @@
     paint();
     const result=perfect?.snapshot();
     const finalCue=result?.id;
+    if (campaignFrame && interactive && finalCue === "S10" && (result.complete || track.ended) && !result.failed) {
+      campaignEvent("stage2_clear");
+      campaignFinished = true;
+    }
     const stageTitle={L07:"Лифт пройден",F04E:"Лестница открыта",F06C:"Шестой этаж",A601G:"На кухне",B11:"Эстафета у Кобы",S10:"Уровень пройден"};
     document.querySelector("#result").textContent = openingPreview ? "Подъезд пройден"
       : stageTitle[finalCue] ?? (run.state.result === "victory" ? "Пир окончен" : "Фрагмент пройден");
@@ -902,6 +912,7 @@
   }
 
   function startDefeat(result) {
+    campaignEvent("stage2_death");
     let previous=performance.now();
     defeat={hero:result.hero,checkpoint:result.kobaCheckpoint,age:0};
     setStatus("dying");
@@ -1031,6 +1042,12 @@
       const playing = track.play();
       if (restart && !automatic) viewport.enterFullscreen();
       await playing;
+      if (campaignFrame && interactive && !campaignStarted) {
+        campaignEvent("stage2_start");
+        campaignStarted = true;
+      } else if (continueRun) {
+        campaignEvent("stage2_continue");
+      }
       clock.reset(track.currentTime, performance.now() / 1000);
       if(performanceLog) performanceLog.last=0;
       setStatus("running");
@@ -1207,7 +1224,13 @@
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=koba-branches"));
+  exitButton.addEventListener("click", () => {
+    campaignEvent("stage2_exit");
+    window.top.location.assign("index.html?v=koba-branches");
+  });
+  for (const link of stage.querySelectorAll('a[target="_top"]')) {
+    link.addEventListener("click", () => campaignEvent("stage2_exit"));
+  }
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();
