@@ -5,8 +5,19 @@
     jungleSoldier: "jungle-soldier.png", jungleBlood: "jungle-blood.png",
     jungleGun: "jungle-machine-gun.png", jungleExplosion: "jungle-explosion.png",
   };
-  function create(ctx, art) {
+  function create(ctx, art, { tintImage, tintColors }) {
     const reducedMotion = root.matchMedia("(prefers-reduced-motion: reduce)");
+    const soldier = filter => ({
+      image: tintImage(art.jungleSoldier, filter),
+      leg: tintColors(["#222b29", "#626e49", "#91936b"], filter),
+    });
+    const standing = soldier("saturate(.62) sepia(.17) brightness(.88)");
+    const wounded = soldier("sepia(.25) saturate(.75) brightness(1.25)");
+    const blood = tintImage(art.jungleBlood, "saturate(.72) brightness(.77)");
+    const explosion = tintImage(art.jungleExplosion, "saturate(.7) sepia(.18)");
+    const gunPalette = "sepia(.22) brightness(1.25)";
+    const machineGun = tintImage(art.jungleGun, gunPalette);
+    const [grip, barrel, flash, flashCore] = tintColors(["#8f9a65", "#a7ad74", "#e9a04d", "#ffe6a0"], gunPalette);
     const box = (x, y, w, h, color) => {
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
@@ -15,17 +26,17 @@
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
       ctx.scale(facing, 1);
-      ctx.filter = hurt ? "sepia(.25) saturate(.75) brightness(1.25)" : "saturate(.62) sepia(.17) brightness(.88)";
+      const { image, leg: [outline, shade, light] } = hurt ? wounded : standing;
       // The source uses 32×32 cells. Assemble a single support leg below the jacket.
       const frame = hop > .45 ? 1 : 0;
       const lean = hop > .5 ? 1 : 0;
-      ctx.drawImage(art.jungleSoldier, frame * 32, 0, 32, 28, -16 + lean, -36, 32, 28);
+      ctx.drawImage(image, frame * 32, 0, 32, 28, -16 + lean, -36, 32, 28);
       const tuck = hop > .25 ? 2 : 0;
       // Extend one readable supporting shin; keep the jacket, hands and original shading.
-      box(-2 + tuck, -9 - tuck, 5, 9, "#222b29");
-      box(-1 + tuck, -9 - tuck, 3, 6, "#626e49");
-      box(tuck, -8 - tuck, 1, 5, "#91936b");
-      box(-4 + tuck, -2 - tuck, 7, 2, "#222b29");
+      box(-2 + tuck, -9 - tuck, 5, 9, outline);
+      box(-1 + tuck, -9 - tuck, 3, 6, shade);
+      box(tuck, -8 - tuck, 1, 5, light);
+      box(-4 + tuck, -2 - tuck, 7, 2, outline);
       ctx.restore();
     }
     function leaves(soldier, position, time) {
@@ -55,6 +66,8 @@
       // These X values use the camera position at the hit. Subtract the same
       // scroll as the terrain so a landed mark keeps its spot on the ground.
       const scroll = age * SPEED;
+      // Allow for the landing drift, rotated body, and furthest blood drops.
+      if (outcome.x - scroll < -48) return;
       const bank = soldier.entry === "below";
       const groundAt = x => streetHeight(terrain, outcome.time + (x - HERO_X) / SPEED) + (bank ? 41 : 1);
       const landingX = outcome.x + (soldier.entry === "left" ? 13 : -facing * 17);
@@ -66,11 +79,8 @@
 
       if (age < .23) {
         const frame = Math.min(6, Math.floor(age * 28));
-        ctx.save();
-        ctx.filter = "saturate(.72) brightness(.77)";
-        ctx.drawImage(art.jungleBlood, frame * 32, 0, 32, 32,
+        ctx.drawImage(blood, frame * 32, 0, 32, 32,
           Math.round(outcome.x - scroll - 14), Math.round(startY - 14), 32, 32);
-        ctx.restore();
       }
 
       // Emit a short trail while the body drops. A landed drop becomes a
@@ -146,13 +156,12 @@
       ctx.translate(x, y);
       ctx.scale(facing, 1);
       ctx.rotate(angle);
-      ctx.filter = "sepia(.22) brightness(1.25)";
-      ctx.drawImage(art.jungleGun, -recoil, -3, 17, 8);
-      box(3 - recoil, 2, 4, 3, "#8f9a65");
-      box(11 - recoil, 1, 3, 2, "#a7ad74");
+      ctx.drawImage(machineGun, -recoil, -3, 17, 8);
+      box(3 - recoil, 2, 4, 3, grip);
+      box(11 - recoil, 1, 3, 2, barrel);
       if (firing) {
-        box(16, -2, 7, 3, "#e9a04d");
-        box(18, -1, 8, 1, "#ffe6a0");
+        box(16, -2, 7, 3, flash);
+        box(18, -1, 8, 1, flashCore);
       }
       ctx.restore();
       if (firing && !reducedMotion.matches) {
@@ -186,10 +195,7 @@
           for (let n = 1; n < 4; n++) box(x - 1, y - 15 - n * 5, 2, 3, "#85836a");
         } else if (age < .65) {
           const frame = Math.min(9, Math.floor(age * 24));
-          ctx.save();
-          ctx.filter = "saturate(.7) sepia(.18)";
-          ctx.drawImage(art.jungleExplosion, frame * 128, 0, 128, 80, bomb.x - 64, 91, 128, 80);
-          ctx.restore();
+          ctx.drawImage(explosion, frame * 128, 0, 128, 80, bomb.x - 64, 91, 128, 80);
           for (let i = 0; i < 9; i++) {
             const dx = (i - 4) * age * 80;
             const y = 164 - (55 + i % 3 * 30) * age + 140 * age * age;

@@ -120,15 +120,26 @@
     return interpolate(interpolate(focus(frontGroup),focus(leftGroup),left),focus(rightGroup),right);
   }
 
-  function exitCamera(s,sprites,art) {
-    const tunnels=globalThis.ChumaKobaTunnels;
-    const exit=tunnels?.exit ?? {x:118.44,y:-.68,z:37.50,yaw:-Math.PI/2,pitch:.94};
-    const scene=tunnels?.scene?.({...s,id:"S07",progress:1,musicTime:starts.S08-.001},sprites,art);
-    return {exit,scene,geometry:scene ?? tunnels?.geometry?.(s,sprites,art)};
+  let tunnelExit;
+  function exitScene(sprites,art) {
+    if (tunnelExit) return tunnelExit;
+    tunnelExit=globalThis.ChumaKobaTunnels.scene(
+      {id:"S07",progress:1,musicTime:starts.S08-.001},sprites,art);
+    // The tunnel scene reuses its corpse canvas for earlier poses.
+    for (const subject of tunnelExit.subjects) {
+      if (!subject.dynamic) continue;
+      const frame=document.createElement("canvas");
+      frame.width=subject.image.width;
+      frame.height=subject.image.height;
+      frame.getContext("2d").drawImage(subject.image,0,0);
+      subject.image=frame;
+      subject.dynamic=false;
+    }
+    return tunnelExit;
   }
 
-  function approach(time,heli,s,sprites,art) {
-    const {exit,scene,geometry}=exitCamera(s,sprites,art);
+  function approach(time,heli,scene) {
+    const {exit}=globalThis.ChumaKobaTunnels;
     const climb=wave(time,101.28,101.93);
     const at=interpolate(exit,firingEye(time,heli),climb);
     const camera=cameraAt(at,exit.yaw,exit.pitch,mix(scene?.camera?.fov ?? 57,67,climb),climb*.19);
@@ -145,7 +156,7 @@
     const lowestRung=Math.min(18,Math.round((riderDepth(time)+1.54)/rungSpacing));
     look(camera,rungPoint(heli,time,(lowestRung-.39)*rungSpacing),.94*footLook);
     camera.roll=.031*Math.sin(time*8.6)*climb;
-    return {camera,geometry,aim:pointAim(touch,.74,.15)};
+    return {camera,aim:pointAim(touch,.74,.15)};
   }
 
   function ladderView(time,heli,target,up=0) {
@@ -1002,15 +1013,16 @@
     const t=roadTime(s);
     const heli=aircraft(t);
     const {boxes,subjects}=boss.exterior(t);
+    const staticLayers=[];
     let camera,aim,external=false,ladderHold=false,rifleLowered=false,bulletAt,bulletOrigin;
     const lowering=wave(t,100.77,101.25);
     if (s.id==="S08") {
       const early=t<102.035;
-      const near=early ? approach(t,heli,s,sprites,art) : null;
+      const tunnels=t<103.74 ? exitScene(sprites,art) : null;
+      const near=early ? approach(t,heli,tunnels) : null;
       camera=early ? near.camera : ladderView(t,heli,groundLook(t),4);
-      const tunnels=near?.geometry ?? (t<103.74 ? exitCamera(s,sprites,art).geometry : null);
       if (tunnels) {
-        boxes.push(...tunnels.boxes);
+        staticLayers.push({shapes:tunnels.boxes,after:boxes.length});
         subjects.push(...tunnels.subjects);
       }
       ladderHold=t>=101.02 && t<101.60;
@@ -1026,7 +1038,7 @@
       rifleLowered=true;
     }
 
-    boxes.push(...streetGeometry());
+    staticLayers.push({shapes:streetGeometry(),after:boxes.length});
     streetFires(subjects,t);
     drawLadder(boxes,heli,t,lowering);
     fx.helicopter(boxes,subjects,heli,t,0,friendlyHelicopter(),true);
@@ -1057,8 +1069,36 @@
       drawRider(boxes,subjects,t,heli,camera,external,rifleLowered);
       if (!external && !globalThis.ChumaKobaViewmodels && t<101.54) drawHands(subjects,heli,t,camera);
     }
-    return {camera,boxes:boxes.filter(flightFrustum(camera)),subjects,aim,external,ladderHold,rifleLowered};
+    const visible=flightFrustum(camera);
+    let visibleCount=0, layerIndex=0;
+    function finishLayers(index) {
+      while (staticLayers[layerIndex]?.after===index) staticLayers[layerIndex++].after=visibleCount;
+    }
+    const dynamicBoxes=boxes.filter((box,index)=>{
+      finishLayers(index);
+      if (!visible(box)) return false;
+      visibleCount++;
+      return true;
+    });
+    finishLayers(boxes.length);
+    return {camera,boxes:dynamicBoxes,staticLayers,subjects,aim,external,ladderHold,rifleLowered};
   }
 
-  globalThis.ChumaKobaFlight={scene,ready};
+  function collisionBoxes({camera,boxes,staticLayers}) {
+    const visible=flightFrustum(camera);
+    const geometry=[];
+    let start=0;
+    for (const {shapes,after} of staticLayers) {
+      geometry.push(...boxes.slice(start,after),...shapes.filter(visible));
+      start=after;
+    }
+    return geometry.concat(boxes.slice(start));
+  }
+
+  function prepare(view,sprites,art) {
+    view.prepareStaticGeometry(streetGeometry());
+    view.prepareStaticGeometry(exitScene(sprites,art).boxes);
+  }
+
+  globalThis.ChumaKobaFlight={scene,ready,prepare,collisionBoxes};
 })();

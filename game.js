@@ -174,7 +174,7 @@
       let startChuma;
       frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
       frame.campaignAudio = campaignAudio;
-      frame.src = "chuma.html?v=calls";
+      frame.src = "chuma.html?v=performance";
       opening.startInterlude(() => {
         displayPhase("chuma");
         ui.screen.hidden = true;

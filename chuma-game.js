@@ -521,11 +521,17 @@
     return {x:x+(x<width/2 ? 68 : -68),y:(aim?.y ?? 94)-13};
   };
 
+  function collisionBoxes(scene) {
+    return scene.staticLayers ? window.ChumaKobaFlight.collisionBoxes(scene) : scene.boxes;
+  }
+
   function recordShot(event) {
     if (!shotHistory) return;
     shotHistory.advance(event.time-.00001);
     const state=event.sceneState ?? shotHistory.snapshot();
-    const {camera,boxes,aim,actor}=storyScene(state);
+    const scene=storyScene(state);
+    const {camera,aim,actor}=scene;
+    const boxes=collisionBoxes(scene);
     if (event.type==="door603-impact") {
       const door=window.ChumaChapterApartments.door603;
       const origin={...camera,x:door.x+2.10,y:door.y+1.23,z:door.z+.31,yaw:-Math.PI/2,pitch:0,roll:0};
@@ -585,7 +591,7 @@
     }
     if (defeat) {
       if (!defeat.motion) {
-        const floor=shotEffects.groundBelow(camera,boxes) ?? (camera.zone==="KOBA_FLIGHT" ? 0 : undefined);
+        const floor=shotEffects.groundBelow(camera,collisionBoxes(scene)) ?? (camera.zone==="KOBA_FLIGHT" ? 0 : undefined);
         defeat.motion=window.ChumaDefeat.create(camera,floor,reducedMotion.matches);
       }
       defeat.motion.move(camera,defeat.age);
@@ -622,7 +628,7 @@
     for (const shot of pendingShots) recordShot(shot);
     pendingShots.length = 0;
     shotEffects.subjects(camera,s.time,subjects,boxes);
-    view.draw(camera,subjects,boxes,true);
+    view.draw(camera,subjects,boxes,true,scene.staticLayers);
     ctx.clearRect(0,0,width,height);
     if (!reducedMotion.matches) window.ChumaDefeat.paintHitGlitch(ctx,world,s.damageAge);
     const showing = interactive && stage.dataset.state === "running" && s.pending && !scene.external;
@@ -1004,7 +1010,8 @@
       stopTrigger();
       startReloadClock();
     }
-    paint();
+    // The running animation already paints the action on the next frame.
+    if (inputHold) paint();
     if (inputHold && !waitingForAction()) {
       inputHold = false;
       clock.reset(track.currentTime, performance.now() / 1000);
@@ -1081,8 +1088,15 @@
   pauseButton.addEventListener("click", pause);
   resumeButton.addEventListener("click", begin);
   replay.addEventListener("click", begin);
-  tapHint.addEventListener("click", () => {
-    if (tapHint.dataset.window==="tap") act();
+  tapHint.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0 || tapHint.dataset.window !== "tap") return;
+    event.preventDefault();
+    // Keep the release on this button even if the action hides the prompt.
+    if (event.isTrusted) tapHint.setPointerCapture(event.pointerId);
+    act();
+  });
+  tapHint.addEventListener("click", event => {
+    if (event.detail === 0 && tapHint.dataset.window === "tap") act();
   });
   function selectDefeatOption(button) {
     continueButton.dataset.selected=String(button===continueButton);
@@ -1091,7 +1105,7 @@
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=calls"));
+  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=performance"));
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();
@@ -1207,6 +1221,7 @@
   }
   Promise.all([art.ready, opening.ready, street.ready, window.ChumaChapterBoss.ready, window.ChumaKobaStreet.ready,
     window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready]).then(async () => {
+    window.ChumaKobaFlight.prepare(view,opening.storySprites(),art);
     if (inspectPhase) showInspection();
     paint();
     launch.disabled = false;

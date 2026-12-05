@@ -14,7 +14,29 @@
     olympusKronos: "olympus-kronos.png", olympusHyperion: "olympus-hyperion.png",
   };
 
-  function create(ctx, art) {
+  function create(ctx, art, { tintImage, tintColors }) {
+    const gravePalette = "hue-rotate(293deg) saturate(.31) brightness(1.26)";
+    const gravePropsPalette = "saturate(.43) brightness(.86)";
+    const jungleTreesPalette = "saturate(.68) sepia(.16) brightness(.84)";
+    const tinted = {
+      cemeterySky: tintImage(art.cemeterySky, gravePalette),
+      cemeteryRidge: tintImage(art.cemeteryRidge, gravePalette),
+      cemeteryGraves: tintImage(art.cemeteryGraves, gravePalette),
+      cemeteryReaper: tintImage(art.cemeteryReaper, "saturate(.38) brightness(1.43)"),
+      cemeteryTree: tintImage(art.cemeteryTree, gravePropsPalette),
+      graveCross: tintImage(art.graveCross, gravePropsPalette),
+      graveRound: tintImage(art.graveRound, gravePropsPalette),
+      cemeteryBacking: tintImage(art.cemeteryTiles, "grayscale(.70) hue-rotate(307deg) brightness(.66)"),
+      cemeteryStone: tintImage(art.cemeteryTiles, "grayscale(.68) hue-rotate(307deg) brightness(.95)"),
+      helicopter: tintImage(art.jungleHelicopter, "hue-rotate(31deg) saturate(.42) brightness(.7)"),
+      jungleBank: tintImage(art.jungleBank, "saturate(.62) brightness(.94)"),
+      jungleTreeA: tintImage(art.jungleTreeA, jungleTreesPalette),
+      jungleTreeB: tintImage(art.jungleTreeB, jungleTreesPalette),
+      jungleVine: tintImage(art.jungleVine, "saturate(.54) brightness(.78)"),
+      jungleSoil: tintImage(art.jungleSoil, "saturate(.44) brightness(.77)"),
+    };
+    const [rootShade, graveShade] = tintColors(["#26292f", "#2a2d32"], gravePropsPalette);
+
     function block(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
@@ -45,17 +67,12 @@
       block(x + width * .17, y + 8, width * .56, 2, highlight);
     }
 
-    const gravePalette = "hue-rotate(293deg) saturate(.31) brightness(1.26)";
-
     function cemetery(time) {
       const age = time - 29.06;
       block(0, 0, WIDTH, HEIGHT, "#1a2130");
-      ctx.save();
-      ctx.filter = gravePalette;
-      ctx.drawImage(art.cemeterySky, 0, -11);
-      repeated(age, 15, art.cemeteryRidge.width, x => ctx.drawImage(art.cemeteryRidge, x, 86));
-      repeated(age, 39, art.cemeteryGraves.width, x => ctx.drawImage(art.cemeteryGraves, x, 116));
-      ctx.restore();
+      ctx.drawImage(tinted.cemeterySky, 0, -11);
+      repeated(age, 15, tinted.cemeteryRidge.width, x => ctx.drawImage(tinted.cemeteryRidge, x, 86));
+      repeated(age, 39, tinted.cemeteryGraves.width, x => ctx.drawImage(tinted.cemeteryGraves, x, 116));
       const haze = ctx.createLinearGradient(0, 104, 0, 186);
       haze.addColorStop(0, "rgba(57,66,79,0)");
       haze.addColorStop(1, "rgba(57,66,79,.22)");
@@ -75,8 +92,7 @@
       silhouette([[-15,-47],[-24,-50],[-35,-48],[-46,-42],[-52,-34],
         [-49,-45],[-40,-54],[-25,-57],[-14,-53]], "#84949f");
       silhouette([[-15,-51],[-27,-55],[-40,-52],[-48,-44],[-39,-50],[-26,-52]], "#aeb8ba");
-      ctx.filter = "saturate(.38) brightness(1.43)";
-      ctx.drawImage(art.cemeteryReaper, frame * 64 + 17, 16, 30, 52, -30, -52, 60, 104);
+      ctx.drawImage(tinted.cemeteryReaper, frame * 64 + 17, 16, 30, 52, -30, -52, 60, 104);
       ctx.restore();
     }
 
@@ -93,48 +109,36 @@
         block(x, y - 25, 2, 26, "#525965");
         block(x + 2, y - 21, 1, 21, "#272e3b");
       });
-      ctx.save();
-      ctx.filter = "saturate(.43) brightness(.86)";
       repeated(time, SPEED, 119, x => {
         const treeX = x + 51;
         const rootX = treeX + 42;
         const rootY = Math.round(heightAt(rootX)) - 13;
-        block(rootX - 12, rootY - 1, 25, 2, "#26292f");
-        ctx.drawImage(art.cemeteryTree, treeX, rootY - 78, 99, 78);
+        block(rootX - 12, rootY - 1, 25, 2, rootShade);
+        ctx.drawImage(tinted.cemeteryTree, treeX, rootY - 78, 99, 78);
       });
-      ctx.restore();
 
-      ctx.save();
-      ctx.filter = "grayscale(.70) hue-rotate(307deg) brightness(.66)";
       repeated(time, SPEED, 16, (x, tile) => {
         const y = Math.round(heightAt(x + 8));
-        ctx.drawImage(art.cemeteryTiles, 64 + tile % 4 * 16, 55, 16, 14, x, y - 25, 16, 14);
+        ctx.drawImage(tinted.cemeteryBacking, 64 + tile % 4 * 16, 55, 16, 14, x, y - 25, 16, 14);
       });
-      ctx.restore();
 
-      ctx.save();
-      ctx.filter = "saturate(.43) brightness(.86)";
       repeated(time, SPEED, 119, (x, index) => {
-        const stone = index % 2 ? art.graveCross : art.graveRound;
+        const stone = index % 2 ? tinted.graveCross : tinted.graveRound;
         const stoneX = x + 22;
         const footY = Math.round(heightAt(stoneX + stone.width / 2)) - 9;
-        block(stoneX - 2, footY - 1, stone.width + 4, 2, "#2a2d32");
+        block(stoneX - 2, footY - 1, stone.width + 4, 2, graveShade);
         ctx.drawImage(stone, stoneX, footY - stone.height);
       });
-      ctx.restore();
 
       // The atlas has a transparent grass crest and a separate opaque stone interior.
       // Keep the stone in world space beneath the walking surface as the camera advances.
-      ctx.save();
-      ctx.filter = "grayscale(.68) hue-rotate(307deg) brightness(.95)";
       repeated(time, SPEED, 16, (x, tile) => {
         const y = Math.round(heightAt(x + 8));
         const sourceX = 304 + tile % 4 * 16;
         for (let top = y + 1; top < HEIGHT; top += 32) {
-          ctx.drawImage(art.cemeteryTiles, sourceX, 96, 16, 32, x, top, 16, 32);
+          ctx.drawImage(tinted.cemeteryStone, sourceX, 96, 16, 32, x, top, 16, 32);
         }
       });
-      ctx.restore();
       band(-6, 7, "#565258");
       band(-6, -4, "#716b70");
       band(5, 7, "#3f3d46");
@@ -173,11 +177,8 @@
       const { x, y } = helicopterPosition(time);
       if (x < -55 || x > WIDTH + 42) return;
       const rotor = Math.floor(time * 32) % 3;
-      ctx.save();
-      ctx.filter = "hue-rotate(31deg) saturate(.42) brightness(.7)";
       // The cockpit in the source sprite points left, along the inbound flight.
-      ctx.drawImage(art.jungleHelicopter, x - 23, y - 9, 56, 27);
-      ctx.restore();
+      ctx.drawImage(tinted.helicopter, x - 23, y - 9, 56, 27);
       block(x - 24 + rotor * 4, y - 9, 42 - rotor * 8, 1, "#e3c98a");
     }
 
@@ -220,12 +221,7 @@
         silhouette([[x - 34,151],[x + 3,top + 5],[x + 25,top],[x + 49,top + 5],
           [x + 76,top + 20],[x + 113,151]], i % 2 ? "#768352" : "#819058");
       });
-      repeated(time, 31, art.jungleBank.width, x => {
-        ctx.save();
-        ctx.filter = "saturate(.62) brightness(.94)";
-        ctx.drawImage(art.jungleBank, x, 111);
-        ctx.restore();
-      });
+      repeated(time, 31, tinted.jungleBank.width, x => ctx.drawImage(tinted.jungleBank, x, 111));
       const farBank = 145;
       block(0, farBank, WIDTH, 32, "#506342");
       repeated(time, 34, 65, (x, i) => {
@@ -242,15 +238,12 @@
       });
       repeated(time, 47, 81, (x, i) => {
         const ground = farBank + 5 + i % 3 * 4;
-        const [image, bottomPadding] = i % 2 ? [art.jungleTreeA, 13] : [art.jungleTreeB, 15];
+        const [image, bottomPadding] = i % 2 ? [tinted.jungleTreeA, 13] : [tinted.jungleTreeB, 15];
         const scale = 1.16 + i % 3 * .25;
         const imageLeft = x + 7;
         const rootX = imageLeft + image.width * scale / 2;
-        ctx.save();
-        ctx.filter = "saturate(.68) sepia(.16) brightness(.84)";
         ctx.drawImage(image, Math.round(imageLeft), Math.round(ground + 2 - (image.height - bottomPadding) * scale),
           Math.round(image.width * scale), Math.round(image.height * scale));
-        ctx.restore();
         silhouette([[rootX-11,ground+3],[rootX-2,ground-3],[rootX+2,ground-2],
           [rootX+12,ground+3],[rootX+2,ground+5]], "#42543b");
         block(rootX-3, ground+2, 9, 1, "#6b6b47");
@@ -269,11 +262,7 @@
             [rootX+3,ground-4],[rootX+10,ground-1],[rootX+15,ground+2]], "#3a4d36");
           block(rootX-3,ground-2,9,1,"#72684b");
         }
-        ctx.save();
-        ctx.filter = "saturate(.54) brightness(.78)";
-        const vine = art.jungleVine;
-        ctx.drawImage(vine, Math.round(x + 39), ground - 15, 18, 16);
-        ctx.restore();
+        ctx.drawImage(tinted.jungleVine, Math.round(x + 39), ground - 15, 18, 16);
         for (let n = 0; n < 4; n++) {
           const variant = (i+n)%3;
           ctx.drawImage(art.jungleBotany, variant*60,62,59,34,
@@ -464,11 +453,10 @@
         band(38, 42, "#514936");
         band(42, HEIGHT, "#36392e");
         band(39, 40, "#68583c");
-        const soil = art.jungleSoil;
+        const soil = tinted.jungleSoil;
         const left = HERO_X - (time * SPEED) % soil.width - soil.width;
         ctx.save();
         ctx.globalAlpha = .23;
-        ctx.filter = "saturate(.44) brightness(.77)";
         for (let x = left; x < WIDTH; x += soil.width) {
           const y = Math.round(heightAt(x + soil.width * .5));
           ctx.drawImage(soil, Math.round(x), y + 10);

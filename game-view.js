@@ -56,11 +56,42 @@
     return Object.fromEntries(pairs);
   }
 
+  function filteredCanvas(width, height, filter) {
+    const surface = document.createElement("canvas");
+    surface.width = width;
+    surface.height = height;
+    const context = surface.getContext("2d");
+    context.imageSmoothingEnabled = false;
+    context.filter = filter;
+    return context;
+  }
+
+  // Apply the fixed scene palettes once, before the gameplay renderer starts.
+  function tintImage(image, filter) {
+    const context = filteredCanvas(image.width, image.height, filter);
+    context.drawImage(image, 0, 0);
+    return context.canvas;
+  }
+
+  function tintColors(colors, filter) {
+    const context = filteredCanvas(colors.length, 1, filter);
+    for (const [x, color] of colors.entries()) {
+      context.fillStyle = color;
+      context.fillRect(x, 0, 1, 1);
+    }
+    const { data } = context.getImageData(0, 0, colors.length, 1);
+    return colors.map((_, x) => {
+      const offset = x * 4;
+      return "rgb(" + data[offset] + ", " + data[offset + 1] + ", " + data[offset + 2] + ")";
+    });
+  }
+
   function createView(canvas, art) {
     const ctx = canvas.getContext("2d", { alpha: false });
     ctx.imageSmoothingEnabled = false;
-    const scenes = root.RunnerScenes.create(ctx, art);
-    const jungle = root.JungleScene.create(ctx, art);
+    const palette = { tintImage, tintColors };
+    const scenes = root.RunnerScenes.create(ctx, art, palette);
+    const jungle = root.JungleScene.create(ctx, art, palette);
     const chorus = root.ChorusScenes.create(ctx, art);
     const village = root.VillageRide.create(ctx, art);
     const cityShops = root.CityShops.create(ctx, art);

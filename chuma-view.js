@@ -871,6 +871,7 @@
     const movingBuffer = toBuffer(gl, 0, gl.DYNAMIC_DRAW);
     const movingVertices = [];
     const repeatedMeshes = new WeakMap();
+    const staticGeometry = new Map();
     let movingData = new Float32Array(0);
     const spriteTextures = new Map();
     const ownedTextures = new Set([atlas]);
@@ -1004,7 +1005,7 @@
       ownedTextures.add(openingAtlas);
     }
 
-    function drawMoving(vertices) {
+    function uploadMoving(vertices) {
       if (!vertices.length) return;
       bindInputs(movingBuffer, worldInputs);
       if (movingData.length < vertices.length) {
@@ -1013,7 +1014,65 @@
       }
       movingData.set(vertices);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, movingData.subarray(0, vertices.length));
+    }
+
+    function drawMoving(vertices) {
+      if (!vertices.length) return;
+      uploadMoving(vertices);
       gl.drawArrays(gl.TRIANGLES, 0, vertices.length / STRIDE);
+    }
+
+    function meshBounds(values, first = 0) {
+      const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+      for (let i=first;i<values.length;i+=STRIDE) {
+        for (let axis=0;axis<3;axis++) {
+          min[axis]=Math.min(min[axis],values[i+axis]);
+          max[axis]=Math.max(max[axis],values[i+axis]);
+        }
+      }
+      return {center:min.map((n,axis)=>(n+max[axis])*.5),
+        radius:Math.hypot(...min.map((n,axis)=>(max[axis]-n)*.5))};
+    }
+
+    function inView({center, radius}, camera, direction) {
+      const [x,y,z]=center;
+      const {cy,sy,cp,sp,cr,sr,scaleX,scaleY}=direction;
+      const ox=x-camera.x,oy=y-camera.y,oz=z-camera.z;
+      const straight=ox*sy+oz*cy,depth=oy*sp+straight*cp;
+      if (depth+radius<NEAR || depth-radius>FAR) return false;
+      const horizontal=ox*cy-oz*sy,vertical=oy*cp-straight*sp;
+      return Math.abs(horizontal*cr-vertical*sr)*scaleX<=depth+radius*Math.hypot(1,scaleX) &&
+        Math.abs(horizontal*sr+vertical*cr)*scaleY<=depth+radius*Math.hypot(1,scaleY);
+    }
+
+    function prepareStaticGeometry(shapes) {
+      if (disposed || staticGeometry.has(shapes)) return;
+      // Keep neighboring shapes and their draw order in a single GPU buffer.
+      const shapesPerChunk = 48;
+      const values = [];
+      const chunks = [];
+      for (let i=0;i<shapes.length;i+=shapesPerChunk) {
+        const first=values.length;
+        const end=Math.min(i+shapesPerChunk,shapes.length);
+        for (let j=i;j<end;j++) {
+          const shape=shapes[j];
+          if (shape.points) addFace(values,shape);
+          else addBox(values,shape);
+        }
+        if (values.length>first) {
+          chunks.push({...meshBounds(values,first),first:first/STRIDE,count:(values.length-first)/STRIDE});
+        }
+      }
+      staticGeometry.set(shapes,{buffer:toBuffer(gl,new Float32Array(values)),chunks});
+    }
+
+    function drawStaticGeometry(shapes, camera, direction) {
+      prepareStaticGeometry(shapes);
+      const {buffer,chunks}=staticGeometry.get(shapes);
+      bindInputs(buffer,worldInputs);
+      for (const chunk of chunks) {
+        if (inView(chunk,camera,direction)) gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+      }
     }
 
     function appendVisible(vertices, shape, camera, direction) {
@@ -1029,31 +1088,13 @@
         const values=[];
         if (shape.points) addFace(values,shape);
         else addBox(values,shape);
-        const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
-        for (let i=0;i<values.length;i+=STRIDE) {
-          for(let axis=0;axis<3;axis++) {
-            min[axis]=Math.min(min[axis],values[i+axis]);
-            max[axis]=Math.max(max[axis],values[i+axis]);
-          }
-        }
-        mesh={values,center:min.map((n,axis)=>(n+max[axis])*.5),
-          radius:Math.hypot(...min.map((n,axis)=>(max[axis]-n)*.5))};
+        mesh={values,...meshBounds(values)};
         repeatedMeshes.set(shape,mesh);
       }
-      if (!mesh.values.length) return;
-      const [x,y,z]=mesh.center;
-      const {cy,sy,cp,sp,cr,sr,scaleX,scaleY}=direction;
-      const ox=x-camera.x,oy=y-camera.y,oz=z-camera.z;
-      const straight=ox*sy+oz*cy,depth=oy*sp+straight*cp;
-      const r=mesh.radius;
-      if (depth+r<NEAR || depth-r>FAR) return;
-      const horizontal=ox*cy-oz*sy,vertical=oy*cp-straight*sp;
-      if (Math.abs(horizontal*cr-vertical*sr)*scaleX>depth+r*Math.hypot(1,scaleX) ||
-          Math.abs(horizontal*sr+vertical*cr)*scaleY>depth+r*Math.hypot(1,scaleY)) return;
-      vertices.push(...mesh.values);
+      if (mesh.values.length && inView(mesh,camera,direction)) vertices.push(...mesh.values);
     }
 
-    function draw(camera, billboards = [], movingBoxes = [], opening = false) {
+    function draw(camera, billboards = [], movingBoxes = [], opening = false, staticLayers) {
       if (disposed || gl.isContextLost()) return;
       const direction = basis(camera, canvas);
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -1070,11 +1111,37 @@
 
       const glass = [];
       movingVertices.length = 0;
-      for (const box of movingBoxes) {
+      const layerOffsets = [];
+      function finishLayers(index) {
+        while (staticLayers?.[layerOffsets.length]?.after===index) layerOffsets.push(movingVertices.length/STRIDE);
+      }
+      for (let i=0;i<movingBoxes.length;i++) {
+        finishLayers(i);
+        const box=movingBoxes[i];
         if (box.glazing) glass.push(box);
         else appendVisible(movingVertices,box,camera,direction);
       }
-      drawMoving(movingVertices);
+      if (staticLayers?.length) {
+        finishLayers(movingBoxes.length);
+        const count=movingVertices.length/STRIDE;
+        uploadMoving(movingVertices);
+        let first=0;
+        for (const [i,layer] of staticLayers.entries()) {
+          const end=layerOffsets[i];
+          if (end>first) {
+            if (i) bindInputs(movingBuffer,worldInputs);
+            gl.drawArrays(gl.TRIANGLES,first,end-first);
+          }
+          drawStaticGeometry(layer.shapes,camera,direction);
+          first=end;
+        }
+        if (first<count) {
+          bindInputs(movingBuffer,worldInputs);
+          gl.drawArrays(gl.TRIANGLES,first,count-first);
+        }
+      } else {
+        drawMoving(movingVertices);
+      }
 
       gl.depthFunc(gl.LEQUAL);
       setCamera(skyProgram, camera, direction);
@@ -1119,10 +1186,12 @@
       ownedTextures.clear();
       spriteTextures.clear();
       for (const buffer of [worldBuffer, skyBuffer, spriteBuffer, movingBuffer]) gl.deleteBuffer(buffer);
+      for (const {buffer} of staticGeometry.values()) gl.deleteBuffer(buffer);
+      staticGeometry.clear();
       for (const {program} of [worldProgram, spriteProgram, skyProgram]) gl.deleteProgram(program);
     }
 
-    return {draw, project, dispose, setOpeningTiles};
+    return {draw, project, dispose, setOpeningTiles, prepareStaticGeometry};
   }
 
   globalThis.ChumaView = {create};
