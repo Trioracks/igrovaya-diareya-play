@@ -7,10 +7,12 @@
     "score", "lives", "tap-hint", "life-award", "life-award-label", "flight-heart",
     "pause", "paused", "resume", "restart",
     "victory-banner", "game-over", "game-over-menu", "game-over-record", "continue-count", "run-continue", "run-exit",
-    "finished", "total", "dodges", "hits", "best", "replay", "mute",
+    "finished", "total", "dodges", "hits", "best", "replay", "mute", "chuma-campaign",
   ];
   const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   const song = ui.song;
+  const songEvents = new AbortController();
+  const songListener = { signal: songEvents.signal };
   const tapeStop = window.GameTapeStop.create(song);
   const { makeLevel, droneCrash, emergencyTraffic, lightning, bridge, jungleCombat, storyCues, storyTransitions } = window.FirstLevel;
   const { createRun, createSongClock, RESPAWN_GUARD } = window.RunnerCore;
@@ -166,7 +168,17 @@
     song.pause();
     const cleared = run.state.phase === "finished" && Number.isFinite(run.state.finishContactAt);
     if (cleared) {
-      opening.startInterlude(() => window.location.replace("chuma.html?from=story&v=landscape"));
+      songEvents.abort();
+      const frame = ui["chuma-campaign"];
+      let startChuma;
+      frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
+      frame.src = "chuma.html?v=campaign";
+      opening.startInterlude(() => {
+        displayPhase("chuma");
+        ui.screen.hidden = true;
+        frame.hidden = false;
+        startChuma();
+      });
       return;
     }
     ui.total.textContent = scoreText(score);
@@ -496,12 +508,12 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pause();
   });
-  song.addEventListener("waiting", () => { waitingForAudio = true; stopSceneSounds(); });
+  song.addEventListener("waiting", () => { waitingForAudio = true; stopSceneSounds(); }, songListener);
   song.addEventListener("playing", () => {
     waitingForAudio = false;
     if (effectsOn && (phase === "running" || phase === "paused")) foundryAudio.resume(song.currentTime, chart);
     clock.reset(song.currentTime, performance.now() / 1000);
-  });
+  }, songListener);
   song.addEventListener("ended", () => {
     if (phase !== "running") return;
     cancelAnimationFrame(frameId);
@@ -509,12 +521,12 @@
     acceptEvents();
     render();
     finish();
-  });
+  }, songListener);
   song.addEventListener("error", () => {
     cancelAnimationFrame(frameId);
     if (phase === "running" || phase === "paused") opening.enterMenu();
     showError("Файл песни не открылся.");
-  });
+  }, songListener);
 
   ui.launch.addEventListener("click", () => {
     ui.launch.hidden = true;

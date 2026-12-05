@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Годы на бис · Игровая Диарея</title>
-  <link rel="stylesheet" href="game.css?v=story">
+  <link rel="stylesheet" href="game.css?v=campaign">
   <link rel="stylesheet" href="game-continue.css">
   <link rel="stylesheet" href="game-viewport.css?v=landscape">
   <script defer src="game-core.js"></script>
@@ -29,7 +29,7 @@
   <script defer src="game-opening.js?v=story"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="game-viewport.js?v=landscape"></script>
-  <script defer src="game.js?v=landscape"></script>
+  <script defer src="game.js?v=campaign"></script>
 </head>
 <body>
   <main>
@@ -60,7 +60,7 @@
             <h2 class="opening-logo">Плата Гоблина</h2>
             <p class="opening-subtitle">Игровая диарея</p>
           </div>
-          <a class="opening-button level-link" href="chuma.html?v=landscape">Уровень 2</a>
+          <a class="opening-button level-link" href="chuma.html?v=campaign">Уровень 2</a>
           <button class="opening-button new-game" id="start" type="button" disabled><span aria-hidden="true"></span>Новая игра</button>
         </section>
         <p class="error" id="error" role="alert" hidden></p>
@@ -140,6 +140,8 @@
         <button id="pause" class="secondary" aria-label="Пауза" title="Пауза" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
       </div>
     </div>
+
+    <iframe class="campaign-level game-viewport" id="chuma-campaign" title="Уровень 2 — Чума во время пира" allow="autoplay; fullscreen" hidden></iframe>
 
     <div id="game-help" hidden>
     <p class="controls"><strong>Клик, тап или пробел — прыжок.</strong> Перепрыгивай врагов и препятствия. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет сам.</p>

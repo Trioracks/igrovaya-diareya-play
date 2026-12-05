@@ -5,7 +5,13 @@
   const world = document.querySelector("#world");
   const overlay = document.querySelector("#overlay");
   const ctx = overlay.getContext("2d");
-  const track = document.querySelector("#track");
+  const campaignFrame = window.frameElement?.id === "chuma-campaign" ? window.frameElement : null;
+  const localTrack = document.querySelector("#track");
+  // Keep the campaign's already activated media element and the fullscreen document.
+  const track = campaignFrame ? campaignFrame.ownerDocument.getElementById("song") : localTrack;
+  track.preload = "auto";
+  track.src = localTrack.dataset.src;
+  const viewport = campaignFrame ? window.parent.GameViewport : window.GameViewport;
   const tapeStop = window.GameTapeStop.create(track,{reverseSource:"assets/chuma-track-reverse.wav"});
   const launch = document.querySelector("#launch");
   const watch = document.querySelector("#watch");
@@ -16,6 +22,7 @@
   const tapLabel = document.querySelector("#tap-label");
   const coarsePointer = matchMedia("(pointer: coarse)");
   const launchPanel = document.querySelector("#launch-panel");
+  const loadingPanel = document.querySelector("#loading-panel");
   const pausePanel = document.querySelector("#pause-panel");
   const resultPanel = document.querySelector("#result-panel");
   const defeatPanel = document.querySelector("#defeat-panel");
@@ -27,7 +34,6 @@
   const clock = window.RunnerCore.createSongClock();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const search = new URLSearchParams(location.search);
-  const fromLevelOne = search.get("from") === "story";
   const openingPreview = search.has("opening");
   const music = window.ChumaKobaCues;
   const storyPhases = window.ChumaPerfect.phases;
@@ -57,12 +63,16 @@
   function setStatus(status) {
     stage.dataset.state = status;
     launchPanel.hidden = status !== "ready";
+    loadingPanel.hidden = status !== "loading";
     pausePanel.hidden = status !== "paused";
     resultPanel.hidden = status !== "result";
     defeatPanel.hidden = status !== "defeat";
     pauseButton.hidden = status !== "running";
     if (status !== "running") tapHint.hidden = true;
   }
+
+  if (campaignFrame) loadingPanel.querySelector(".panel").append(error);
+  setStatus(campaignFrame ? "loading" : "ready");
 
   try {
     view = window.ChumaView.create(world, map);
@@ -926,7 +936,7 @@
       }
       resumeAudio();
       const playing = track.play();
-      if (restart && !automatic) window.GameViewport.enterFullscreen();
+      if (restart && !automatic) viewport.enterFullscreen();
       await playing;
       clock.reset(track.currentTime, performance.now() / 1000);
       if(performanceLog) performanceLog.last=0;
@@ -936,13 +946,10 @@
       animation = requestAnimationFrame(tick);
     } catch (reason) {
       streetAudio.pause();
-      setStatus("ready");
-      if (automatic && reason?.name === "NotAllowedError") {
-        launch.focus({preventScroll:true});
-      } else {
-        console.error(reason);
-        displayError("Не удалось запустить трек. Попробуй нажать «Играть» ещё раз.");
-      }
+      setStatus(campaignFrame ? "loading" : "ready");
+      console.error(reason);
+      displayError(campaignFrame ? "Не удалось запустить второй уровень. Обнови страницу."
+        : "Не удалось запустить трек. Попробуй нажать «Играть» ещё раз.");
     } finally {
       starting = false;
     }
@@ -1074,7 +1081,7 @@
   continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
   exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click",()=>begin({continueRun:true}));
-  exitButton.addEventListener("click",()=>location.assign("index.html?v=landscape"));
+  exitButton.addEventListener("click",()=>window.top.location.assign("index.html?v=campaign"));
   overlay.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
     if (stage.dataset.state === "running") event.preventDefault();
@@ -1189,17 +1196,14 @@
     stage.append(picker,capture,show);
   }
   Promise.all([art.ready, opening.ready, street.ready, window.ChumaChapterBoss.ready, window.ChumaKobaStreet.ready,
-    window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready]).then(() => {
+    window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready]).then(async () => {
     if (inspectPhase) showInspection();
     paint();
     launch.disabled = false;
     watch.disabled = false;
-    if (fromLevelOne && !openingPreview && !inspectPhase) {
+    if (campaignFrame) {
+      await campaignFrame.campaignStart;
       interactive=true;
-      if (window.GameViewport.mobile.matches) {
-        overlay.addEventListener("click", window.GameViewport.enterFullscreen, {once:true});
-        tapHint.addEventListener("click", window.GameViewport.enterFullscreen, {once:true});
-      }
       begin({automatic:true});
     }
   }).catch(reason => {
