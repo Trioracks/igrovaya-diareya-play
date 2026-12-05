@@ -30,7 +30,9 @@
     const voices = new Map();
     let lastScene, cues, lastBlast;
     function makeVoice(name) {
-      const voice = new Audio("assets/foundry-" + name + ".wav");
+      const voice = new Audio();
+      voice.crossOrigin = "anonymous";
+      voice.src = "assets/foundry-" + name + ".wav";
       voice.preload = "auto";
       voice.preservesPitch = false;
       return voice;

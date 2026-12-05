@@ -593,6 +593,6 @@
   const exported = { createSongClock, createRun, junglePosition, objectDistance, objectHeight, streetHeight,
     debrisPosition, fireHoopGeometry, bridgeRunoutPose, HERO_X, GROUND, DECK, SPEED, RESPAWN_GUARD };
   if (typeof module === "object") module.exports = exported;
-  else root.RunnerCore = exported;
+  root.RunnerCore = exported;
 })(globalThis);
 

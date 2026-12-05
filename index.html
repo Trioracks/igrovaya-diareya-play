@@ -10,6 +10,9 @@
   <link rel="stylesheet" href="game-viewport.css?v=landscape">
   <script defer src="game-core.js?v=encounters"></script>
   <script defer src="level.js?v=encounters"></script>
+  <script defer src="ranked-run.js"></script>
+  <script defer src="leaderboard-config.js"></script>
+  <script defer src="leaderboard.js"></script>
   <script defer src="game-scenes.js?v=performance"></script>
   <script defer src="game-chorus-scenes.js"></script>
   <script defer src="game-village-ride.js"></script>
@@ -64,6 +67,9 @@
           </div>
           <a class="opening-button level-link" href="chuma.html?v=koba-branches">Уровень 2</a>
           <button class="opening-button new-game" id="start" type="button" disabled><span aria-hidden="true"></span>Новая игра</button>
+          <button type="button" class="opening-button" id="open-leaderboard">Рекорды</button>
+          <p id="offline-status" role="status"></p>
+          <p id="leaderboard-status" role="status"></p>
         </section>
         <p class="error" id="error" role="alert" hidden></p>
       </div>
@@ -173,7 +179,24 @@
       <feComposite in="SourceGraphic" in2="matte" operator="in"/>
     </filter>
   </svg>
-  <audio id="song" src="assets/track.mp3" preload="metadata"></audio>
+  <audio id="song" src="assets/track.mp3" preload="metadata" crossorigin="anonymous"></audio>
+  <dialog class="record-dialog" id="submit-score" aria-labelledby="submit-score-title">
+    <h2 id="submit-score-title">Сохранить рекорд</h2>
+    <p>Очки <strong id="submit-score-value"></strong></p>
+    <form id="score-form">
+      <label for="score-name">Имя до 8 символов</label>
+      <input id="score-name" name="name" autocomplete="off" maxlength="16" required autofocus>
+      <p id="score-error" role="alert"></p>
+      <button type="submit">Сохранить</button>
+      <button type="button" id="skip-score">Пропустить</button>
+    </form>
+  </dialog>
+  <dialog class="record-dialog" id="leaderboard" aria-labelledby="leaderboard-title">
+    <h2 id="leaderboard-title">Рекорды</h2>
+    <p id="leaderboard-message" role="status"></p>
+    <ol id="leaderboard-list"></ol>
+    <button type="button" id="close-leaderboard">Закрыть</button>
+  </dialog>
 </body>
 </html>
 

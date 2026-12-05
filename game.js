@@ -16,6 +16,7 @@
   const tapeStop = window.GameTapeStop.create(song);
   const { makeLevel, droneCrash, emergencyTraffic, lightning, bridge, jungleCombat, storyCues, storyTransitions } = window.FirstLevel;
   const { createRun, createSongClock, RESPAWN_GUARD } = window.RunnerCore;
+  const leaderboard = window.GameLeaderboard;
   const clock = createSongClock();
   let waitingForAudio = false;
   const sounds = {};
@@ -25,11 +26,16 @@
     for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
       "village-laser", "village-flame", "village-hoop-drop", "hoop-bonus", "road-break",
       "police-blast", "rocket-fire", "rocket-hit", "boss-slam", "finish-spin", "stage-victory"]) {
-      sounds[name] = new Audio("assets/" + name + ".wav");
-      sounds[name].preload = "auto";
+      const sound = new Audio();
+      sound.crossOrigin = "anonymous";
+      sound.src = "assets/" + name + ".wav";
+      sound.preload = "auto";
+      sounds[name] = sound;
     }
     for (const {kind} of emergencyTraffic) {
-      const audio = new Audio("assets/siren-" + kind + ".wav");
+      const audio = new Audio();
+      audio.crossOrigin = "anonymous";
+      audio.src = "assets/siren-" + kind + ".wav";
       audio.volume = sirenGain[kind];
       sirens.set(kind, audio);
     }
@@ -154,6 +160,7 @@
         markLossOption(selected);
         displayPhase("game-over");
         selected.focus({ preventScroll: true });
+        if (continues === 0) exitButton.click();
       }
     }
   }
@@ -164,23 +171,28 @@
     const { score, dodges, hits, best } = run.state;
     rememberScore(score);
     if (run.state.lives === 0 || run.state.phase === "lost") {
+      leaderboard.finishAttempt(run.state, "death");
       void showLoss();
       return;
     }
     song.pause();
     const cleared = run.state.phase === "finished" && Number.isFinite(run.state.finishContactAt);
+    leaderboard.finishAttempt(run.state, cleared ? "clear" : "exit");
     if (cleared) {
-      songEvents.abort();
-      const frame = ui["chuma-campaign"];
-      let startChuma;
-      frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
-      frame.campaignAudio = campaignAudio;
-      frame.src = "chuma.html?v=koba-branches";
-      opening.startInterlude(() => {
-        displayPhase("chuma");
-        ui.screen.hidden = true;
-        frame.hidden = false;
-        startChuma();
+      displayPhase("finished");
+      leaderboard.offer(run.state, null, () => {
+        songEvents.abort();
+        const frame = ui["chuma-campaign"];
+        let startChuma;
+        frame.campaignStart = new Promise(resolve => { startChuma = resolve; });
+        frame.campaignAudio = campaignAudio;
+        frame.src = "chuma.html?v=koba-branches";
+        opening.startInterlude(() => {
+          displayPhase("chuma");
+          ui.screen.hidden = true;
+          frame.hidden = false;
+          startChuma();
+        });
       });
       return;
     }
@@ -190,10 +202,13 @@
     ui.best.textContent = String(best);
     displayPhase("finished");
     ui.replay.focus({ preventScroll: true });
+    leaderboard.offer(run.state, null, () => ui.replay.focus({ preventScroll: true }));
   }
 
   function acceptEvents() {
-    for (const event of run.takeEvents()) {
+    const events = run.takeEvents();
+    leaderboard.trace(run.state, events);
+    for (const event of events) {
       if (event.kind === "jungle-burst" && run.state.time - event.time < .14) effect("jungle-burst", 1.85);
       if (event.kind === "extra-life" && run.state.time - event.time <= 1.08) lifeAward = event;
       const age = run.state.time - event.time;
@@ -363,7 +378,7 @@
 
   function sync() {
     const previous = run.state.time;
-    run.advance(songTime());
+    run.advance(leaderboard.toTick(songTime()));
     playSoundCues(previous);
     acceptEvents();
     render();
@@ -400,9 +415,8 @@
       song.pause();
       song.currentTime = 0;
       ui.error.hidden = true;
-      const duration = Number.isFinite(song.duration) && song.duration > 0 ? song.duration : undefined;
-      chart = makeLevel(duration);
-      run = createRun(chart);
+      chart = makeLevel();
+      run = window.RankedRun.create(chart);
       lifeAward = null;
       await song.play();
       beginFrames();
@@ -416,7 +430,9 @@
   }
 
   function startNewRun() {
+    if (busy || !view) return;
     continues = maxContinues;
+    leaderboard.start();
     return startRun();
   }
 
@@ -447,7 +463,9 @@
   function act() {
     if (phase !== "running") return;
     const previous = run.state.time;
-    run.tap(songTime());
+    const tick = Math.max(leaderboard.toTick(songTime()), Math.round(run.state.time * 120));
+    if (!leaderboard.tap(tick)) return;
+    run.tap(tick);
     playSoundCues(previous);
     acceptEvents();
     render();
@@ -465,20 +483,29 @@
     }
     opening.prepareInterlude(campaignAudio);
   });
-  ui.restart.addEventListener("click", startRun);
+  ui.restart.addEventListener("click", () => {
+    if (phase !== "paused" || busy) return;
+    leaderboard.record("restart", run.state.time);
+    leaderboard.startAttempt();
+    startRun();
+  });
   ui.replay.addEventListener("click", startNewRun);
   continueButton.addEventListener("focus", () => markLossOption(continueButton));
   exitButton.addEventListener("focus", () => markLossOption(exitButton));
   continueButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy || continues === 0) return;
     continues--;
+    leaderboard.record("continue", run.state.time);
+    leaderboard.startAttempt();
     startRun();
   });
   exitButton.addEventListener("click", () => {
-    if (phase !== "game-over" || busy) return;
+    if (phase !== "game-over" || busy || leaderboard.modalOpen) return;
     tapeStop.cancel();
-    opening.enterMenu();
-    ui.start.focus({ preventScroll: true });
+    leaderboard.offer(run.state, "exit", () => {
+      opening.enterMenu();
+      ui.start.focus({ preventScroll: true });
+    });
   });
   ui.pause.addEventListener("click", pause);
   ui.resume.addEventListener("click", resume);
@@ -494,7 +521,7 @@
     act();
   });
   document.addEventListener("keydown", event => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (leaderboard.modalOpen || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (phase === "game-over") {
       if (event.code === "ArrowDown" || event.code === "ArrowUp") {
         event.preventDefault();
@@ -530,7 +557,7 @@
   song.addEventListener("ended", () => {
     if (phase !== "running") return;
     cancelAnimationFrame(frameId);
-    run.advance(chart.duration);
+    run.advance(window.RankedRun.duration);
     acceptEvents();
     render();
     finish();

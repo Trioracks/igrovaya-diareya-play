@@ -116,7 +116,9 @@
     const title = get("level-title");
 
     function audio(file, volume, loop = false) {
-      const media = new Audio("assets/" + file);
+      const media = new Audio();
+      media.crossOrigin = "anonymous";
+      media.src = "assets/" + file;
       media.preload = "auto";
       media.volume = volume;
       media.loop = loop;

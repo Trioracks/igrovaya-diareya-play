@@ -50,3 +50,45 @@
 @media (prefers-reduced-motion: reduce) {
   .screen[data-state="loss-transition"] .continue-screen { animation: none; }
 }
+.record-dialog {
+  color: #fff5dc;
+  background: #171112;
+  border: 2px solid #dabc73;
+  padding: 1.25rem;
+  width: min(28rem, calc(100vw - 3rem));
+}
+
+.record-dialog::backdrop {
+  background: rgb(0 0 0 / 75%);
+}
+
+.record-dialog label,
+.record-dialog input {
+  display: block;
+  margin-bottom: .5rem;
+}
+
+.record-dialog input,
+.record-dialog button {
+  font: inherit;
+}
+
+#open-leaderboard {
+  position: absolute;
+  left: 5.5%;
+  bottom: 34%;
+  font-size: clamp(7px, 1.3cqw, 15px);
+}
+
+#offline-status,
+#leaderboard-status {
+  position: absolute;
+  right: 3%;
+  bottom: 4%;
+  color: #d3efaa;
+  background: #171112;
+  margin: 0;
+  font-size: clamp(7px, 1.25cqw, 13px);
+}
+
+#leaderboard-status { bottom: 9%; }

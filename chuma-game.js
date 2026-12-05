@@ -142,7 +142,9 @@
     { file: "chuma-sfx-rotary-reload.wav", gain: .63 },
     { file: "chuma-sfx-blood-wash.wav", gain: .61 },
   ].map(cue => {
-    const sound = new Audio("assets/" + cue.file);
+    const sound = new Audio();
+    sound.crossOrigin = "anonymous";
+    sound.src = "assets/" + cue.file;
     sound.preload = "auto";
     sound.volume = cue.gain*masterVolume;
     return sound;

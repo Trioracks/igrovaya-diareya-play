@@ -69,7 +69,12 @@
       bell: assetPath + "booth-bell.wav",
       run: "assets/chuma-sfx-run.wav",
       talk: "assets/opening-talk.wav",
-    }).map(([name, src]) => [name, { src, media: new Audio(src) }]));
+    }).map(([name, src]) => {
+      const media = new Audio();
+      media.crossOrigin = "anonymous";
+      media.src = src;
+      return [name, { src, media }];
+    }));
     const images = [];
     let audioContext;
     let frame = 0;
