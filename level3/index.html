@@ -5,28 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100b0b">
   <title>Dungeon Rap · Игровая Диарея</title>
-  <link rel="stylesheet" href="level3.css?v=dungeon-finale">
+  <link rel="stylesheet" href="level3.css?v=dungeon-title">
   <link rel="stylesheet" href="../campaign-score.css">
+  <link rel="stylesheet" href="../game-interlude.css?v=filya-call">
   <link rel="preload" as="image" href="assets/materials.png">
   <link rel="preload" as="image" href="assets/runner-goblin.png">
   <link rel="preload" as="image" href="assets/mine-set.png">
   <script defer src="../game-core.js?v=campaign-score-2"></script>
   <script defer src="../campaign-score.js?v=tap-timing"></script>
   <script defer src="../chuma-defeat.js"></script>
-  <script defer src="chart.js?v=breach-impact"></script>
+  <script defer src="chart.js?v=efim-tap"></script>
   <script defer src="core.js?v=playtest-taps"></script>
   <script defer src="runner-sprites.js"></script>
   <script defer src="guard-sprites.js"></script>
   <script defer src="runner-world.js"></script>
   <script defer src="blast-sprite.js?v=breach-impact"></script>
   <script defer src="runner-view.js?v=breach-impact"></script>
-  <script defer src="boxing-view.js?v=dungeon-finale"></script>
+  <script defer src="boxing-view.js?v=dungeon-aftermath"></script>
   <script defer src="duel-voices.js"></script>
   <script defer src="audio.js?v=breach-impact"></script>
-  <script defer src="game.js?v=playtest-taps"></script>
+  <script defer src="../game-interlude.js?v=filya-call"></script>
+  <script defer src="game.js?v=dungeon-title"></script>
 </head>
 <body>
-  <main class="stage" data-state="ready" aria-label="Уровень 3 — Dungeon Rap">
+  <main class="stage" data-state="loading" aria-label="Уровень 3 — Dungeon Rap">
     <canvas id="scene" width="384" height="216" aria-label="Игровая сцена"></canvas>
     <div class="campaign-score" hidden><span>SCORE</span><strong id="campaign-score-value">0000</strong></div>
     <button class="tap" id="tap" aria-label="TAP" type="button" hidden></button>
@@ -78,6 +80,20 @@
         <p class="result-line">SCORE <output id="result-score">0000</output></p>
         <button type="button" id="replay">Ещё раз</button>
         <a href="../index.html">Главное меню</a>
+      </div>
+    </section>
+    <section class="cutscene chapter-interlude" id="chapter-four-interlude" aria-label="Переход к четвёртому уровню" hidden>
+      <div class="cutscene-content">
+        <div class="interlude-art" role="img">
+          <canvas class="interlude-illustration" aria-hidden="true" hidden></canvas>
+          <img class="interlude-backdrop" alt="" hidden>
+          <img class="interlude-left" alt="" hidden>
+          <img class="interlude-right" alt="" hidden>
+          <div class="interlude-light" aria-hidden="true" hidden></div>
+        </div>
+        <div class="villain-caption" hidden><h2></h2></div>
+        <div class="villain-speech" role="group" hidden><div aria-hidden="true"></div></div>
+        <button class="skip-scene" type="button">Пропустить</button>
       </div>
     </section>
   </main>

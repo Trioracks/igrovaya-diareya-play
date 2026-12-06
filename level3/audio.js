@@ -104,6 +104,17 @@
       ['noise',3940,210,.43,.78,.012], ['noise',1160,280,.23,.32,.10] ],
     fatalityBodyBurst: [ ['noise',5360,190,.58,.82], ['triangle',122,33,.52,.79], ['noise',3110,447,.24,.68,.054],
       ['triangle',94,41,.37,.31,.16] ],
+    drainWake: [ ['triangle',51,95,.47,.74], ['noise',305,1120,.42,.49], ['metal',104,377,.26,.35,.08] ],
+    drainCast: [ ['triangle',81,315,.33,.79], ['noise',460,3800,.31,.57], ['square',113,191,.29,.26] ],
+    drainGrip: [ ['triangle',142,44,.25,.81], ['metal',705,194,.21,.53], ['noise',1530,550,.34,.59] ],
+    drainSiphon: [ ['cry',81,42,.53,.49], ['triangle',88,44,.54,.73], ['noise',1540,378,.54,.48],
+      ['metal',430,137,.40,.32,.11] ],
+    drainRelease: [ ['noise',863,136,.40,.57], ['triangle',132,42,.34,.59] ],
+    drainDrip: [ ['noise',860,262,.21,.56], ['triangle',253,77,.20,.63], ['noise',650,190,.15,.37,.09] ],
+    drainMelt: [ ['noise',1730,139,.44,.77], ['triangle',112,32,.31,.68],
+      ['noise',965,251,.24,.61,.09], ['triangle',96,45,.28,.35,.15] ],
+    drainLaugh: [ ['cry',132,82,.31,.69], ['cry',124,74,.32,.72,.24],
+      ['cry',114,62,.36,.78,.50], ['cry',92,43,.43,.70,.79] ],
     boneHit: [ ['metal',1820,1090,.061,.55], ['noise',3900,1210,.058,.52], ['triangle',380,174,.09,.38] ],
     boneBounce: [ ['metal',1760,1140,.064,.49], ['noise',3480,1120,.069,.29,.020] ],
     efimCharge: [ ['square', 90, 233, .37, .26], ['triangle', 147, 355, .41, .40] ],
@@ -447,12 +458,17 @@
       }
       if (context.state !== 'running') await context.resume();
       if (!sharedEffects) {
-        const defeat = root.fetch('../assets/life-lost.wav').then(response => {
+        const loadEffect=(name,path,processed=false)=>root.fetch(path).then(response => {
           if (!response.ok) return null;
           return response.arrayBuffer();
         }).then(data => data ? context.decodeAudioData(data) : null).then(clip => {
-          if (clip) clips.set('life-lost', clip);
+          if (!clip) return;
+          clips.set(name,clip);
+          if (processed) crushedDuelClips.set(clip,clip);
         }).catch(() => undefined);
+        const defeat=loadEffect('life-lost','../assets/life-lost.wav');
+        const laugh=loadEffect('drainLaugh','assets/duel-efim-laugh.wav',true);
+        const slime=loadEffect('drainMelt','assets/duel-efim-slime.wav',true);
         const announcers=Object.entries(root.Level3DuelVoices ?? {}).map(async ([name,encoded])=>{
           try {
             const bytes=Uint8Array.from(root.atob(encoded),character=>character.charCodeAt(0));
@@ -464,7 +480,7 @@
             // A missing recording leaves the local effects available.
           }
         });
-        sharedEffects=Promise.all([defeat,...announcers]);
+        sharedEffects=Promise.all([defeat,laugh,slime,...announcers]);
       }
       await sharedEffects;
     }
@@ -541,6 +557,28 @@
     function step(frame, signals) {
       const scene = frame.section.id;
       duelMix=scene==='efim' || scene==='victory';
+      if (frame.knockout?.kind==='soul-drain') {
+        const cue=window.Level3Core.boxingDefeatFor(frame);
+        const crossed=offset=>lastTime<frame.knockout.at+offset && frame.time>=frame.knockout.at+offset;
+        if (crossed(0) && context && music) {
+          const now=context.currentTime;
+          music.gain.cancelScheduledValues(now);
+          music.gain.setTargetAtTime(.23,now,.09);
+        }
+        if (crossed(cue.rise-.28)) play('drainWake',1.37,undefined,.27);
+        if (crossed(cue.cast)) play('drainCast',1.52,undefined,.40);
+        if (crossed(cue.catch)) play('drainGrip',1.51);
+        for (const [index,at] of [cue.catch+.11,...cue.ages].entries()) {
+          if (crossed(at)) play('drainSiphon',1.22+index*.17,undefined,-.17);
+        }
+        if (crossed(cue.ages[2]+.12) || crossed(cue.release+.18)) play('drainDrip',1.24,undefined,-.24);
+        if (crossed(cue.release)) play('drainRelease',1.29);
+        if (crossed(cue.landAt)) play('drainMelt',1.95,undefined,-.15);
+        if (crossed(cue.laugh)) play('drainLaugh',1.94,undefined,.34);
+        if (crossed(cue.bloodAt)) play('veilPlunge',.54);
+        lastTime=frame.time;
+        return;
+      }
       const {laserCues,laserFatality}=duelVolley;
       const lasering=laserFatality(frame);
       if (lasering) {
@@ -821,7 +859,6 @@
             play(signal.result==='success' ? 'ringDodge' : frame.knockout?.event===move ? 'ko' : 'boxBody',.81);
           } else if (isBoxing(move.section)) {
             if (move===duelVolley.duelFinisher && lasering) continue;
-            if (signal.result==='miss' && frame.results[move.finishOnMissAfter]==='success') continue;
             const type = signal.result === 'miss' ? move.attack : move.counter;
             if (signal.result==='success' && (move.response==='duel-parry' || move.response==='duel-jab')) play('boxBody', .64);
             else if (signal.result === 'evaded' || (move.defenseOnly && signal.result === 'success')) play('swing', .88);

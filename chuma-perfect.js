@@ -46,7 +46,7 @@
     { id: "L02", start: 29.86, end: 31.52, automatic:30.42, action:"panel",
       marks:[[30.72, {selectedFloor:6}, "panel"]] },
     { id: "L03", start: 31.52, end: 34.87, marks:[
-      [31.74, {}, "lift-start"], [32.44, {floor:2}, "floor-tick"], [33.70, {floor:3}, "floor-tick"],
+      [31.74, {}, "lift-start"], [31.74, {}, "floor-tick"], [32.44, {floor:2}, "floor-tick"], [33.70, {floor:3}, "floor-tick"],
     ] },
     { id: "L04", start: 34.87, end: 35.72, marks:[
       [34.89, {floor:4}, "floor-tick"], [35.15, {liftRoofBroken:true}, "ceiling-impact"],
@@ -381,7 +381,7 @@
           } else {
             liftUnlocked = card;
           }
-          emit(phase.action,contactAt);
+          emit(phase.action === "card-use" && !liftUnlocked ? "elevator-locked" : phase.action,contactAt);
         }
       }
       const strikeAt = phase.attackAt * scale;
@@ -462,6 +462,7 @@
         collect(equip ?? weapon,at);
       }
       if (sound === "shoot") fireRail(phase, at);
+      else if (sound === "floor-tick") events.push({type:sound,time:at,id:phase.id,floor:chapter.floor});
       else if (sound === "demon-strike") {
         demonAttackAt = at;
         if (phase.id==="F05A" || interactive) emit(sound,at,phase.id);

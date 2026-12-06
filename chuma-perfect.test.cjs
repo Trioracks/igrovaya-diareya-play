@@ -122,6 +122,15 @@ const route = [
   "foyer-hurt", "shoot", "demon-death", "card-pickup", "card-use",
 ];
 
+test("the card reader and the sixth-floor selector each trigger once before the floor chimes", () => {
+  const game=create(1,0,{interactive:true});
+  game.advance(34.95,{assist:true});
+  const events=game.takeEvents();
+  assert.equal(events.filter(event=>event.type==='card-use').length,1);
+  assert.equal(events.filter(event=>event.type==='panel').length,1);
+  assert.deepEqual(events.filter(event=>event.type==='floor-tick').map(event=>event.floor),[1,2,3,4]);
+});
+
 for (const scale of [1, .97]) {
   test(`foyer runs on rails at song scale ${scale}`, () => {
     const game = create(scale);

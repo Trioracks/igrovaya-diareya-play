@@ -41,7 +41,6 @@
   }
 
   function showScore(state) {
-    if (scoreHud.parentElement.hidden) return;
     const value = scoreText(state);
     if (scoreHud.textContent !== value) scoreHud.textContent = value;
   }
@@ -133,7 +132,9 @@
     resultPanel.hidden = status !== "result";
     defeatPanel.hidden = status !== "defeat";
     pauseButton.hidden = status !== "running";
-    scoreHud.parentElement.hidden = !interactive || !["running", "paused", "dying"].includes(status);
+    const showHud=interactive && ["running", "paused", "dying"].includes(status);
+    if (showHud) showScore(perfect?.snapshot() ?? run.state);
+    scoreHud.parentElement.hidden = !showHud;
     if (status !== "running") tapHint.hidden = true;
   }
 
@@ -180,7 +181,7 @@
     { file: "chuma-sfx-jump.wav", gain: .57 },
     { file: "chuma-blast-retro.wav", gain: .70 },
     { file: "foundry-blast.wav", gain: .40 },
-    { file: "hit.wav", gain: .44 },
+    { file: "chuma-high-five-retro.wav", gain: .66 },
     { file: "jungle-burst.wav", gain: .31 },
     { file: "chuma-impact-retro.wav", gain: .31 },
     { file: "chuma-helicopter.wav", gain: .29 },
@@ -207,6 +208,9 @@
     { file: "chuma-sfx-rotary-reload.wav", gain: .63 },
     { file: "chuma-sfx-blood-wash.wav", gain: .61 },
     { file: "chuma-sfx-rifle-kamikaze.wav", gain: .65 },
+    { file: "chuma-sfx-card-access.wav", gain: .56 },
+    { file: "chuma-sfx-lift-button.wav", gain: .52 },
+    { file: "chuma-sfx-lift-floor.wav", gain: .57 },
   ].map(cue => {
     const sound = new Audio();
     sound.crossOrigin = "anonymous";
@@ -260,8 +264,8 @@
     taxi: 9, "taxi-door": 10, burst: 11, shotgun: 39, "shotgun-pump":40, "billboard-impact": 12, "taxi-blast": 13, intercom: 1,
     "entrance-break": 3, "entrance-lift": 10, "granny-wall": 11, punch: 0, "foyer-hurt": 14,
     "elevator-pull": 10, "elevator-locked": 15, "elevator-unlock": 10,
-    "lift-check":15, pistol:16, "card-pickup":1, "card-use":1, panel:1, pry:3,
-    "demon-death":41, "extinguisher-blast":42, "dry-fire":18, "lift-start":10, "floor-tick":1,
+    "lift-check":15, pistol:16, "card-pickup":1, "card-use":49, panel:50, pry:3,
+    "demon-death":41, "extinguisher-blast":42, "dry-fire":18, "lift-start":10, "floor-tick":51,
     "ceiling-impact":11, "lift-fall":12, "demon-land":0, "demon-strike":28, "demon-burst":20, shove:0,
     "lift-strain":10, jump:19, "stair-blast":20,
     "shotgun-threat":39,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
@@ -337,6 +341,7 @@
         const untilLock=cueMusicTime(event.time+(lock-start)*scale)-cueMusicTime(event.time);
         channel.playbackRate=.162/Math.max(.06,untilLock);
       }
+      if (key==="floor-tick") channel.playbackRate=1+(event.floor-1)*.04;
       const active=trackCues.filter(voice=>voice!==channel && !voice.paused && !voice.ended);
       if(active.length>=4) {
         const quiet=active.reduce((a,b)=>voicePriority(a)<=voicePriority(b) ? a : b);
@@ -907,7 +912,7 @@
       telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=playtest-taps";
+    dungeon.src = "level3/index.html?v=efim-tap";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

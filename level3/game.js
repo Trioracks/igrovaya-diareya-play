@@ -15,6 +15,7 @@
   else track.src = trackSource;
   const query = new URLSearchParams(location.search);
   const review = query.get('review') === '1';
+  const previewInterlude = !campaign && review && query.get('interlude') === '1';
   const BOXING = new Set(['intro', 'bulldog', 'doberman', 'efim', 'victory']);
   const BOX_ACTIONS = {
     slip: 'УКЛОН', parry: 'ОТБИВ', pull: 'ОТХОД', duck: 'НЫРОК', strike: 'УДАР',
@@ -27,11 +28,12 @@
   };
   const OPPONENTS = { bulldog: 'БУЛЬДОГ', doberman: 'ДОБЕРМАН', efim: 'ЕФИМ' };
   const TITLE_END = 2.50;
-  const panels = ['launch-panel', 'pause-panel', 'defeat-panel', 'result-panel'];
+  const panels = ['launch-panel', 'pause-panel', 'defeat-panel', 'result-panel', 'chapter-four-interlude'];
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
   const points = score => `${campaignFlow?.score?.(3, score) ?? score}`.padStart(4, '0');
 
   if (!chart || !Level3Core || !Level3RunnerView || !Level3BoxingView || !Level3Audio || !RunnerCore || !ChumaDefeat) {
+    stage.dataset.state = 'ready';
     elements.error.hidden = false;
     elements.error.textContent = 'Не удалось загрузить сцену. Открой уровень из полной сборки игры.';
     elements.play.disabled = true;
@@ -40,8 +42,24 @@
   }
 
   const songClock = RunnerCore.createSongClock();
-  const {boxingDamage,boxingDefeat}=Level3Core;
+  const {boxingDamage,boxingDefeatFor}=Level3Core;
   const audio = Level3Audio.create(track, chart, campaign);
+  const cutscene=elements['chapter-four-interlude'];
+  const interludeArt=cutscene.querySelector('.interlude-art');
+  const skipInterlude=cutscene.querySelector('.skip-scene');
+  let interludeFrame;
+  const chapterFourInterlude=window.GameInterlude.create({
+    afterLevel:3, assetRoot:'../assets/', art:interludeArt,
+    reducedMotion:matchMedia('(prefers-reduced-motion: reduce)'),
+    ...window.GameInterlude.createDialogue(cutscene),
+    drawIllustration:(canvas,shot)=>Level3BoxingView.drawPhoneInterlude(canvas,shot,interludeFrame),
+    setShade:shade=>cutscene.style.setProperty('--shade',shade),
+    playMusic:()=>{ track.volume=0; track.play().catch(()=>{}); },
+    setMusicVolume:volume=>{track.volume=volume;},
+    stopMusic:()=>track.pause(),
+  });
+  chapterFourInterlude.prepare(campaign?.context);
+  skipInterlude.addEventListener('click',()=>chapterFourInterlude.skip());
   const metrics = Object.create(null);
   let run = Level3Core.createRun(chart, { mode: 'watch' });
   let mode = 'play';
@@ -78,16 +96,26 @@
   function panel(stateName) {
     state = stateName;
     stage.dataset.state = state;
-    const active = { ready: 'launch-panel', paused: 'pause-panel', defeated: 'defeat-panel', complete: 'result-panel' }[state];
+    const active = { ready: 'launch-panel', paused: 'pause-panel', defeated: 'defeat-panel', complete: 'result-panel',
+      interlude: 'chapter-four-interlude' }[state];
     for (const id of panels) elements[id].hidden = id !== active;
     elements.pause.hidden = state !== 'running';
     elements.tap.hidden = true;
-    scoreValue.parentElement.hidden = !['running', 'paused', 'loss-transition', 'defeated', 'review', 'complete'].includes(state);
-    if (state !== 'running') elements['stage-title'].hidden = true;
+    const frame = run.frame();
+    const titleVisible = showStageTitle(frame);
+    const showHud = titleVisible || ['running', 'paused', 'loss-transition', 'defeated', 'review', 'complete'].includes(state);
+    if (showHud) showScore(frame);
+    scoreValue.parentElement.hidden = !showHud;
   }
 
-  function showScore(score) {
-    const value = points(score);
+  function showStageTitle(frame) {
+    const visible = frame.time < TITLE_END && ['loading', 'waiting', 'running', 'paused', 'review'].includes(state);
+    elements['stage-title'].hidden = !visible;
+    return visible;
+  }
+
+  function showScore(frame) {
+    const value = points(frame.score);
     if (scoreValue.textContent !== value) scoreValue.textContent = value;
   }
 
@@ -158,7 +186,7 @@
     ctx.fillStyle = flame ? (pulse ? '#a7382f' : '#7b262f') : (pulse ? '#784d25' : '#654126');
     ctx.fillRect(173, 160, 38, 40);
     pixelIcon(hand, 176, 161, 2, [null, '#231510', '#fff0bd', '#e5b16b']);
-    const fatality = frame.event?.finishOnMissAfter && frame.results[frame.event.finishOnMissAfter] === 'success';
+    const fatality = frame.event?.fatalityAfter && frame.results[frame.event.fatalityAfter] === 'success';
     const action = fatality ? 'ФАТАЛИТИ' : frame.event?.breach ? 'ПРОЛОМ' : BOX_ACTIONS[frame.event?.response];
     if (action) {
       ctx.fillStyle = '#321c0e';
@@ -272,17 +300,19 @@
       ctx.drawImage(canvas,0,0);
       ctx.restore();
     }
-    if (injury?.fatal && injury.age>=boxingDefeat.bloodAt) {
-      ChumaDefeat.paintBlood(ctx,injury.age-boxingDefeat.bloodAt+boxingDefeat.landAt*.55,boxingDefeat.landAt);
+    if (injury?.fatal) {
+      const {bloodAt}=boxingDefeatFor(frame);
+      if (injury.age>=bloodAt) {
+        const {landAt}=Level3Core.boxingDefeat;
+        ChumaDefeat.paintBlood(ctx,injury.age-bloodAt+landAt*.55,landAt);
+      }
     }
   }
 
   function showFrame(frame) {
     paint(frame);
-    const showTitle = (state === 'running' || state === 'review') && frame.time < TITLE_END;
-    elements['stage-title'].hidden = !showTitle;
-    if (showTitle) elements['stage-title'].style.opacity = Math.min(1, (TITLE_END - frame.time) / .31);
-    showScore(frame.score);
+    showStageTitle(frame);
+    showScore(frame);
     stage.dataset.score = frame.score;
     stage.dataset.scene = frame.section.id;
     stage.dataset.time = frame.time.toFixed(3);
@@ -316,6 +346,7 @@
     if (state !== 'loss-transition') return;
     const elapsed = (wall - holdEffect) / 1000;
     const runner = !BOXING.has(frame.section.id);
+    const defeat = boxingDefeatFor(frame);
     if (runner) {
       const amount = clamp(elapsed / .56, 0, 1);
       const runFall = { ...frame, defeatAge: amount };
@@ -326,12 +357,12 @@
         ctx.fillRect(x, 0, 16, Math.floor(amount ** 1.4 * (edge + 107)));
       }
     } else {
-      const time=Math.min(frame.time+elapsed,frame.knockout.at+boxingDefeat.end);
+      const time=Math.min(frame.time+elapsed,frame.knockout.at+defeat.end);
       const loss={...frame,time};
       showFrame(loss);
       audio.step(loss,[]);
     }
-    const duration=runner ? .82 : boxingDefeat.end-(frame.time-frame.knockout.at);
+    const duration=runner ? .82 : defeat.end-(frame.time-frame.knockout.at);
     if (elapsed < duration) {
       frameHandle = requestAnimationFrame(next => drawDefeat(next, frame));
     } else {
@@ -344,6 +375,7 @@
       }
       elements['defeat-title'].textContent = runner ? 'Жизни закончились' : 'Нокаут';
       elements['defeat-score'].value = points(frame.score);
+      elements.exit.textContent = frame.knockout?.kind === 'soul-drain' ? 'End' : 'Exit';
       if (campaignFlow && mode === 'play') {
         elements['defeat-continues'].hidden = false;
         elements['continues-left'].value = String(campaignFlow.remaining()).padStart(2, '0');
@@ -351,6 +383,21 @@
       panel('defeated');
       elements.continue.focus();
     }
+  }
+
+  function startChapterFourInterlude(frame, next) {
+    interludeFrame=frame;
+    panel('interlude');
+    track.src=new URL('../assets/opening-scene.mp3',location.href).href;
+    track.playbackRate=1;
+    if (previewInterlude) {
+      const AudioContext=window.AudioContext ?? window.webkitAudioContext;
+      const context=AudioContext && new AudioContext();
+      context?.resume().catch(()=>{});
+      chapterFourInterlude.prepare(context);
+      chapterFourInterlude.start(()=>{ void context?.close(); next(); });
+    } else chapterFourInterlude.start(next);
+    skipInterlude.focus({preventScroll:true});
   }
 
   function finish(frame) {
@@ -362,7 +409,7 @@
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
-        setTimeout(() => location.replace('../level4/index.html?v=playtest-taps'), 1700);
+        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=playtest-taps')), 1700);
         return;
       }
       elements.replay.focus();
@@ -409,7 +456,7 @@
     run = createLaunchRun(mode, checkpoint, breach);
     track.pause();
     track.playbackRate = 1;
-    if (campaign && track.src !== trackSource) {
+    if (track.src !== trackSource) {
       track.src = trackSource;
       track.volume = 1;
     }
@@ -425,7 +472,6 @@
         campaignEvent('stage3_start');
         campaignStarted = true;
       }
-      showScore(run.frame().score);
       playFrames();
     } catch (error) {
       track.pause();
@@ -492,10 +538,11 @@
     }
   }
 
-  function inspect({ at, scene, event: eventId, miss } = {}) {
+  function reviewFrame({ at, scene, event: eventId, miss } = {}) {
     const section = chart.sections.find(item => item.id === scene);
     const event = chart.events.find(item => item.id === eventId);
-    const goal = clamp(Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)), 0, chart.duration);
+    const requested = Math.max(0,Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)));
+    const goal = Math.min(requested,chart.duration);
     const sample = Level3Core.createRun(chart, { campaignScoring: true });
     const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {
@@ -509,10 +556,14 @@
       if (!misses.has(cue.id)) sample.tap(inputTime);
     }
     sample.advance(goal);
-    panel('review');
     const frame=sample.frame();
-    const snapshot=frame.knockout?.winner==='opponent'
-      ? {...frame,time:Math.min(goal,frame.knockout.at+boxingDefeat.end)} : frame;
+    return frame.knockout?.winner==='opponent'
+      ? {...frame,time:Math.min(requested,frame.knockout.at+boxingDefeatFor(frame).end)} : frame;
+  }
+
+  function inspect(options) {
+    panel('review');
+    const snapshot=reviewFrame(options);
     showFrame(snapshot);
     return snapshot;
   }
@@ -521,7 +572,13 @@
   const previewSection = previewBreach ? chart.events.find(cue => cue.breach).section
     : !campaign && review && ['chase', 'intro', 'bulldog', 'doberman', 'efim'].includes(query.get('from')) ? query.get('from') : null;
   const previewCheckpoint = previewSection ? { section: previewSection, score: 0, gukHP: 100 } : undefined;
-  elements.play.addEventListener('click', () => begin('play', previewCheckpoint, previewBreach));
+  elements.play.addEventListener('click', () => {
+    if (previewInterlude) {
+      void Level3BoxingView.ready.then(()=>{
+        if (state==='ready') startChapterFourInterlude(reviewFrame({at:chart.duration,miss:query.get('miss')}),titleScreen);
+      });
+    } else void begin('play', previewCheckpoint, previewBreach);
+  });
   elements.watch.addEventListener('click', () => begin('watch', previewCheckpoint, previewBreach));
   elements.replay.addEventListener('click', titleScreen);
   function exit(event) {
@@ -569,6 +626,7 @@
     if (event.code === 'Escape') {
       if (state === 'running') pause();
       else if (state === 'paused') resume();
+      else if (state === 'interlude') chapterFourInterlude.skip();
     } else if (state === 'running' && (event.code === 'Space' || event.code === 'Enter' && event.target.tagName !== 'BUTTON')) {
       event.preventDefault();
       tap();

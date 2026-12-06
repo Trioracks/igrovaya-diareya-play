@@ -193,3 +193,46 @@
 .chapter-interlude:has(.interlude-art[data-layout="hatch"]) .skip-scene {
   opacity: clamp(0, calc((1 - var(--shade, 1)) * 2), 1);
 }
+
+.interlude-art[data-layout="guk-aftermath"] { bottom: 0; border: 0; background: #141124; }
+.chapter-interlude .interlude-illustration {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.interlude-art[data-layout="guk-call"] { bottom: 39%; background: linear-gradient(90deg, #18212a 56%, #343421); }
+.interlude-art[data-layout="guk-call"] .interlude-illustration {
+  width: 58%;
+  mask-image: linear-gradient(90deg, transparent, black 10% 89%, transparent);
+}
+.interlude-art[data-layout="guk-call"] .interlude-right { width: 35%; }
+.interlude-art[data-layout="guk-call"] ~ .villain-caption { top: 65%; }
+.interlude-art[data-layout="guk-call"] ~ .villain-speech { top: 74%; }
+
+.interlude-art:is([data-layout="filya-dials"], [data-layout="filya-call"], [data-layout="filya-answer"]) {
+  bottom: 44%;
+  background: linear-gradient(90deg, #16212b, #101712 59%, #222b23);
+}
+.interlude-art:is([data-layout="filya-call"], [data-layout="filya-answer"]) :is(.interlude-left, .interlude-right) {
+  inset: 5% auto;
+  width: auto;
+  max-width: 43%;
+  height: 90%;
+  background: #101914;
+  border: 1px solid #405341;
+}
+.interlude-art:is([data-layout="filya-call"], [data-layout="filya-answer"]) .interlude-left {
+  left: 25%;
+  transform: translateX(-50%);
+}
+.interlude-art:is([data-layout="filya-call"], [data-layout="filya-answer"]) .interlude-right {
+  right: 25%;
+  transform: translateX(50%);
+}
+.interlude-art[data-layout="filya-call"] .interlude-left,
+.interlude-art[data-layout="filya-answer"] .interlude-right { border-color: #8d995d; }
+.interlude-art:is([data-layout="filya-call"], [data-layout="filya-answer"]) ~ .villain-caption { top: 59%; }
+.interlude-art:is([data-layout="filya-call"], [data-layout="filya-answer"]) ~ .villain-speech { top: 68%; }

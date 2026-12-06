@@ -663,6 +663,23 @@
       ctx.restore();
     }
 
+    function drawHighFiveImpact(ctx,s,contact) {
+      if (!contact || !s.chapter.highFiveDone) return;
+      const age=Math.max(0,s.progress-s.chapter.highFiveProgress);
+      if (age>=.075) return;
+      const spread=19+snap(age*130);
+      const lift=32+snap(age*110);
+      const x=snap(contact.x), y=snap(contact.y);
+      ctx.globalAlpha=1-age/.075;
+      ctx.fillStyle="#fff";
+      for (let step=0;step<4;step++) {
+        const distance=spread+step*2;
+        const rise=lift+step*2;
+        ctx.fillRect(x-distance-1,y-rise,2,2);
+        ctx.fillRect(x+distance,y-rise-2,2,2);
+      }
+    }
+
     function drawButtonPress(ctx,age,aim) {
       const reach=sweep(age/.30), retract=sweep((age-.41)/.25);
       const x=lerp(lerp(267,aim?.x ?? 200,reach),278,retract);
@@ -728,7 +745,10 @@
         }
         if (highFive) {
           const rebound=.11*Math.sin(Math.PI*sweep((age-.55)/.27));
-          drawLiftHand(ctx,x+1*extend,y-9*extend,1,.28+.16*(1-extend)+rebound,0,.81);
+          const spread=extend*sweep((age-.17)/.14)*(1-sweep((age-.60)/.22));
+          drawLiftHand(ctx,x+extend+18*spread,y-9*extend+4*spread,1,
+            .28+.16*(1-extend)+.42*spread+rebound,0,.81);
+          drawHighFiveImpact(ctx,s,camera.highFiveContact);
         } else {
           const grip=catching ? extend>.86 : gearPickup && age>.16;
           if (heavyPickup || catching) ctx.filter="brightness(.75) saturate(.81)";

@@ -1,7 +1,6 @@
 (function (root) {
   "use strict";
 
-  const assetPath = "assets/interlude/";
   const runnerFrames = ["goblin-run-1", "goblin-run-2", "goblin-run-3", "goblin-run-2"];
   const clamp = value => Math.max(0, Math.min(1, value));
 
@@ -86,6 +85,30 @@
     },
   ];
 
+  const afterDungeon = [{
+    duration: 16660, fadeAt: 16080, quietAt: 4850,
+    shots: [
+      { at: 0, layout: "guk-aftermath", illustration: "aftermath", label: "МФ Гук стоит на поляне после боя с Ефимом." },
+      { at: 1850, layout: "guk-call", illustration: "phone", right: "makarevich-listens",
+        label: "МФ Гук звонит Макаревичу. Макаревич замирает у телефона.",
+        text: { speaker: "МФ Гук", speed: 36, rate: .82, starts: [2110, 2920],
+          lines: ["Ефим выбыл.", "Остался только ты, Макаревич."] } },
+      { at: 4850, layout: "office", left: "makarevich-hangs-up", label: "Макаревич бросает трубку." },
+      { at: 5750, layout: "office", left: "makarevich-dials", label: "Макаревич торопливо набирает другой номер." },
+      { at: 6990, layout: "flight-order", left: "makarevich-shouts", label: "Макаревич требует самолёт.",
+        text: { speaker: "Макаревич 6", speed: 33, rate: 1.13, starts: [7220, 8590],
+          lines: ["Самолёт на запасную полосу. Срочно!", "Двигатели не глуши. Я еду."] } },
+      { at: 10020, layout: "filya-dials", left: "filya-calls.png", label: "Филя MC звонит Гоблину перед погоней." },
+      { at: 10570, layout: "filya-call", left: "filya-calls.png", right: "goblin-answers-filya.png",
+        label: "Филя MC предупреждает Гоблина о побеге Макаревича.",
+        text: { speaker: "Филя MC", speed: 33, rate: 1.04, starts: [10780, 11910, 13020],
+          lines: ["Макаревич хочет смотаться.", "Я за ним. Догоняй.", "Если разминёмся — встретимся у полосы."] } },
+      { at: 14720, layout: "filya-answer", left: "filya-calls.png", right: "goblin-answers-filya.png",
+        label: "Гоблин отвечает Филе MC.",
+        text: { speaker: "Гоблин", speed: 39, rate: 1.12, starts: [14920], lines: ["Принял. Уже бегу."] } },
+    ],
+  }];
+
   function artworkFor(scenes, extra) {
     const artwork = new Set(extra);
     for (const { shots } of scenes) {
@@ -94,10 +117,6 @@
       }
     }
     return artwork;
-  }
-
-  function imageSource(name) {
-    return assetPath + (name.endsWith(".png") ? name : name + ".webp");
   }
 
   function createDialogue(cutscene) {
@@ -144,20 +163,25 @@
     return { showDialogue, setLetters };
   }
 
-  function create({ art, reducedMotion, showDialogue, setLetters, setShade, playMusic, setMusicVolume, stopMusic, afterLevel = 1 }) {
+  function create({ art, reducedMotion, showDialogue, setLetters, setShade, playMusic, setMusicVolume, stopMusic,
+    afterLevel = 1, assetRoot = "assets/", drawIllustration }) {
     const chapterThree = afterLevel === 2;
-    const scenes = chapterThree ? afterChuma : calls;
-    const artwork = artworkFor(scenes, chapterThree ? [] : runnerFrames);
+    const chapterFour = afterLevel === 3;
+    const scenes = chapterFour ? afterDungeon : chapterThree ? afterChuma : calls;
+    const assetPath = assetRoot + "interlude/";
+    const imageSource = name => assetPath + (name.endsWith(".png") ? name : name + ".webp");
+    const artwork = artworkFor(scenes, afterLevel === 1 ? runnerFrames : []);
     const left = art.querySelector(".interlude-left");
     const right = art.querySelector(".interlude-right");
     const backdrop = art.querySelector(".interlude-backdrop");
     const light = art.querySelector(".interlude-light");
+    const illustration = art.querySelector(".interlude-illustration");
     const clips = new Map(Object.entries({
       lift: assetPath + "handset-lift.wav",
       hang: assetPath + "handsets-down.wav",
-      ...(chapterThree ? { handshake: "assets/hit.wav", descent: assetPath + "ladder-descent.wav" }
-        : { bell: assetPath + "booth-bell.wav", run: "assets/chuma-sfx-run.wav" }),
-      talk: "assets/opening-talk.wav",
+      ...(chapterThree ? { handshake: assetRoot + "hit.wav", descent: assetPath + "ladder-descent.wav" }
+        : chapterFour ? {} : { bell: assetPath + "booth-bell.wav", run: assetRoot + "chuma-sfx-run.wav" }),
+      talk: assetRoot + "opening-talk.wav",
     }).map(([name, src]) => {
       const media = new Audio();
       media.crossOrigin = "anonymous";
@@ -250,7 +274,14 @@
       source.start();
     }
 
-    const soundCues = chapterThree ? [
+    const soundCues = chapterFour ? [[
+      [1280, () => dial([425], .38, .14)], [1850, () => sound("lift", .54)],
+      [4850, () => sound("hang", .83)], [5750, () => sound("lift", .69)],
+      [6000, () => dial([697, 1209])], [6200, () => dial([770, 1336])], [6410, () => dial([852, 1477])],
+      [6990, () => sound("lift", .36, 1.1)],
+      [10130, () => dial([425], .31, .12)], [10570, () => sound("lift", .42, 1.12)],
+      [16010, () => sound("hang", .43, 1.06)],
+    ]] : chapterThree ? [
       [
         [0, () => sound("lift", .66)],
         [460, () => dial([425], .44, .15)], [1320, () => dial([425], .43, .15)],
@@ -289,6 +320,10 @@
         picture(left, shot.left);
         picture(right, shot.right);
         picture(backdrop, shot.backdrop);
+        if (illustration) {
+          illustration.hidden = !shot.illustration;
+          if (shot.illustration) drawIllustration(illustration, shot.illustration);
+        }
       }
 
       const animate = !reducedMotion.matches;
@@ -301,7 +336,7 @@
       light.style.opacity = animate ? String(.37 + .31 * Math.sin((time - 1150) / 145)) : ".45";
       const age = time - shot.at;
       const shakeTime = chapterThree ? 220 : 230;
-      const shake = animate && shot.layout === "shout" && age < shakeTime ? 1 - age / shakeTime : 0;
+      const shake = animate && (shot.layout === "shout" || shot.layout === "flight-order") && age < shakeTime ? 1 - age / shakeTime : 0;
       art.style.transform = shake ? `translate(${Math.cos(age / 17) * 1.15 * shake}cqw, ${Math.sin(age / 12) * .48 * shake}cqw)` : "";
       if (animate && shot.reveal) right.style.transform = `translateX(${112 * (1 - clamp(age / 300)) ** 2}%)`;
       else right.style.transform = animate && shot.layout === "smirk" ? `scale(${1 + .095 * clamp(age / 1230)})` : "";

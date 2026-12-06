@@ -17,6 +17,11 @@ const previousDungeonChart = {
   ...Level3Chart, events: previousEvents.map(event => event.pursuitBurst ? Level3Chart.previousWall : event),
 };
 const singleJumpDungeonChart = { ...Level3Chart, events: previousEvents };
+const { duelFinisher } = Level3Chart.duelVolley;
+const longerFinisherDungeonChart = {
+  ...Level3Chart,
+  events: Level3Chart.events.map(event => event.id === duelFinisher.id ? { ...event, inputStart: event.start } : event),
+};
 const chumaStart = ChumaPerfect.phases[0].start;
 const chumaEnd = ChumaPerfect.phases.at(-1).end;
 const chumaOutro = ChumaKobaCues.toMusic(ChumaKobaCues.phases.at(-1).start);
@@ -163,7 +168,8 @@ export function replayChapter2(attempts, campaignScoring = false, tapRules = fal
 
 function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes, dungeon, tapRules) {
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
-  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4, tapRules });
+  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4,
+    legacyFatality: dungeon === 4, tapRules });
   const start = run.frame().time;
   let lastTime = start;
   for (const tap of taps) {
@@ -187,7 +193,7 @@ function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, 
 export function replayChapter3(attempts, dungeon = 1, campaignScoring = false, tapRules = false) {
   const { core, chart } = dungeon === 1 ? legacyDungeon
     : { core: Level3Core, chart: dungeon === 2 ? previousDungeonChart
-      : dungeon === 3 ? singleJumpDungeonChart : Level3Chart };
+      : dungeon === 3 ? singleJumpDungeonChart : dungeon < 6 ? longerFinisherDungeonChart : Level3Chart };
   const cutscenes = chart.sections.filter(section => section.id === "intro" || section.id === "victory")
     .map(({ start, end }) => [start, end]);
   const intro = chart.sections.find(section => section.id === "intro");

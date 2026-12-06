@@ -91,7 +91,7 @@
     source.play().catch(() => activeActionSounds.delete(source));
   }
 
-  function displayPhase(next) {
+  function displayPhase(next, level = 1) {
     if (next !== "running") stopSceneSounds();
     phase = next;
     ui.screen.dataset.state = next;
@@ -108,9 +108,12 @@
     if (next !== "running" && next !== "paused") ui["victory-banner"].hidden = true;
     ui.hud.hidden = !["running", "paused", "level-title"].includes(next);
     if (next === "level-title") {
-      run = createRun(chart);
-      lifeAward = null;
-      setText(ui.score, scoreText(run.state.score));
+      if (level === 1) {
+        run = createRun(chart);
+        lifeAward = null;
+      }
+      const titleScore = level === 1 ? run.state.score : leaderboard.currentScore(level, 0);
+      setText(ui.score, scoreText(titleScore));
       renderLives(run.state);
       ui.score.parentElement.hidden = false;
     }
@@ -200,7 +203,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=playtest-taps";
+    frame.src = "chuma.html?v=efim-tap";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
@@ -639,6 +642,7 @@
     opening.startBoot();
     window.GameViewport.enterFullscreen();
   }, { once: true });
+  ui.launch.disabled = false;
   Promise.all([
     window.RunnerView.loadArt(percent => opening.setProgress(Math.min(percent, 99))),
     document.querySelector(".opening-cast").decode(),

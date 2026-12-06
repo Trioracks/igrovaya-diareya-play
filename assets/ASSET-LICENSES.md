@@ -159,6 +159,8 @@
 
 ### Звуки боя
 
+`chuma-high-five-retro.wav` — обработанная запись настоящего хлопка [Simple Clap](https://freesound.org/people/LordMelchior/sounds/213919/) автора LordMelchior, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Для касания ладоней в B10 запись обрезана, сведена в моно и смешана с коротким слоем с удержанием отсчёта и квантизацией.
+
 `chuma-demon-death.wav`, `chuma-pistol-retro.wav`, `chuma-pistol-empty.wav`, `chuma-pistol-reload-retro.wav`, `chuma-impact-retro.wav` и `chuma-blast-retro.wav` синтезированы специально для игры. Голос демона собран формантным синтезом. Для механики оружия и ударов использованы синтезированные импульсы, шум и резонансы.
 
 `chuma-helicopter.wav` и `chuma-sfx-*.wav` синтезированы для этой игры. Эффекты второго фрагмента используют прореживание с удержанием сэмпла и квантизацию амплитуды. Крик бегущих противников синтезирован формантами.
@@ -201,3 +203,7 @@
 Кадры в `interlude/*.webp` созданы встроенным ImageGen по согласованным раскадровкам и игровым образам Макаревича, Собак Абстракта, Гоблина и Кобы.
 
 `interlude/handset-lift.wav` и `interlude/handsets-down.wav` взяты из записи [Rotary Phone Pick up and Hang up](https://freesound.org/people/cookies%2Bpolicy/sounds/556491/) автора cookies+policy, CC0. `interlude/booth-bell.wav` взят из записи [fetap-ring.wav](https://freesound.org/people/DrNI/sounds/164036/) автора DrNI, CC0. Записи обрезаны и обработаны биткрашером.
+
+## Dungeon Rap
+
+`level3/assets/duel-guk-drain-cels.png` — четыре стадии МФ Гука, созданные в ImageGen по спрайтам проекта. `level3/assets/duel-efim-laugh.wav` — низкая версия проектного `opening-laugh.wav` (Warlock Laugh 1, MoxieCat, CC0) с коротким эхом и биткрашем. Удар и капли в `level3/assets/duel-efim-slime.wav` собраны из проектного `village-splat.wav`.

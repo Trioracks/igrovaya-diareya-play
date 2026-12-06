@@ -47,7 +47,7 @@
     loadArt("assets/bulldog-boxing.png", sheet => { boutSheets.bulldog = sheet; }),
     loadArt("assets/ring-referee-v2.png", sheet => { refereeArt = sheet; }),
     ...['guk','walk','rivet','doberman','throw','props','strikes'].map(id=>loadArt('assets/club-'+id+'-cels.png',sheet=>{ clubSheets[id]=sheet; })),
-    ...['guk','efim','guk-split','finish','efim-dazed','guk-laser'].map(id=>loadArt('assets/duel-'+id+'-cels.png',sheet=>{ clubSheets['duel-'+id]=sheet; })),
+    ...['guk','efim','guk-split','finish','efim-dazed','guk-laser','guk-drain'].map(id=>loadArt('assets/duel-'+id+'-cels.png',sheet=>{ clubSheets['duel-'+id]=sheet; })),
     loadArt('assets/club-street.png',sheet=>{ clubFacade=sheet; clubWall=undefined; }),
   ]);
 
@@ -2614,7 +2614,7 @@
         : contact.event===punisher ? 99 : vent>=0 ? landed ? 260 : fireVents[vent]
         : response==='uppercut' ? 184 : response==='spin-kick' ? DUEL_CORNER.efimX-13
         : response==='finish' ? (landed ? DUEL_CORNER.efimX-14 : DUEL_CORNER.gukX+11) : landed ? 208 : 154;
-      if (response==='finish' && !landed && frame.results[contact.event.finishOnMissAfter]==='success') continue;
+      if (response==='finish' && !landed && frame.results[contact.event.fatalityAfter]==='success') continue;
       settledBlood(ctx,x,194,contact,frame.time,landed ? 1 : -1);
     }
   }
@@ -3131,7 +3131,7 @@
     const {duelFinisher:cue}=window.Level3Chart.duelVolley;
     const {time,results}=frame;
     const age=time-cue.hit;
-    if (time<cue.start || results[cue.finishOnMissAfter]!=='success') return null;
+    if (time<cue.start || results[cue.fatalityAfter]!=='success') return null;
     const fall=clamp(age/.46);
     return {age,gukSheet:'duel-guk',gukX:DUEL_CORNER.gukX,gukAir:0,gukCel:0,
       efimX:mix(DAZED_EFIM_X,DUEL_CORNER.efimDownX,smooth(fall)),
@@ -3389,7 +3389,7 @@
     }
   }
 
-  function forestLaserFinish(ctx,frame,forestAge) {
+  function forestLaserFinish(ctx,frame,forestAge,{aftermath=false}={}) {
     const {laserCues:cues}=window.Level3Chart.duelVolley;
     const {time}=frame;
     const {floor,gukScale,efimScale}=FOREST_BOUT;
@@ -3452,6 +3452,7 @@
     } else {
       drawFatalityBones(ctx,cues,bodyBurstAge,chestY);
     }
+    if (aftermath) return;
     if (revealed) {
       const eyeX=x+(67-CLUB_CEL.foot)*gukScale;
       const eyeY=floor+([31,32,34][cel-1]-102)*gukScale;
@@ -3473,10 +3474,196 @@
     if (bodyBurstAge>=.32) title(ctx,'FATALITY',192,65,21,'#ff5b4e','#481427');
   }
 
+  function drawDrainStream(ctx, handX, handY, gukX, gukY, age, power) {
+    ctx.save();
+    ctx.globalCompositeOperation='screen';
+    const glow=ctx.createRadialGradient(gukX,gukY,2,gukX,gukY,53);
+    glow.addColorStop(0,'#388d54a8');
+    glow.addColorStop(.46,'#276b3d59');
+    glow.addColorStop(1,'#0e351800');
+    ctx.globalAlpha=power;
+    ctx.fillStyle=glow;
+    ctx.fillRect(gukX-54,gukY-54,108,108);
+    for (let strand=0;strand<3;strand++) {
+      const points=[];
+      for (let i=0;i<=12;i++) {
+        const t=i/12;
+        const curl=Math.sin(t*Math.PI)*(7-strand*5)+Math.sin(t*9-age*19+strand*2)*4*Math.sin(t*Math.PI);
+        points.push(mix(gukX,handX,t),mix(gukY+strand*3,handY,t)-curl);
+      }
+      stroke(ctx,'#1c633f',points,5-strand);
+      stroke(ctx,strand===1 ? '#c3fa9c' : '#52c967',points,strand===1 ? 2 : 1);
+    }
+    for (let mote=0;mote<19;mote++) {
+      const t=(age*(1.12+(mote%3)*.2)+mote*.173)%1;
+      const x=mix(gukX,handX,t);
+      const y=mix(gukY,handY,t)+Math.sin(t*11+mote*7)*Math.sin(t*Math.PI)*(10+mote%6);
+      box(ctx,mote%4===0 ? '#e2ffba' : '#83db65',x,y,mote%3+1,mote%2+1);
+    }
+    ctx.restore();
+  }
+
+  function drawDrainSpill(ctx, x, floor, age) {
+    const spread=smooth(age/.55);
+    const width=mix(14,49,spread);
+    oval(ctx,'#151c25ad',x,floor+3,width+5,8);
+    shape(ctx,'#1c482a',[x-width,floor+1,x-width*.55,floor-5,x+width*.24,floor-5,
+      x+width,floor-1,x+width*.79,floor+5,x+width*.30,floor+7,x-width*.36,floor+8]);
+    shape(ctx,'#518e40',[x-width*.87,floor+1,x-width*.37,floor-4,x+width*.29,floor-3,
+      x+width*.87,floor,x+width*.46,floor+5,x-width*.43,floor+5]);
+    stroke(ctx,'#a4dd69',[x-width*.73,floor+1,x-width*.44,floor-1,x-width*.19,floor,
+      x+width*.12,floor-1,x+width*.37,floor+1],2);
+    for (let i=0;i<17;i++) {
+      const phase=clamp(age/(.28+i%5*.05));
+      const fleck=x+((i*37)%85-42)*spread;
+      const y=floor-4*Math.sin(phase*Math.PI)*(1+i%4)+i%5;
+      box(ctx,i%4===0 ? '#bce391' : i%2 ? '#416937' : '#77b551',fleck,y,2+i%4,1+i%2);
+    }
+  }
+
+  function drawDrainRunoff(ctx, x, y, floor, age, cue) {
+    const runoffAt=cue.ages[2]-.07;
+    if (age<runoffAt || age>=cue.landAt+.9) return;
+    if (age<cue.landAt) {
+      const formation=smooth((age-runoffAt)/.32);
+      for (const [offset,start,length] of [[-13,43,21],[-2,40,28],[11,35,18]]) {
+        const top=y-start;
+        const reach=length*formation+Math.sin(age*20+offset)*3;
+        const end=Math.min(floor,top+reach);
+        stroke(ctx,'#326c39',[x+offset,top,x+offset-2,top+7,x+offset,end],4);
+        stroke(ctx,'#a1e45d',[x+offset-1,top+1,x+offset-2,top+7,x+offset-1,end],1);
+        oval(ctx,'#76bc49',x+offset,end,2.4,3);
+      }
+    }
+    for (let i=0;i<18;i++) {
+      const started=runoffAt+i*.061;
+      const time=age-started;
+      if (time<0 || time>.72) continue;
+      const previousFall=clamp((started-cue.release)/(cue.landAt-cue.release));
+      const originY=floor-42*(1-previousFall**2)-22+(i*7)%23;
+      const horizontal=x+((i*19)%37-18)*(1+time*.48);
+      const falling=originY+58*time+183*time*time;
+      const radius=1.5+(i%4)*.43;
+      if (falling<floor) {
+        oval(ctx,'#4b9442',horizontal,falling,radius,radius*1.65);
+        box(ctx,'#b1e877',horizontal-radius*.33,falling-radius,1,2);
+      } else {
+        const hit=Math.max(0,(-58+Math.sqrt(58**2+4*183*Math.max(0,floor-originY)))/(2*183));
+        if (time-hit<.19) {
+          const spread=1+(time-hit)*32;
+          oval(ctx,'#69934a',horizontal,floor+2,spread,1);
+          box(ctx,'#afe76d',horizontal+spread*.55,floor-2,2,1);
+        }
+      }
+    }
+  }
+
+  function forestSoulDrain(ctx,frame,forestAge) {
+    const cue=window.Level3Core.boxingDefeatFor(frame);
+    const age=Math.max(0,frame.time-frame.knockout.at);
+    const {floor,gukScale,efimScale}=FOREST_BOUT;
+    const caught=smooth((age-cue.catch)/.34);
+    const fall=clamp((age-cue.release)/(cue.landAt-cue.release));
+    const hold=1-fall*fall;
+    const recoil=smooth(age/cue.cast);
+    const gukX=mix(DUEL_CORNER.gukX,188,recoil)+13*caught+Math.sin(age*12)*2*caught*hold;
+    const gukY=floor-(42+Math.sin(age*8)*3)*caught*hold;
+    const efimX=mix(DAZED_EFIM_X,310,smooth(age/cue.rise));
+    const grip=age>=cue.cast && age<cue.release;
+    const handX=efimX-41;
+    const handY=floor-76;
+    const chestX=gukX+4;
+    const chestY=gukY-60;
+
+    forestBackdrop(ctx,forestAge);
+    forestDebris(ctx,forestAge);
+    forestGroundBlood(ctx,frame);
+    ctx.save();
+    ctx.globalAlpha=.22+.46*smooth(age/cue.cast);
+    box(ctx,'#111722',0,0,W,H);
+    ctx.restore();
+
+    if (age<cue.rise*.18) {
+      drawClubCel(ctx,'duel-efim-dazed',efimDazedCel(frame.time),efimX,floor,{scale:efimScale,facing:-1});
+    } else {
+      const rising=age<cue.rise;
+      const laughing=age>=cue.laugh;
+      const efimCel=rising ? 2 : grip ? 9 : laughing ? 3 : 0;
+      const laughBob=laughing ? Math.max(0,Math.sin((age-cue.laugh)*26))*1.6 : 0;
+      drawClubCel(ctx,'duel-efim',efimCel,efimX,floor-laughBob,{scale:efimScale,facing:-1,ground:floor});
+    }
+
+    if (age<cue.catch || !clubSheets['duel-guk-drain']) {
+      drawClubCel(ctx,'duel-guk',recoil>.05 && recoil<.99 ? 1 : 0,gukX,gukY,{scale:gukScale,ground:floor});
+    } else if (age<cue.landAt) {
+      const cel=cue.ages.reduce((index,at)=>index+Number(age>=at),0);
+      const hitPulse=Math.max(...cue.ages.map(at=>pulse(age,at-.055,at+.013,at+.19)));
+      const collapse=smooth((fall-.82)/.18);
+      ctx.save();
+      if (hitPulse>0) ctx.filter='brightness('+ (1+hitPulse*.35) +')';
+      ctx.translate(gukX,gukY);
+      ctx.scale(1+collapse*.31,1-collapse*.63);
+      ctx.translate(-gukX,-gukY);
+      drawClubCel(ctx,'duel-guk-drain',cel,gukX,gukY,{scale:gukScale,ground:floor,pitch:-.42*fall});
+      ctx.restore();
+    } else {
+      drawDrainSpill(ctx,gukX,floor,age-cue.landAt);
+      const settled=smooth((age-cue.landAt)/.39);
+      ctx.save();
+      ctx.translate(gukX,floor-1);
+      ctx.scale(.95+settled*.55,.36-settled*.18);
+      ctx.translate(-gukX,1-floor);
+      ctx.filter='sepia(.75) hue-rotate(43deg) saturate(1.3) brightness(.78)';
+      drawClubCel(ctx,'duel-guk-drain',3,gukX,floor,{scale:gukScale,pitch:-.77});
+      ctx.restore();
+      const sheet=clubSheets['duel-guk-drain'];
+      if (sheet) {
+        ctx.save();
+        ctx.translate(Math.round(gukX-21-settled*6),Math.round(floor-4-settled*2));
+        ctx.rotate(-.16-settled*.28);
+        ctx.filter='sepia(.75) hue-rotate(43deg) saturate(1.45) brightness(.91)';
+        ctx.drawImage(sheet,488,24,17,18,-9,-11,15,12);
+        ctx.restore();
+      }
+    }
+
+    if (age>=cue.cast && age<cue.catch) {
+      const flight=clamp((age-cue.cast)/(cue.catch-cue.cast));
+      for (let i=7;i>=0;i--) {
+        const t=clamp(flight-i*.061);
+        const x=mix(handX,chestX,t), y=mix(handY,chestY,t)-Math.sin(t*Math.PI)*14;
+        oval(ctx,i===0 ? '#c8ffa1' : '#3aa963',x,y,i===0 ? 6 : 4-i*.38,i===0 ? 5 : 3-i*.32);
+      }
+    }
+    if (age>=cue.catch && age<cue.release+.18) {
+      const power=smooth((age-cue.catch)/.12)*(1-smooth((age-cue.release)/.18));
+      drawDrainStream(ctx,handX,handY,chestX,chestY,age,power);
+    }
+    drawDrainRunoff(ctx,gukX,gukY,floor,age,cue);
+    if (grip) {
+      ctx.save();
+      ctx.globalCompositeOperation='screen';
+      for (const [x,y,r] of [[handX,handY,16],[handX+14,handY+8,12]]) {
+        const palm=ctx.createRadialGradient(x,y,1,x,y,r);
+        palm.addColorStop(0,'#e1ffbf');
+        palm.addColorStop(.24,'#77f482b8');
+        palm.addColorStop(1,'#25783a00');
+        ctx.fillStyle=palm;
+        ctx.globalAlpha=.72+.23*Math.sin(age*39);
+        ctx.fillRect(x-r,y-r,r*2,r*2);
+      }
+      ctx.restore();
+    }
+  }
+
   function forestDuel(ctx,frame) {
     const {time,section,events,results,inputs}=frame;
     const {duelIntro:{land,round,corners,count,fight},duelVolley:{splitPunch,laserFatality},clubExit}=window.Level3Chart;
     const age=time-section.start;
+    if (frame.knockout?.kind==='soul-drain') {
+      forestSoulDrain(ctx,frame,age);
+      return;
+    }
     if (laserFatality(frame)) {
       forestLaserFinish(ctx,frame,age);
       return;
@@ -3779,6 +3966,51 @@
     }
   }
 
+  function drawPhoneInterlude(canvas, shot, frame) {
+    const phone=shot==='phone';
+    canvas.width=phone ? 168 : W;
+    canvas.height=phone ? 126 : H;
+    const ctx=canvas.getContext('2d');
+    ctx.imageSmoothingEnabled=false;
+    const {laserFatality}=window.Level3Chart.duelVolley;
+    const revealed=laserFatality(frame);
+    const forestAge=frame.time-window.Level3Chart.sections.find(section=>section.id==='efim').start;
+    if (phone) {
+      ctx.save();
+      ctx.translate(-108,-39);
+      forestBackdrop(ctx,forestAge);
+      ctx.restore();
+      box(ctx,'#11081b6b',0,0,canvas.width,canvas.height);
+      if (frontGuk) {
+        const laserSheet=clubSheets['duel-guk-laser'];
+        if (revealed && laserSheet) {
+          ctx.drawImage(frontGuk,120,57,120,92,24,34,120,92);
+          ctx.drawImage(laserSheet,201,23,18,22,70,6,27,33);
+          ctx.drawImage(frontGuk,120,48,46,9,24,25,46,9);
+        } else ctx.drawImage(frontGuk,120,23,120,126,24,0,120,126);
+      }
+      // The middle portrait cel already has a raised glove beside the ear.
+      box(ctx,'#15141c',67,17,8,18);
+      box(ctx,'#aea5a0',68,13,1,6);
+      box(ctx,'#75696f',68,18,6,5);
+      box(ctx,'#b3b786',69,19,4,3);
+      box(ctx,'#78626a',69,25,3,1);
+      box(ctx,'#78626a',69,28,3,1);
+      return;
+    }
+
+    if (revealed) {
+      forestLaserFinish(ctx,frame,forestAge,{aftermath:true});
+      return;
+    }
+
+    const {floor,gukScale,efimScale}=FOREST_BOUT;
+    forestBackdrop(ctx,forestAge);
+    forestGroundBlood(ctx,frame);
+    drawClubCel(ctx,'duel-efim',11,DUEL_CORNER.efimDownX,floor,{scale:efimScale,facing:-1,flat:true});
+    drawClubCel(ctx,'duel-guk',0,192,floor,{scale:gukScale});
+  }
+
   function draw(ctx, frame) {
     ctx.save();
     const verdict = window.Level3Chart.bulldogVerdict(frame);
@@ -3822,5 +4054,5 @@
     return sheet;
   }
 
-  window.Level3BoxingView = { draw, drawEntranceRoom, ready, poseAtlas };
+  window.Level3BoxingView = { draw, drawEntranceRoom, drawPhoneInterlude, ready, poseAtlas };
 })();

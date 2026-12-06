@@ -1238,9 +1238,7 @@
     const pose=s.progress<.47 || s.progress>contactAt+.21 ? 3 : s.progress<contactAt+.06 ? 4 : 5;
     const palm=addKoba(subjects,art,camera,pose);
     look(camera,{x:koba.x+.20,y:17.19,z:koba.z-.13},.91*ease((s.progress-.24)/.28));
-    if (s.chapter.highFiveDone && s.progress-contactAt<.075) {
-      spark(subjects,palm,.19*(1-clamp((s.progress-contactAt)/.075)),s.time);
-    }
+    camera.highFiveContact=screenPoint(camera,palm);
     const wrist=screenOffset(camera,palm,8,15);
     return {...aimAt(wrist,.22,.24),contact:palm};
   }

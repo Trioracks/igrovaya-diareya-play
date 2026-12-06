@@ -163,7 +163,7 @@ async function route(request, env, reply) {
     const preview = searchParams.get("preview") === "1";
     const name = typeof body.name === "string" ? body.name.normalize("NFC").trim() : "";
     if ((!preview && !/^[\p{L}\p{N}_-]{1,8}$/u.test(name)) || "score" in body ||
-        (tapRules ? body.dungeon !== 4 : campaign ? ![2, 3, 4].includes(body.dungeon)
+        (tapRules ? ![4, 5, 6].includes(body.dungeon) : campaign ? ![2, 3, 4, 5, 6].includes(body.dungeon)
           : body.dungeon !== undefined && body.dungeon !== 2) ||
         !Array.isArray(body.attempts) || body.attempts.length < 1 || body.attempts.length > 4 ||
         !body.attempts.every(validAttempt)) return reply(400, { error: "Invalid result" });

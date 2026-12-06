@@ -186,7 +186,9 @@
     }
 
     function playMenuMusic() {
-      play(menu).catch(error => {
+      if (!menu.paused && !preparingAudio.has(menu)) return;
+      restoreVolume(menu);
+      menu.play().catch(error => {
         if (error.name === "NotAllowedError") autoplayBlocked = true;
       });
     }
@@ -310,12 +312,13 @@
     }
 
 
-    function startTitle(levelName, heading, next) {
+    function startTitle(level, heading, next) {
+      const levelName = `Уровень ${level}`;
       title.querySelector("p").textContent = levelName;
       title.querySelector("h2").textContent = heading;
       title.setAttribute("aria-label", levelName + ". " + heading);
       title.style.setProperty("--shade", "1");
-      setPhase("level-title");
+      setPhase("level-title", level);
       startTime = performance.now();
       function tick(now) {
         const time = (now - startTime) / 1000;
@@ -435,7 +438,7 @@
         for (const media of [laugh, get("song")]) prepareAudio(media);
       }
       start.disabled = true;
-      playScenes([introShot], "Вступительная катсцена", () => startTitle("Уровень 1", "Годы на бис", onRun));
+      playScenes([introShot], "Вступительная катсцена", () => startTitle(1, "Годы на бис", onRun));
     }
 
     function startInterlude(onNextLevel) {
@@ -451,7 +454,7 @@
         playingInterlude = false;
         art.hidden = true;
         openingPortrait.hidden = false;
-        startTitle("Уровень 2", "Чума во время пира", onNextLevel);
+        startTitle(2, "Чума во время пира", onNextLevel);
       });
     }
 

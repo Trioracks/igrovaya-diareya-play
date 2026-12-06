@@ -8,16 +8,16 @@
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
   <link rel="stylesheet" href="game-continue.css?v=unlock-return">
   <link rel="stylesheet" href="campaign-score.css">
-  <link rel="stylesheet" href="game-viewport.css?v=unlock-return">
-  <link rel="stylesheet" href="menu-preview.css?v=unlock-return">
+  <link rel="stylesheet" href="game-viewport.css?v=mobile-fit">
+  <link rel="stylesheet" href="menu-preview.css?v=mobile-fit">
   <script defer src="game-core.js?v=playtest-taps"></script>
   <script defer src="campaign-score.js?v=tap-timing"></script>
   <script defer src="level.js?v=playtest-taps"></script>
   <script defer src="ranked-run.js?v=campaign-score-2"></script>
-  <script defer src="offline-files.js?v=unlock-return"></script>
+  <script defer src="offline-files.js?v=efim-tap"></script>
   <script defer src="offline-client.js"></script>
   <script defer src="leaderboard-config.js"></script>
-  <script defer src="leaderboard.js?v=unlock-return"></script>
+  <script defer src="leaderboard.js?v=efim-tap"></script>
   <script defer src="game-scenes.js?v=performance"></script>
   <script defer src="game-chorus-scenes.js"></script>
   <script defer src="game-village-ride.js"></script>
@@ -36,10 +36,10 @@
   <script defer src="game-foundry-audio.js"></script>
   <script defer src="game-view.js?v=performance"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
-  <script defer src="game-opening.js?v=chapter-three"></script>
+  <script defer src="game-opening.js?v=lift-hud"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="game-viewport.js?v=unlock-return"></script>
-  <script defer src="game.js?v=playtest-taps"></script>
+  <script defer src="game.js?v=efim-tap"></script>
 </head>
 <body>
   <main class="game-shell">
@@ -59,7 +59,7 @@
 
       <div class="opening" id="intro">
         <section class="overlay cover" aria-label="Загрузка игры">
-          <button class="opening-button launch-button" id="launch" type="button">Запустить</button>
+          <button class="opening-button launch-button" id="launch" type="button" disabled>Запустить</button>
           <div class="loading-meter" id="loading" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></div>
         </section>
 
@@ -225,6 +225,7 @@
     </header>
     <p class="credits">Персонажи <a href="https://printer-not-found.itch.io/sci-fi-hero">Printer Not Found</a> · Город <a href="https://spritepilot.com/free-game-assets/backgrounds#night-city-background">SpritePilot</a> · Тайлы <a href="https://gimicko.itch.io/industrial-punk">GiMiCkO</a> · Солдаты <a href="https://momongaa.itch.io/1970s-soldiers">MOMONGA</a> · Эффекты <a href="https://opengameart.org/content/animated-explosions">ansimuz</a> · Звуки <a href="https://opengameart.org/content/8-bit-sound-effect-pack-vol-001">@Shades</a></p>
   </main>
+  <p class="orientation-hint">Поверните телефон для игры на весь экран</p>
   <svg class="opening-filters" width="0" height="0" aria-hidden="true" focusable="false">
     <filter id="opening-cast-matte" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feColorMatrix in="SourceGraphic" result="matte" type="matrix"

@@ -69,3 +69,18 @@
 
   .opening-menu-options > .opening-button { min-height: 44px; }
 }
+
+@media (pointer: coarse) and (hover: none) and (orientation: portrait) {
+  .game-shell > .screen:is([data-state="ready"], [data-state="loading"], [data-state="menu"]) {
+    height: min(calc(100cqh - 48px), calc(100cqw * 9 / 16 + 156px));
+    aspect-ratio: auto;
+  }
+
+  .opening-cast {
+    width: 56%;
+    height: auto;
+    bottom: 8%;
+  }
+
+  .menu-rain { object-fit: cover; }
+}

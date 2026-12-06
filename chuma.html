@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="game-continue.css">
   <link rel="stylesheet" href="campaign-score.css">
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
-  <link rel="stylesheet" href="game-viewport.css?v=landscape">
+  <link rel="stylesheet" href="game-viewport.css?v=mobile-fit">
   <link rel="preload" as="image" href="assets/chuma-actors.png">
   <link rel="preload" as="image" href="assets/chuma-opening-tiles.png">
   <link rel="preload" as="image" href="assets/chuma-opening-poses.png">
@@ -31,7 +31,7 @@
   <script defer src="chuma-flight-audio.js?v=koba-runner-audio"></script>
   <script defer src="chuma-shot-effects.js?v=tap-timing"></script>
   <script defer src="chuma-koba-cues.js?v=tap-timing"></script>
-  <script defer src="chuma-perfect.js?v=playtest-taps"></script>
+  <script defer src="chuma-perfect.js?v=lift-hud"></script>
   <script defer src="chuma-perfect-actors.js"></script>
   <script defer src="chuma-corpse.js"></script>
   <script defer src="chuma-perfect-foyer.js"></script>
@@ -40,7 +40,7 @@
   <script defer src="chuma-chapter-halls.js"></script>
   <script defer src="chuma-chapter-stairs.js"></script>
   <script defer src="chuma-chapter-apartments.js?v=tap-timing"></script>
-  <script defer src="chuma-chapter-boss.js?v=tap-timing"></script>
+  <script defer src="chuma-chapter-boss.js?v=high-five"></script>
   <script defer src="chuma-koba-viewmodels.js?v=koba-branches"></script>
   <script defer src="chuma-koba-street.js?v=tap-timing"></script>
   <script defer src="chuma-koba-tunnels.js?v=tap-timing"></script>
@@ -49,10 +49,10 @@
   <script defer src="chuma-chapter-weapons.js"></script>
   <script defer src="chuma-hud.js"></script>
   <script defer src="chuma-defeat.js"></script>
-  <script defer src="chuma-opening.js"></script>
+  <script defer src="chuma-opening.js?v=high-five"></script>
   <script defer src="game-viewport.js?v=landscape"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
-  <script defer src="chuma-game.js?v=playtest-taps"></script>
+  <script defer src="chuma-game.js?v=efim-tap"></script>
 </head>
 <body>
   <main class="stage game-viewport" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
@@ -124,6 +124,7 @@
     </section>
     <iframe id="dungeon-campaign" title="Уровень 3 — Dungeon Rap" allow="autoplay; fullscreen" hidden></iframe>
   </main>
+  <p class="orientation-hint">Поверните телефон для игры на весь экран</p>
   <audio id="track" data-src="assets/chuma-track.mp3" preload="auto" crossorigin="anonymous"></audio>
 </body>
 </html>

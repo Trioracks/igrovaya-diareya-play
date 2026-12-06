@@ -24,6 +24,8 @@ body { margin: 0; min-height: 100dvh; display: grid; place-items: center; }
   isolation: isolate;
 }
 html[data-campaign] .stage { width: 100%; height: 100dvh; aspect-ratio: auto; }
+.stage[data-state="loading"] { background: #070a07; }
+.stage[data-state="loading"] .veil.launch { display: none; }
 canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: manipulation; }
 .stage[data-state="running"] canvas { cursor: pointer; }
 .veil { position: absolute; inset: 0; display: grid; place-items: center; background: #0c0908b5; }
