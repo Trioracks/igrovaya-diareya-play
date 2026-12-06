@@ -18,51 +18,46 @@ tap_windows AS (
   SELECT *, ROW_NUMBER() OVER (PARTITION BY run_id, level, attempt, cause ORDER BY seq) AS tap_rank
   FROM observations WHERE kind = 'stage' || level || '_tap'
 ),
-metrics AS (
-  SELECT version, cohort, 0 AS level, NULL AS section, 'page_opens' AS metric, NULL AS cause,
-         COUNT(DISTINCT run_id) AS count, NULL AS value, NULL AS affected_runs, NULL AS reached_runs
-  FROM observations WHERE kind = 'visit' GROUP BY version, cohort
-  UNION ALL
-  SELECT version, cohort, 0, NULL, 'runs_started', NULL, COUNT(DISTINCT run_id), NULL, NULL, NULL
-  FROM observations WHERE kind = 'start' GROUP BY version, cohort
-  UNION ALL
-  SELECT o.version, o.cohort, 0, NULL, 'runs_without_result', NULL, COUNT(DISTINCT o.run_id), NULL, NULL, NULL
-  FROM observations o LEFT JOIN results r ON r.run_id = o.run_id AND r.rank = 1
-  WHERE o.kind = 'start' AND r.run_id IS NULL
-  GROUP BY o.version, o.cohort
-  UNION ALL
-  SELECT version, cohort, 0, NULL, 'average_score', NULL, COUNT(*), ROUND(AVG(value), 1), NULL, NULL
-  FROM results WHERE rank = 1 GROUP BY version, cohort
-  UNION ALL
-  SELECT version, cohort, level, NULL, 'outcomes', cause, COUNT(*), NULL, NULL, NULL
-  FROM results WHERE rank = 1 GROUP BY version, cohort, level, cause
-  UNION ALL
-  SELECT version, cohort, level, NULL, 'level_entered', NULL, COUNT(DISTINCT run_id), NULL, NULL, NULL
-  FROM observations WHERE kind IN ('start', 'stage' || level || '_start')
-  GROUP BY version, cohort, level
-  UNION ALL
-  SELECT version, cohort, level, NULL, 'level_cleared', NULL, COUNT(DISTINCT run_id), NULL, NULL, NULL
-  FROM observations WHERE kind IN ('clear','stage' || level || '_clear')
-  GROUP BY version, cohort, level
-  UNION ALL
-  SELECT version, cohort, level, NULL, 'continues', NULL, COUNT(*), NULL, COUNT(DISTINCT run_id), NULL
-  FROM observations WHERE kind IN ('continue','stage' || level || '_continue')
-  GROUP BY version, cohort, level
-  UNION ALL
-  SELECT version, cohort, level, zone,
-         CASE value WHEN 1 THEN 'tap_success' WHEN 2 THEN 'tap_cooldown' ELSE 'tap_missed' END,
-         cause, COUNT(*), ROUND(AVG(at_ms)), COUNT(DISTINCT run_id), NULL
-  FROM tap_windows WHERE tap_rank = 1
-  GROUP BY version, cohort, level, zone, cause, value
-  UNION ALL
-  SELECT o.version, o.cohort, o.level, o.zone,
-         CASE WHEN o.kind IN ('death','stage' || o.level || '_death') THEN 'deaths'
-              WHEN o.kind IN ('fall','stage' || o.level || '_fall') THEN 'falls' ELSE 'damage' END,
-         o.cause, COUNT(*), NULL, COUNT(DISTINCT o.run_id), s.reached_runs
+slots(n) AS (VALUES (0), (1), (2)),
+classified AS (
+  SELECT o.*,
+         CASE
+           WHEN n=0 AND o.kind='visit' THEN 'page_opens'
+           WHEN n=0 AND o.kind='start' THEN 'runs_started'
+           WHEN n=1 AND o.kind='start' AND r.run_id IS NULL THEN 'runs_without_result'
+           WHEN (n=2 AND o.kind='start') OR (n=0 AND o.kind='stage' || o.level || '_start') THEN 'level_entered'
+           WHEN n=0 AND o.kind IN ('clear','stage' || o.level || '_clear') THEN 'level_cleared'
+           WHEN n=0 AND o.kind IN ('continue','stage' || o.level || '_continue') THEN 'continues'
+           WHEN n=0 AND r.seq=o.seq THEN 'average_score'
+           WHEN n=1 AND r.seq=o.seq THEN 'outcomes'
+           WHEN n=0 AND t.seq=o.seq THEN CASE o.value WHEN 1 THEN 'tap_success' WHEN 2 THEN 'tap_cooldown' ELSE 'tap_missed' END
+           WHEN n=0 AND o.kind IN ('death','stage' || o.level || '_death') THEN 'deaths'
+           WHEN n=0 AND o.kind IN ('fall','stage' || o.level || '_fall') THEN 'falls'
+           WHEN n=0 AND o.kind IN ('damage','stage' || o.level || '_damage') THEN 'damage'
+         END AS metric,
+         s.reached_runs
   FROM observations o LEFT JOIN sections s
     ON s.version = o.version AND s.cohort = o.cohort AND s.level = o.level AND s.zone = o.zone
-  WHERE o.kind IN ('death','damage','fall','stage' || o.level || '_death',
-                   'stage' || o.level || '_damage','stage' || o.level || '_fall')
-  GROUP BY o.version, o.cohort, o.level, o.zone, o.kind, o.cause, s.reached_runs
+  LEFT JOIN results r ON r.run_id=o.run_id AND r.rank=1
+  LEFT JOIN tap_windows t ON t.run_id=o.run_id AND t.seq=o.seq AND t.tap_rank=1
+  CROSS JOIN slots
+),
+measurements AS (
+  SELECT version, cohort, run_id, metric,
+    CASE WHEN metric IN ('page_opens','runs_started','runs_without_result','average_score') THEN 0 ELSE level END AS level,
+    CASE WHEN metric LIKE 'tap_%' OR metric IN ('deaths','falls','damage') THEN zone END AS section,
+    CASE WHEN metric LIKE 'tap_%' OR metric IN ('deaths','falls','damage','outcomes') THEN cause END AS cause,
+    CASE WHEN metric='average_score' THEN value WHEN metric LIKE 'tap_%' THEN at_ms END AS value,
+    CASE WHEN metric IN ('deaths','falls','damage') THEN reached_runs END AS reached_runs
+  FROM classified WHERE metric IS NOT NULL
 )
-SELECT * FROM metrics ORDER BY version, cohort, level, metric, count DESC, section, cause;
+SELECT version, cohort, level, section, metric, cause,
+       CASE WHEN metric IN ('page_opens','runs_started','runs_without_result','level_entered','level_cleared')
+            THEN COUNT(DISTINCT run_id) ELSE COUNT(*) END AS count,
+       ROUND(AVG(value),1) AS value,
+       CASE WHEN metric LIKE 'tap_%' OR metric IN ('continues','deaths','falls','damage')
+            THEN COUNT(DISTINCT run_id) END AS affected_runs,
+       MAX(reached_runs) AS reached_runs
+FROM measurements
+GROUP BY version, cohort, level, section, metric, cause
+ORDER BY version, cohort, level, metric, count DESC, section, cause;
