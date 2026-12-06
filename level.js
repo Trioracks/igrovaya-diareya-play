@@ -155,6 +155,10 @@
   const storyTransitions = Object.values(storyCues);
   const transitionAt = time => storyTransitions.find(cue => time >= cue.start && time < cue.end);
   const castleStairs = { start: 42.27, end: 43.52, bottom: 166, top: 106, steps: 12 };
+  const checkpoints = [
+    { id: "village", time: bridge.exit + .16 },
+    { id: "gogol", time: ending.start },
+  ];
   const cuts = [
     [29.06, "cemetery", 285],
     [30.16, "city", 163],
@@ -164,12 +168,12 @@
     [storyCues.crows.cut, "castle"],
     [storyCues.vampire.cut, "city"],
     [bridge.start, "bridge"],
-    [bridge.exit + .16, "outskirts"],
+    [checkpoints[0].time, "outskirts"],
     [monumentCue.arrival, "village"],
     [southStart, "south"],
     [southExit.cut, "city"], [collapse.start, "collapse"],
     [football.start, "football"], [foundry.start, "factory"], [foundry.assembly, "assembly"],
-    [foundry.city, "burningCity"], [foundry.giant, "giantPumpkin"], [ending.start, "study"],
+    [foundry.city, "burningCity"], [foundry.giant, "giantPumpkin"], [checkpoints[1].time, "study"],
     [ending.protest, "protest"], [ending.chaos, "chaos"], [ending.finish, "finish"],
   ];
   function stageAt(time) {
@@ -350,7 +354,7 @@
     return {
       duration: length, terrain, objects: objects.sort((a,b) => a.time - b.time),
       bridge, collapse, southStart, southExit, football, foundry, ending, gaps, blastAt, pigRide, villageAttack, jungleCombat,
-      actionSounds, jumpBeat: .625, platforms: [...detourPlatforms, ...olympusClouds],
+      actionSounds, checkpoints, jumpBeat: .625, platforms: [...detourPlatforms, ...olympusClouds],
     };
   }
 

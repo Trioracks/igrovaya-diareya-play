@@ -1,41 +1,48 @@
+.boot-menu[inert] :is(.opening-menu-options, #offline-status, .menu-status) {
+  visibility: hidden;
+}
+
 .opening-menu-options {
   position: absolute;
   bottom: 8%;
   left: 5.5%;
   z-index: 1;
   display: grid;
-  justify-items: start;
+  font-size: clamp(8px, 1.65cqw, 18px);
 }
 
-.boot-menu .opening-menu-options :is(.new-game, #open-leaderboard) {
-  position: static;
-  font-size: inherit;
-}
-
-.boot-menu .opening-menu-options .opening-button {
-  box-sizing: border-box;
+.opening-menu-options > .opening-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .25em;
   width: 100%;
   padding: .62em .9em .62em 2.28em;
   background: transparent;
   border: 0;
   text-align: left;
   text-decoration: none;
-  font-size: clamp(8px, 1.65cqw, 18px);
+  font: normal 1em/1.4 "Press Start 2P", ui-monospace, monospace;
 }
 
-.boot-menu .opening-menu-options .new-game {
-  padding-inline-start: .9em;
+.opening-menu-options .new-game > span {
+  position: absolute;
+  inset-inline-start: .9em;
+  top: 50%;
+  width: .68em;
+  height: .86em;
+  transform: translateY(-50%);
+  background: #a7e56b;
+  clip-path: polygon(0 0, 40% 0, 40% 25%, 72% 25%, 72% 40%, 100% 40%, 100% 60%,
+    72% 60%, 72% 75%, 40% 75%, 40% 100%, 0 100%);
 }
 
-.boot-menu .opening-menu-options .opening-button:focus-visible {
+.opening-menu-options > .opening-button:focus-visible {
   outline: 1px solid #a7e56b;
   outline-offset: -2px;
 }
 
-#opening-volume-value {
-  margin-inline-start: .25em;
-  color: #abd384;
-}
+#opening-volume-value { color: #abd384; }
 
 .boot-menu .menu-status {
   position: absolute;
@@ -55,11 +62,10 @@
 }
 
 @media (pointer: coarse) and (hover: none) {
-  .opening-menu-options { bottom: 6%; }
-
-  .boot-menu .opening-menu-options .opening-button {
-    min-width: 44px;
-    min-height: 44px;
+  .opening-menu-options {
+    bottom: 6%;
     font-size: clamp(10px, 1.7cqw, 15px);
   }
+
+  .opening-menu-options > .opening-button { min-height: 44px; }
 }

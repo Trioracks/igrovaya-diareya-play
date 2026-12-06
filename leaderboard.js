@@ -221,10 +221,11 @@
     });
   }
 
-  function startAttempt() {
+  function startAttempt(checkpoint) {
     if (!session) return;
     session.attempt++;
     session.taps = [];
+    session.checkpoint = checkpoint;
     session.zone = null;
     record("start", 0);
   }
@@ -259,7 +260,9 @@
     const end = state.time >= window.FirstLevel.duration ? window.RankedRun.duration
       : Math.round(state.time * 120);
     if (end > 0 || outcome === "exit") {
-      session.attempts.push({ end, taps: session.taps.filter(tick => tick <= end), ...(outcome && { outcome }) });
+      const { checkpoint, taps } = session;
+      session.attempts.push({ end, taps: taps.filter(tick => tick <= end),
+        ...(checkpoint && { checkpoint }), ...(outcome && { outcome }) });
     }
     session.score = Math.max(session.score, state.score);
     record(reason, state.time);

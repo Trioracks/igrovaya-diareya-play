@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "fd7a5b34b4ee763e",
+  "version": "89633ca0655f7fbd",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -25,6 +25,7 @@ self.OFFLINE_BUNDLE = {
     "./assets/cemetery-sky.png",
     "./assets/cemetery-tiles.png",
     "./assets/cemetery-tree.png",
+    "./assets/checkpoint.wav",
     "./assets/city-far.png",
     "./assets/city-middle.png",
     "./assets/coin.wav",

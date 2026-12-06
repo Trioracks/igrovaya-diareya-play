@@ -157,9 +157,13 @@
       y: soldier.y - 15 * hop, hop, entering: false };
   }
 
-  function createRun(chart) {
+  function createRun(chart, { startTime = 0 } = {}) {
+    const checkpoints = chart.checkpoints ?? [];
+    let nextCheckpoint = checkpoints.findIndex(mark => mark.time > startTime);
+    if (nextCheckpoint === -1) nextCheckpoint = checkpoints.length;
     const state = {
-      phase: "running", time: 0, y: streetHeight(chart.terrain, 0), vy: 0, surface: "street",
+      phase: "running", time: startTime, y: streetHeight(chart.terrain, startTime), vy: 0, surface: "street",
+      checkpoint: checkpoints[nextCheckpoint - 1]?.id,
       score: 0, streak: 0, best: 0, photos: 0, hits: 0, dodges: 0, misses: 0,
       lives: STARTING_LIVES, damageAt: -Infinity, damageUntil: -Infinity, recoverAt: Infinity, respawnedAt: -Infinity,
       recoverY: GROUND, spinAt: -Infinity, jumpAt: -Infinity, punchAt: -Infinity, stumbleUntil: -Infinity, outcomes: new Map(),
@@ -549,6 +553,13 @@
         updateJungle(previous);
         updatePigRide(previous);
         updateFinale(previous);
+        const mark = checkpoints[nextCheckpoint];
+        if (mark && state.time >= mark.time && state.lives > 0 && state.recoverAt === Infinity &&
+            state.y <= footing(state.time) + TOLERANCE) {
+          state.checkpoint = mark.id;
+          nextCheckpoint++;
+          events.push({ kind: "checkpoint", time: state.time, checkpoint: mark.id });
+        }
       }
       if (state.time >= chart.duration) state.phase = state.lives > 0 ? "finished" : "lost";
     }

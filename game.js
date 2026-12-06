@@ -23,7 +23,7 @@
   const sirens = new Map();
   const sirenGain = { ambulance: .36, firetruck: .29, police: .40 };
   function preloadEffects() {
-    for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
+    for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "checkpoint", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
       "village-laser", "village-flame", "village-hoop-drop", "hoop-bonus", "road-break",
       "police-blast", "rocket-fire", "rocket-hit", "boss-slam", "finish-spin", "stage-victory"]) {
       const sound = new Audio();
@@ -68,7 +68,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const eventSounds = {
-    jump: "jump", coin: "coin", clear: "coin", "extra-life": "life",
+    jump: "jump", coin: "coin", clear: "coin", "extra-life": "life", checkpoint: "checkpoint",
     punch: "hit", bump: "life-lost", fall: "life-lost",
     "village-splat": "village-splat", "village-wax": "village-wax",
   };
@@ -79,7 +79,7 @@
     const source = ready.paused ? ready : ready.cloneNode();
     // Start the thunder at its sharp attack. The rest of the sample supplies the rumble.
     source.currentTime = name === "thunder" ? .10 : 0;
-    source.volume = gain * ({ crash: .19, hit: .22, "life-lost": .76, life: .29, thunder: .31, "jungle-burst": .31,
+    source.volume = gain * ({ crash: .19, hit: .22, "life-lost": .76, life: .29, checkpoint: .52, thunder: .31, "jungle-burst": .31,
       "bridge-crack": .22, "bridge-debris": .48, "vampire-flyby": .43, "village-splat": .40, "village-wax": .44,
       "village-laser": .49, "village-flame": .23, "village-hoop-drop": .24, "hoop-bonus": .40,
       "road-break": .55, "police-blast": .74, "rocket-fire": .45, "rocket-hit": .37,
@@ -444,7 +444,7 @@
     frameId = requestAnimationFrame(tick);
   }
 
-  async function startRun() {
+  async function startRun(checkpoint) {
     if (busy || !view) return;
     busy = true;
     tapeStop.cancel();
@@ -453,10 +453,10 @@
     cancelAnimationFrame(frameId);
     try {
       song.pause();
-      song.currentTime = 0;
       ui.error.hidden = true;
       chart = makeLevel();
-      run = window.RankedRun.create(chart);
+      run = window.RankedRun.create(chart, checkpoint);
+      song.currentTime = run.state.time;
       lifeAward = null;
       await song.play();
       beginFrames();
@@ -557,8 +557,9 @@
     if (phase !== "game-over" || busy || continues === 0) return;
     continues--;
     leaderboard.record("continue", run.state.time);
-    leaderboard.startAttempt();
-    startRun();
+    const checkpoint = run.state.checkpoint;
+    leaderboard.startAttempt(checkpoint);
+    startRun(checkpoint);
   });
   exitButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy) return;

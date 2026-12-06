@@ -9,9 +9,11 @@
     return time >= songDuration ? duration : Math.floor(Math.max(0, time) * ticksPerSecond);
   }
 
-  function create(chart = root.FirstLevel.makeLevel()) {
-    const simulation = root.RunnerCore.createRun(chart);
-    let tick = 0;
+  function create(chart = root.FirstLevel.makeLevel(), checkpoint) {
+    const mark = chart.checkpoints?.find(point => point.id === checkpoint && point.time < chart.duration);
+    const startTick = mark ? Math.ceil(mark.time * ticksPerSecond) : 0;
+    const simulation = root.RunnerCore.createRun(chart, { startTime: startTick / ticksPerSecond });
+    let tick = startTick;
     function advance(target) {
       while (tick < target && simulation.state.phase === "running" && simulation.state.lives > 0) {
         tick++;
@@ -20,6 +22,7 @@
     }
     return {
       state: simulation.state,
+      startTick,
       takeEvents: simulation.takeEvents,
       advance,
       tap(target) {

@@ -216,14 +216,6 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   border: 1px solid #547a46;
   background: #0a160e;
 }
-.new-game {
-  position: absolute;
-  bottom: 8%;
-  left: 5.5%;
-  display: flex;
-  gap: .7em;
-  align-items: center;
-}
 .new-game:disabled { visibility: hidden; }
 .level-link {
   position: absolute;
@@ -233,13 +225,6 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
   text-decoration: none;
 }
 .level-link:hover { color: #f1ffd0; }
-.new-game span {
-  width: .68em;
-  height: .86em;
-  background: #a7e56b;
-  clip-path: polygon(0 0, 40% 0, 40% 25%, 72% 25%, 72% 40%, 100% 40%, 100% 60%,
-    72% 60%, 72% 75%, 40% 75%, 40% 100%, 0 100%);
-}
 .villain-portrait {
   position: absolute;
   inset: 0 0 auto;
