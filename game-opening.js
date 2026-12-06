@@ -186,7 +186,9 @@
     }
 
     function playMenuMusic() {
-      play(menu).catch(error => {
+      if (!menu.paused && !preparingAudio.has(menu)) return;
+      restoreVolume(menu);
+      menu.play().catch(error => {
         if (error.name === "NotAllowedError") autoplayBlocked = true;
       });
     }
