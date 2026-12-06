@@ -15,6 +15,11 @@
   const EXTRA_RUNNER_PROTECTION = 1;
   const RUNNER_DEFEAT_HOLD = .88;
   const boxingDefeat = { landAt:.48, bloodAt:.55, end:1.55 };
+  const soulDrainDefeat = {
+    rise:.57, cast:.72, catch:1.06, ages:[1.46,2.01,2.58], release:3.15,
+    landAt:3.63, laugh:3.75, bloodAt:4.30, end:5.48,
+  };
+  const boxingDefeatFor = frame => frame.knockout?.kind === 'soul-drain' ? soulDrainDefeat : boxingDefeat;
   const clamp = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
 
   function boxingDamage(frame) {
@@ -22,8 +27,9 @@
     const last=frame.last;
     if (!fatal && (last?.event.action!=='box' || last.event.section!==frame.section.id || last.result!=='miss')) return null;
     const age=frame.time-(fatal ? frame.knockout.at : last.at);
-    const fade=fatal ? boxingDefeat.bloodAt : .78;
+    const fade=fatal ? boxingDefeatFor(frame).bloodAt : .78;
     if (age<0 || !fatal && age>=fade) return null;
+    if (frame.knockout?.kind === 'soul-drain') return {age, fatal, grayscale:0};
     return {age, fatal, grayscale:1-clamp((age-.06)/(fade-.06),0,1)};
   }
 
@@ -96,13 +102,17 @@
       if (event.action === 'box') {
         if (result === 'evaded') return;
         if (event.final) {
-          const won = gukHP > 0 && (result === 'success' || event.finishOnMissAfter && results[event.finishOnMissAfter] === 'success');
+          const fatality = event.fatalityAfter && results[event.fatalityAfter] === 'success';
+          const won = gukHP > 0 && (result === 'success' || options.legacyFatality && fatality);
+          const drained = !won && fatality;
           if (won) opponentHP = 0;
           else {
             signal.damage = gukHP;
             gukHP = 0;
+            if (drained) opponentHP = 18;
           }
           knockout = { winner: won ? 'guk' : 'opponent', event, at: time };
+          if (drained) knockout.kind = 'soul-drain';
           if (won) bonusScore += event.score ?? 400;
           return;
         }
@@ -324,7 +334,7 @@
     return { advance, tap, frame, takeSignals, get phase() { return phase; }, get checkpoint() { return { ...checkpoint }; } };
   }
 
-  const exported = { createRun, boxingDamage, boxingDefeat };
+  const exported = { createRun, boxingDamage, boxingDefeat, boxingDefeatFor };
   if (typeof module !== 'undefined') module.exports = exported;
   root.Level3Core = exported;
 })(globalThis);

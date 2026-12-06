@@ -511,7 +511,7 @@
     let proposal;
     if (session?.attempts.length) {
       const { runId, attempts, chapter2, chapter3, chapter4 } = session;
-      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 4, attempts, chapter2, chapter3, chapter4 } };
+      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 5, attempts, chapter2, chapter3, chapter4 } };
       if (session.finish && !session.resultRecorded) {
         const { level, time, zone, attempt } = session.finish;
         const outcome = heading === "Game Clear" ? "completed" : heading === "Game Over" ? "game_over" : "exit";

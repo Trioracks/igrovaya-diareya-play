@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "54b874996c294bf5",
+  "version": "f58ee15248aa0878",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -341,8 +341,11 @@ self.OFFLINE_BUNDLE = {
     "./level3/assets/club-walk-cels.png",
     "./level3/assets/duel-efim-cels.png",
     "./level3/assets/duel-efim-dazed-cels.png",
+    "./level3/assets/duel-efim-laugh.wav",
+    "./level3/assets/duel-efim-slime.wav",
     "./level3/assets/duel-finish-cels.png",
     "./level3/assets/duel-guk-cels.png",
+    "./level3/assets/duel-guk-drain-cels.png",
     "./level3/assets/duel-guk-laser-cels.png",
     "./level3/assets/duel-guk-split-cels.png",
     "./level3/assets/dungeon-rap.mp3",

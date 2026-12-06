@@ -355,7 +355,7 @@ test("saves a partial third chapter or the verified final, with one continuous g
   assert.equal(previous.score, complete.score);
   assert.ok(Math.abs(previous.durationMs - complete.durationMs - (intro.start - Level3Chart.moments.wallBreak) * 1000) <= 1);
 
-  const latest = Level3Core.createRun(Level3Chart, { mode: "play", campaignScoring: true });
+  const latest = Level3Core.createRun(Level3Chart, { mode: "play", campaignScoring: true, legacyFatality: true });
   const latestTaps = [];
   for (let time = 0; time < Level3Chart.duration; time += .01) {
     latest.advance(time);
@@ -379,4 +379,14 @@ test("saves a partial third chapter or the verified final, with one continuous g
   const timedResult = await timed.json();
   assert.equal(timedResult.level, 4);
   assert.equal(timedResult.progress, 100);
+  const failed = Level3Core.createRun(Level3Chart, { mode: "play", campaignScoring: true, tapRules: true });
+  for (const tap of latestTaps) failed.tap(tap);
+  failed.advance(Level3Chart.duelVolley.duelFinisher.hit);
+  const loss = failed.frame();
+  assert.equal(loss.knockout.kind, "soul-drain");
+  const drainedRun = await call({ ...finale, version: "runner-campaign-3", dungeon: 5,
+    chapter2: [timedChuma.proof], chapter3: [{ end: loss.time, taps: latestTaps, outcome: "failed" }],
+    chapter4: [] }, "?preview=1");
+  assert.equal(drainedRun.status, 200);
+  assert.equal((await drainedRun.json()).level, 3);
 });

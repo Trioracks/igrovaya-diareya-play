@@ -201,3 +201,7 @@
 Кадры в `interlude/*.webp` созданы встроенным ImageGen по согласованным раскадровкам и игровым образам Макаревича, Собак Абстракта, Гоблина и Кобы.
 
 `interlude/handset-lift.wav` и `interlude/handsets-down.wav` взяты из записи [Rotary Phone Pick up and Hang up](https://freesound.org/people/cookies%2Bpolicy/sounds/556491/) автора cookies+policy, CC0. `interlude/booth-bell.wav` взят из записи [fetap-ring.wav](https://freesound.org/people/DrNI/sounds/164036/) автора DrNI, CC0. Записи обрезаны и обработаны биткрашером.
+
+## Dungeon Rap
+
+`level3/assets/duel-guk-drain-cels.png` — четыре стадии МФ Гука, созданные в ImageGen по спрайтам проекта. `level3/assets/duel-efim-laugh.wav` — низкая версия проектного `opening-laugh.wav` (Warlock Laugh 1, MoxieCat, CC0) с коротким эхом и биткрашем. Удар и капли в `level3/assets/duel-efim-slime.wav` собраны из проектного `village-splat.wav`.

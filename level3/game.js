@@ -40,7 +40,7 @@
   }
 
   const songClock = RunnerCore.createSongClock();
-  const {boxingDamage,boxingDefeat}=Level3Core;
+  const {boxingDamage,boxingDefeatFor}=Level3Core;
   const audio = Level3Audio.create(track, chart, campaign);
   const metrics = Object.create(null);
   let run = Level3Core.createRun(chart, { mode: 'watch' });
@@ -158,7 +158,7 @@
     ctx.fillStyle = flame ? (pulse ? '#a7382f' : '#7b262f') : (pulse ? '#784d25' : '#654126');
     ctx.fillRect(173, 160, 38, 40);
     pixelIcon(hand, 176, 161, 2, [null, '#231510', '#fff0bd', '#e5b16b']);
-    const fatality = frame.event?.finishOnMissAfter && frame.results[frame.event.finishOnMissAfter] === 'success';
+    const fatality = frame.event?.fatalityAfter && frame.results[frame.event.fatalityAfter] === 'success';
     const action = fatality ? 'ФАТАЛИТИ' : frame.event?.breach ? 'ПРОЛОМ' : BOX_ACTIONS[frame.event?.response];
     if (action) {
       ctx.fillStyle = '#321c0e';
@@ -272,8 +272,12 @@
       ctx.drawImage(canvas,0,0);
       ctx.restore();
     }
-    if (injury?.fatal && injury.age>=boxingDefeat.bloodAt) {
-      ChumaDefeat.paintBlood(ctx,injury.age-boxingDefeat.bloodAt+boxingDefeat.landAt*.55,boxingDefeat.landAt);
+    if (injury?.fatal) {
+      const {bloodAt}=boxingDefeatFor(frame);
+      if (injury.age>=bloodAt) {
+        const {landAt}=Level3Core.boxingDefeat;
+        ChumaDefeat.paintBlood(ctx,injury.age-bloodAt+landAt*.55,landAt);
+      }
     }
   }
 
@@ -316,6 +320,7 @@
     if (state !== 'loss-transition') return;
     const elapsed = (wall - holdEffect) / 1000;
     const runner = !BOXING.has(frame.section.id);
+    const defeat = boxingDefeatFor(frame);
     if (runner) {
       const amount = clamp(elapsed / .56, 0, 1);
       const runFall = { ...frame, defeatAge: amount };
@@ -326,12 +331,12 @@
         ctx.fillRect(x, 0, 16, Math.floor(amount ** 1.4 * (edge + 107)));
       }
     } else {
-      const time=Math.min(frame.time+elapsed,frame.knockout.at+boxingDefeat.end);
+      const time=Math.min(frame.time+elapsed,frame.knockout.at+defeat.end);
       const loss={...frame,time};
       showFrame(loss);
       audio.step(loss,[]);
     }
-    const duration=runner ? .82 : boxingDefeat.end-(frame.time-frame.knockout.at);
+    const duration=runner ? .82 : defeat.end-(frame.time-frame.knockout.at);
     if (elapsed < duration) {
       frameHandle = requestAnimationFrame(next => drawDefeat(next, frame));
     } else {
@@ -343,6 +348,7 @@
         return;
       }
       elements['defeat-title'].textContent = runner ? 'Жизни закончились' : 'Нокаут';
+      elements.exit.textContent = frame.knockout?.kind === 'soul-drain' ? 'End' : 'Exit';
       elements['defeat-score'].value = points(frame.score);
       if (campaignFlow && mode === 'play') {
         elements['defeat-continues'].hidden = false;
@@ -495,7 +501,8 @@
   function inspect({ at, scene, event: eventId, miss } = {}) {
     const section = chart.sections.find(item => item.id === scene);
     const event = chart.events.find(item => item.id === eventId);
-    const goal = clamp(Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)), 0, chart.duration);
+    const requested = Math.max(0,Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)));
+    const goal = Math.min(requested,chart.duration);
     const sample = Level3Core.createRun(chart, { campaignScoring: true });
     const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {
@@ -512,7 +519,7 @@
     panel('review');
     const frame=sample.frame();
     const snapshot=frame.knockout?.winner==='opponent'
-      ? {...frame,time:Math.min(goal,frame.knockout.at+boxingDefeat.end)} : frame;
+      ? {...frame,time:Math.min(requested,frame.knockout.at+boxingDefeatFor(frame).end)} : frame;
     showFrame(snapshot);
     return snapshot;
   }

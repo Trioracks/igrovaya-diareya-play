@@ -163,7 +163,8 @@ export function replayChapter2(attempts, campaignScoring = false, tapRules = fal
 
 function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes, dungeon, tapRules) {
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
-  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4, tapRules });
+  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4,
+    legacyFatality: dungeon === 4, tapRules });
   const start = run.frame().time;
   let lastTime = start;
   for (const tap of taps) {
