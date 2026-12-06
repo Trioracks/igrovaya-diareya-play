@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   const prefix = "igrovaya.leaderboard.";
+  const pageSize = 10;
   const { version, toTick } = window.RankedRun;
   const origin = window.LeaderboardApiOrigin;
   const scoreLabel = document.querySelector("#submit-score");
@@ -280,7 +281,7 @@
     const personal = screen.proposal ?? screen.personal;
     const pending = pendingDelivery();
     list.replaceChildren();
-    for (let index = 0; index < Math.max(10, screen.scores.length); index++) {
+    for (let index = 0; index < Math.max(pageSize, screen.scores.length); index++) {
       const entry = screen.scores[index];
       const row = list.insertRow();
       if ((screen.submitted || screen.personal) && screen.place === index + 1) row.dataset.player = "";
@@ -298,27 +299,61 @@
     retryButton.hidden = !screen.failed && !screen.placeFailed && !pending;
     recoveryLink.hidden = !screen.failed && !deliveryError;
     moreButton.hidden = !screen.more;
-    moreButton.disabled = screen.loading;
-    message.textContent = pending || screen.feedback || (screen.loading ? "Загружаем топ-10…"
+    moreButton.disabled = screen.loading && !screen.snapshot;
+    message.textContent = pending || screen.feedback || (screen.snapshot ? "Копия таблицы. Новые рекорды появятся с задержкой."
+      : screen.loading ? "Загружаем топ-10…"
       : screen.failed ? (screen.scores.length ? "Последняя загруженная таблица. Связь с сервером недоступна."
         : "Связь с сервером недоступна. Можно повторить.")
       : screen.scores.length ? "" : "Пока нет записей.");
   }
 
+  function showSnapshot(snapshot, count) {
+    screen.snapshot = snapshot;
+    screen.scores = snapshot.slice(0, count);
+    screen.more = snapshot.length > count;
+    renderBoard();
+  }
+
+  async function loadSnapshot(id, liveAvailable) {
+    try {
+      const response = await fetch("./leaderboard-snapshot.json", { cache: "no-cache" });
+      if (!response.ok) return;
+      const { scores, updatedAt } = await response.json();
+      if (!Array.isArray(scores) || !screen || id !== requestId || liveAvailable()) return;
+      const publishedAt = Date.parse(updatedAt);
+      if (!Number.isFinite(publishedAt) || (screen.scores.length && publishedAt < (read("cached-at") || 0))) return;
+      write("cached", scores.slice(0, pageSize));
+      write("cached-at", publishedAt);
+      showSnapshot(scores, pageSize);
+    } catch { /* The live table and existing offline cache remain available. */ }
+  }
+
   async function refreshScores(append = false) {
     if (!screen) return;
+    if (append && screen.snapshot) {
+      showSnapshot(screen.snapshot, screen.scores.length + pageSize);
+      return;
+    }
     const id = ++requestId;
     screen.loading = true;
     moreButton.disabled = true;
     const offset = append ? screen.scores.length : 0;
+    let liveAvailable = false;
+    if (!append && navigator.onLine) void loadSnapshot(id, () => liveAvailable);
     try {
       const response = await send("scores?offset=" + offset);
       if (!response.ok) throw new Error("Leaderboard unavailable");
       const { scores, more } = await response.json();
       if (!Array.isArray(scores)) throw new Error("Incomplete leaderboard");
+      liveAvailable = true;
       if (screen && id === requestId) {
-        if (!append) write("cached", scores);
-        Object.assign(screen, { scores: append ? screen.scores.concat(scores) : scores, more, failed: false, loading: false });
+        if (!append) {
+          write("cached", scores);
+          write("cached-at", Date.now());
+        }
+        Object.assign(screen, {
+          scores: append ? screen.scores.concat(scores) : scores, more, failed: false, loading: false, snapshot: undefined,
+        });
         renderBoard();
       }
     } catch {
