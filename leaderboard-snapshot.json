@@ -1,17 +1,45 @@
 {
-  "updatedAt": "2026-12-06T10:33:39.767Z",
+  "updatedAt": "2026-12-06T17:05:19.068Z",
   "scores": [
     {
       "name": "Tester",
       "score": 22455
     },
     {
+      "name": "Изи",
+      "score": 15027,
+      "durationMs": 418426,
+      "level": 3,
+      "progress": 90
+    },
+    {
       "name": "Red",
       "score": 8855
     },
     {
+      "name": "Чел",
+      "score": 7931,
+      "durationMs": 184260,
+      "level": 2,
+      "progress": 36
+    },
+    {
+      "name": "Тестер",
+      "score": 7379,
+      "durationMs": 177178,
+      "level": 2,
+      "progress": 31
+    },
+    {
       "name": "Vika",
       "score": 3770
+    },
+    {
+      "name": "Лох",
+      "score": 789,
+      "durationMs": 34475,
+      "level": 1,
+      "progress": 19
     },
     {
       "name": "Чертила",
