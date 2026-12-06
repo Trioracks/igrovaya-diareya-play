@@ -1,9 +1,16 @@
 {
-  "updatedAt": "2026-12-06T17:05:19.068Z",
+  "updatedAt": "2026-12-06T23:19:58.959Z",
   "scores": [
     {
       "name": "Tester",
       "score": 22455
+    },
+    {
+      "name": "Лучший",
+      "score": 21894,
+      "durationMs": 365780,
+      "level": 4,
+      "progress": 100
     },
     {
       "name": "Изи",
@@ -13,12 +20,33 @@
       "progress": 90
     },
     {
+      "name": "очередня",
+      "score": 11308,
+      "durationMs": 192443,
+      "level": 2,
+      "progress": 42
+    },
+    {
       "name": "Red",
       "score": 8855
     },
     {
       "name": "Чел",
       "score": 7931,
+      "durationMs": 184260,
+      "level": 2,
+      "progress": 36
+    },
+    {
+      "name": "тЕРПИЛА",
+      "score": 7861,
+      "durationMs": 182226,
+      "level": 2,
+      "progress": 34
+    },
+    {
+      "name": "Пердодья",
+      "score": 7761,
       "durationMs": 184260,
       "level": 2,
       "progress": 36
