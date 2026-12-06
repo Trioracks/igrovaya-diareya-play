@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "32aef387f75f546a",
+  "version": "060a0460ad50cbd9",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -209,6 +209,7 @@ self.OFFLINE_BUNDLE = {
     "./menu-preview.css",
     "./offline-client.js",
     "./ranked-run.js",
+    "./record-recovery.html",
     "./assets/chuma-access-card.png",
     "./assets/chuma-actors.png",
     "./assets/chuma-blast-retro.wav",

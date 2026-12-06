@@ -17,6 +17,7 @@
   const saveButton = document.querySelector("#save-score");
   const skipButton = document.querySelector("#skip-score");
   const retryButton = document.querySelector("#retry-leaderboard");
+  const recoveryLink = document.querySelector("#leaderboard-recovery");
   const moreButton = document.querySelector("#more-leaderboard");
   let session;
   let screen;
@@ -295,6 +296,7 @@
     nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
     skipButton.textContent = canEnter ? "Пропустить" : "В меню";
     retryButton.hidden = !screen.failed && !screen.placeFailed && !pending;
+    recoveryLink.hidden = !screen.failed && !deliveryError;
     moreButton.hidden = !screen.more;
     moreButton.disabled = screen.loading;
     message.textContent = pending || screen.feedback || (screen.loading ? "Загружаем топ-10…"

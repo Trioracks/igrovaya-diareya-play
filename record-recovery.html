@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="origin">
+  <title>Отправка рекорда · Игровая Диарея</title>
+  <style>
+    body { background: #101c13; color: #e3e5b7; font: 1rem/1.6 system-ui, sans-serif; margin: 2rem auto; max-width: 32rem; padding: 0 1rem; }
+    a { color: #d9ec9e; display: inline-block; padding: .65rem .15rem; margin-right: 1rem; }
+    button { font: inherit; background: #e3e5b7; color: #101c13; min-height: 44px; padding: .5rem 1rem; border: 0; border-radius: .2rem; }
+    form { margin: 0 0 .75rem; }
+  </style>
+  <script src="leaderboard-config.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Отправка рекорда</h1>
+    <p id="recovery-status" role="status"></p>
+    <div id="pending-scores"></div>
+    <nav>
+      <a id="open-table">Открыть таблицу рекордов</a>
+      <a href="./?v=story">Вернуться в игру</a>
+    </nav>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      const prefix = "igrovaya.leaderboard.";
+      const ticketKey = prefix + "recovery";
+      const base = new URL(globalThis.LeaderboardApiOrigin || location.origin);
+      const status = document.querySelector("#recovery-status");
+      const pending = document.querySelector("#pending-scores");
+      document.querySelector("#open-table").href = new URL("/records", base);
+      const receipt = new URLSearchParams(location.hash.slice(1));
+      try {
+        const request = JSON.parse(sessionStorage.getItem(ticketKey));
+        if (request && receipt.get("ticket") === request.ticket) {
+          const place = Number(receipt.get("place"));
+          const score = Number(receipt.get("score"));
+          if (receipt.get("status") === "201" && receipt.get("run") === request.runId &&
+              receipt.has("score") && Number.isSafeInteger(score) && score >= 0 &&
+              Number.isSafeInteger(place) && place > 0) {
+            localStorage.setItem(prefix + "personal", JSON.stringify({ runId: request.runId, place, score }));
+            localStorage.removeItem(prefix + "score." + request.runId);
+            localStorage.removeItem(prefix + "rejected." + request.runId);
+            status.textContent = "Рекорд опубликован. Место " + place + " · Очки " + score + ".";
+          } else {
+            status.textContent = receipt.get("status") === "400"
+              ? "Сервер не подтвердил этот забег. Результат остался на телефоне."
+              : "Сервер пока не принял запись. Результат остался на телефоне.";
+          }
+          sessionStorage.removeItem(ticketKey);
+          history.replaceState(null, "", location.pathname + location.search);
+        }
+        const displayed = new Set();
+        const keys = Object.keys(localStorage).filter(key => key.startsWith(prefix + "score.") ||
+          key.startsWith(prefix + "rejected.")).sort((a, b) => Number(a.startsWith(prefix + "rejected.")) -
+            Number(b.startsWith(prefix + "rejected.")));
+        for (const key of keys) {
+          let score;
+          try { score = JSON.parse(localStorage.getItem(key)); } catch { continue; }
+          if (!score?.runId || typeof score.name !== "string" || displayed.has(score.runId)) continue;
+          displayed.add(score.runId);
+          const form = document.createElement("form");
+          form.method = "post";
+          form.action = new URL("/records/submit", base);
+          function field(name, value) {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = name;
+            input.value = value;
+            form.append(input);
+            return input;
+          }
+          field("proof", JSON.stringify(score));
+          const token = field("ticket", "");
+          const submit = document.createElement("button");
+          submit.textContent = "Отправить · " + score.name;
+          form.append(submit);
+          form.addEventListener("submit", event => {
+            try {
+              const ticket = crypto.randomUUID();
+              sessionStorage.setItem(ticketKey, JSON.stringify({ ticket, runId: score.runId }));
+              token.value = ticket;
+              submit.disabled = true;
+            } catch {
+              event.preventDefault();
+              status.textContent = "Браузер заблокировал отправку из локального хранилища.";
+            }
+          });
+          pending.append(form);
+        }
+        if (!status.textContent) status.textContent = displayed.size ? "Выбери сохранённый результат для отправки."
+          : "В этом браузере нет результатов, ожидающих отправки.";
+      } catch {
+        status.textContent = "Браузер не открыл хранилище результатов.";
+      }
+    })();
+  </script>
+</body>
+</html>
