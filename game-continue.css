@@ -93,6 +93,8 @@
 }
 .campaign-board-actions { display: flex; justify-content: center; flex-wrap: wrap; }
 .campaign-board-actions .continue-option { padding-inline: .7em; }
+.campaign-board #retry-leaderboard { color: #e1ff9d; min-height: 44px; }
+.campaign-board #retry-leaderboard:disabled { opacity: .65; cursor: wait; }
 .campaign-board-actions button:focus-visible, .campaign-board input:focus-visible { outline: 1px solid #a7e56b; }
 .campaign-board #leaderboard-message, .campaign-board #score-error { text-align: center; font: 13px/1.35 system-ui, sans-serif; color: #bbdc9e; text-transform: none; }
 @media (pointer: coarse) {

@@ -23,12 +23,12 @@
   const saveButton = document.querySelector("#save-score");
   const skipButton = document.querySelector("#skip-score");
   const retryButton = document.querySelector("#retry-leaderboard");
-  const recoveryLink = document.querySelector("#leaderboard-recovery");
   const moreButton = document.querySelector("#more-leaderboard");
   let session;
   let screen;
   let requestId = 0;
   let flushing = false;
+  let sendingScore = false;
   let retry;
   let delay = 3000;
   let deliveryError = "";
@@ -130,6 +130,7 @@
 
   function pendingDelivery() {
     if (!entries("score").length) return "";
+    if (sendingScore) return "Отправляем результат…";
     if (!navigator.onLine) return "Результат на устройстве. Отправим при подключении.";
     return deliveryError || "Результат на устройстве. Ждём подтверждения сервера.";
   }
@@ -139,12 +140,12 @@
     clearTimeout(retry);
     retry = undefined;
     flushing = true;
-    let sendingScore = false;
     try {
       for (const key of entries("score")) {
         const score = read(key);
         if (!score) continue;
         sendingScore = true;
+        if (screen) renderBoard();
         const response = await send("scores", score);
         const result = await response.json().catch(() => ({}));
         const saved = response.ok && result.saved === true;
@@ -157,6 +158,7 @@
         }
         if (rejected && !write("rejected." + score.runId, score)) throw new Error("Keep score");
         remove(key);
+        sendingScore = false;
         deliveryError = "";
         let personal;
         if (saved && Number.isSafeInteger(result.place)) {
@@ -175,14 +177,16 @@
               screen.proposal.score = result.score ?? screen.proposal.score;
               Object.assign(screen.proposal, details(result));
             }
-          } else if (personal && !screen.proposal) {
-            Object.assign(screen, { personal, place: personal.place });
-            scoreLabel.hidden = false;
+          } else if (!screen.proposal) {
+            screen.feedback = resultText;
+            if (personal) {
+              Object.assign(screen, { personal, place: personal.place });
+              scoreLabel.hidden = false;
+            }
           }
           renderBoard();
           void refreshScores();
         }
-        sendingScore = false;
       }
       for (const key of entries("event")) {
         const batch = read(key);
@@ -200,6 +204,7 @@
       if (entries("event").length || entries("score").length) retry = setTimeout(flush, 1500);
     } catch {
       if (sendingScore) {
+        sendingScore = false;
         deliveryError ||= "Сервер лидерборда недоступен. Результат на устройстве.";
         if (screen) renderBoard();
       }
@@ -321,7 +326,8 @@
     nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
     skipButton.textContent = canEnter ? "Пропустить" : "В меню";
     retryButton.hidden = !screen.failed && !screen.placeFailed && !pending;
-    recoveryLink.hidden = !screen.failed && !deliveryError;
+    retryButton.disabled = sendingScore;
+    retryButton.textContent = pending ? "Повторить отправку" : "Повторить";
     moreButton.hidden = !screen.more;
     moreButton.disabled = screen.loading && !screen.snapshot;
     message.textContent = pending || screen.feedback || (screen.snapshot ? "Копия таблицы. Новые рекорды появятся с задержкой."
@@ -427,6 +433,7 @@
     formError.textContent = "";
     nameInput.value = "";
     board.hidden = false;
+    board.scrollTop = 0;
     renderBoard();
     skipButton.focus({ preventScroll: true });
     void refreshScores();
@@ -480,6 +487,8 @@
   });
   skipButton.addEventListener("click", closeBoard);
   retryButton.addEventListener("click", () => {
+    if (sendingScore) return;
+    relayPreferred = false;
     void flush(true);
     void refreshScores();
     void refreshPlace();

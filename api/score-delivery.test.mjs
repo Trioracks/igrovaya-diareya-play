@@ -50,12 +50,13 @@ test("the records screen can retry a pending score while the public table still 
   const record = { runId: key.split(".").at(-1), name: "КОБА" };
   const localStorage = { [key]: JSON.stringify(record) };
   let submissions = 0;
-  let available = false;
+  let acceptRetry;
+  const retryResponse = new Promise(resolve => { acceptRetry = resolve; });
   const fetch = async (path, options) => {
     if (path === "/api/scores" && options.method === "POST") {
+      assert.deepEqual(JSON.parse(options.body), record);
       submissions++;
-      return available ? Response.json({ saved: true, score: 50, place: 2, durationMs: 125632, level: 2, progress: 50 })
-        : Response.json({}, { status: 503 });
+      return submissions === 1 ? Response.json({}, { status: 503 }) : retryResponse;
     }
     if (path === "/api/events") return Response.json({ saved: true });
     return Response.json({ scores: [{ name: "ГУК", score: 100 }], more: false });
@@ -63,13 +64,23 @@ test("the records screen can retry a pending score while the public table still 
   const { element, settle } = await setup(fetch, localStorage);
   assert.equal(submissions, 1);
   assert.ok(localStorage[key]);
-  assert.equal(element("#retry-leaderboard").hidden, false);
+  const retry = element("#retry-leaderboard");
+  assert.equal(retry.hidden, false);
+  assert.equal(retry.textContent, "Повторить отправку");
   assert.match(element("#leaderboard-message").textContent, /на устройстве/);
-  available = true;
-  element("#retry-leaderboard").listeners.click();
+  retry.listeners.click();
+  retry.listeners.click();
+  await settle();
+  assert.equal(submissions, 2);
+  assert.equal(retry.disabled, true);
+  assert.match(element("#leaderboard-message").textContent, /отправляем/i);
+  assert.ok(localStorage[key]);
+  acceptRetry(Response.json({ saved: true, score: 50, place: 2, durationMs: 125632, level: 2, progress: 50 }));
   await settle();
   assert.equal(submissions, 2);
   assert.equal(localStorage[key], undefined);
+  assert.equal(retry.hidden, true);
+  assert.equal(element("#leaderboard-message").textContent, "Результат сохранён");
   assert.deepEqual(JSON.parse(localStorage["igrovaya.leaderboard.personal"]), {
     ...record, score: 50, place: 2, durationMs: 125632, level: 2, progress: 50,
   });
