@@ -887,7 +887,7 @@
       telemetry: kind => campaignFrame?.campaignTelemetry?.(kind),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=campaign-score-2";
+    dungeon.src = "level3/index.html?v=breach-impact";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

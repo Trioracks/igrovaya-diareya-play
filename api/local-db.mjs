@@ -1,3 +1,20 @@
+import { readFileSync } from "node:fs";
+
+export function prepareLocalDatabase(sql) {
+  const migration = name => readFileSync(new URL("./migrations/" + name, import.meta.url), "utf8");
+  sql.exec(migration("0001.sql"));
+  sql.exec("BEGIN IMMEDIATE");
+  try {
+    if (!sql.prepare("SELECT 1 FROM pragma_table_info('scores') WHERE name = 'duration_ms'").get()) {
+      sql.exec(migration("0004_score_run_details.sql"));
+    }
+    sql.exec("COMMIT");
+  } catch (error) {
+    sql.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 export function openDatabase(sql) {
   function statement(query, values = []) {
     const prepared = sql.prepare(query);

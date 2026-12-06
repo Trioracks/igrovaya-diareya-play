@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "f8fe09a1442eb4c7",
+  "version": "e777d5907611346e",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -370,6 +370,7 @@ self.OFFLINE_BUNDLE = {
     "./level3/assets/swamp-venom-banks.png",
     "./level3/assets/swamp-venom-flower.png",
     "./level3/audio.js",
+    "./level3/blast-sprite.js",
     "./level3/boxing-view.js",
     "./level3/chart.js",
     "./level3/core.js",

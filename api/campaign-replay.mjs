@@ -11,8 +11,13 @@ import "../level3/chart.js";
 import "../level4/ride.js";
 
 const { RankedRun, ChumaLevel, ChumaPerfect, ChumaKobaCues, Level3Core, Level3Chart, Level4Ride, CampaignScore } = globalThis;
+const previousDungeonChart = {
+  ...Level3Chart, events: Level3Chart.events.map(event => event.pursuitBurst ? Level3Chart.previousWall : event),
+};
 const chumaStart = ChumaPerfect.phases[0].start;
 const chumaEnd = ChumaPerfect.phases.at(-1).end;
+const chumaOutro = ChumaKobaCues.toMusic(ChumaKobaCues.phases.at(-1).start);
+const chumaBreaks = [[ChumaKobaCues.handover, ChumaKobaCues.start], [chumaOutro, ChumaKobaCues.end]];
 const maxAttempts = 32;
 const maxInputs = 700;
 const OPENING_TAP = 0, STORY_TAP = 1, ROTARY_START = 2, ROTARY_STOP = 3, RELOAD_TIME = 4, OPENING_RELOAD = 5;
@@ -20,13 +25,35 @@ const OPENING_TAP = 0, STORY_TAP = 1, ROTARY_START = 2, ROTARY_STOP = 3, RELOAD_
 const seconds = (value, limit) => Number.isFinite(value) && value >= 0 && value <= limit;
 const finished = outcome => outcome === "failed" || outcome === "complete" || outcome === "exit";
 
+function playTime(from, to, cutscenes) {
+  const excluded = cutscenes.reduce((total, [start, end]) =>
+    total + Math.max(0, Math.min(end, to) - Math.max(start, from)), 0);
+  return Math.max(0, to - from - excluded);
+}
+
+function progressAt(time, marks, cleared) {
+  if (cleared) return 100;
+  const next = marks.findIndex(mark => mark > time);
+  if (next === -1) return 99;
+  if (next === 0) return 0;
+  const start = marks[next - 1];
+  const segments = next - 1 + (time - start) / (marks[next] - start);
+  return Math.min(99, Math.floor(100 * segments / (marks.length - 1) + 1e-8));
+}
+
 export function replayChapter1(attempts, campaignScoring = false) {
+  const chart = globalThis.FirstLevel.makeLevel();
+  const { collapse, football, ending } = chart;
+  const cutscenes = [[collapse.start, collapse.landing], [football.tackle + .12, football.end], [ending.portal, ending.protest]];
+  const marks = [0, ...chart.checkpoints.map(mark => mark.time), chart.duration];
   let score = 0;
   let cleared = false;
+  let played = 0;
+  let progress = 0;
   let earnedCheckpoint;
   for (const [index, { end, taps, outcome, checkpoint }] of attempts.entries()) {
     if (checkpoint !== undefined && checkpoint !== earnedCheckpoint) return null;
-    const run = RankedRun.create(undefined, checkpoint, campaignScoring);
+    const run = RankedRun.create(chart, checkpoint, campaignScoring);
     if (end < run.startTick || taps.some(tick => tick < run.startTick)) return null;
     for (const tick of taps) run.tap(tick);
     run.advance(end);
@@ -37,24 +64,33 @@ export function replayChapter1(attempts, campaignScoring = false) {
     if (campaignScoring && index < attempts.length - 1 && state.phase !== "lost" && state.lives > 0) return null;
     score = campaignScoring ? state.score : Math.max(score, state.score);
     cleared = state.phase === "finished" && Number.isFinite(state.finishContactAt);
+    if (campaignScoring) {
+      played += playTime(run.startTick / 120, Math.min(state.time, state.finishContactAt), cutscenes);
+      progress = progressAt(state.time, marks, cleared);
+    }
     earnedCheckpoint = state.lives === 0 || state.phase === "lost" ? state.checkpoint : undefined;
   }
-  return { score, cleared };
+  return { score, cleared, ...(campaignScoring && { played, progress }) };
 }
 
-function replayAttempts(attempts, limit, replay, campaignScoring = false) {
+function replayAttempts(attempts, limit, replay, campaignScoring = false, marks) {
   if (!Array.isArray(attempts) || attempts.length > maxAttempts) return null;
   let previous;
   let score = 0;
+  let played = 0;
   for (const attempt of attempts) {
     if (!attempt || !seconds(attempt.end, limit) || !finished(attempt.outcome) ||
         "score" in attempt || "checkpoint" in attempt || (previous && previous.outcome !== "failed")) return null;
     const result = replay(attempt, previous?.checkpoint);
     if (!result || result.outcome !== attempt.outcome || result.time !== attempt.end) return null;
     score = campaignScoring ? result.score : Math.max(score, result.score);
+    if (campaignScoring) played += result.played;
     previous = result;
   }
-  return { score, cleared: previous?.outcome === "complete" };
+  const cleared = previous?.outcome === "complete";
+  return { score, cleared, ...(campaignScoring && {
+    played, progress: progressAt(previous?.position ?? previous?.time ?? 0, marks, cleared),
+  }) };
 }
 
 function replayChuma({ end, actions }, checkpoint, campaignScoring) {
@@ -63,8 +99,15 @@ function replayChuma({ end, actions }, checkpoint, campaignScoring) {
   const restart = checkpoint && campaignScoring ? { ...checkpoint, score: 0 } : checkpoint;
   let story = restart ? ChumaPerfect.create(1, 0, { interactive: true, checkpoint: restart }) : null;
   let lastTime = story?.snapshot().time ?? 0;
-  const timePoints = state => campaignScoring
-    ? CampaignScore.time(ChumaKobaCues.toMusic(state.time) - (restart ? ChumaKobaCues.handover : 0)) : 0;
+  const start = restart ? ChumaKobaCues.handover : 0;
+  function resultAt(state, outcome) {
+    const position = ChumaKobaCues.toMusic(state.time);
+    const timePoints = campaignScoring ? CampaignScore.time(position - start) : 0;
+    return {
+      time: state.time, score: state.score + timePoints, outcome,
+      played: playTime(start, position, chumaBreaks), position,
+    };
+  }
 
   function startStory() {
     opening.advance(chumaStart);
@@ -100,26 +143,26 @@ function replayChuma({ end, actions }, checkpoint, campaignScoring) {
   if (!story && end >= chumaStart && !startStory()) return null;
   if (!story) {
     opening.advance(end);
-    return { time: opening.state.time, score: opening.state.score + timePoints(opening.state), outcome: "exit" };
+    return resultAt(opening.state, "exit");
   }
   story.advance(end);
   const state = story.snapshot();
   return {
-    time: state.time,
-    score: state.score + timePoints(state),
-    outcome: state.failed ? "failed" : state.complete ? "complete" : "exit",
+    ...resultAt(state, state.failed ? "failed" : state.complete ? "complete" : "exit"),
     checkpoint: state.hero === "koba" ? state.kobaCheckpoint : undefined,
   };
 }
 
 export function replayChapter2(attempts, campaignScoring = false) {
-  return replayAttempts(attempts, chumaEnd, (attempt, checkpoint) => replayChuma(attempt, checkpoint, campaignScoring), campaignScoring);
+  return replayAttempts(attempts, chumaEnd, (attempt, checkpoint) => replayChuma(attempt, checkpoint, campaignScoring),
+    campaignScoring, [0, ChumaKobaCues.highFive, ChumaKobaCues.end]);
 }
 
-function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring) {
+function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes) {
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
   const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring });
-  let lastTime = run.frame().time;
+  const start = run.frame().time;
+  let lastTime = start;
   for (const tap of taps) {
     if (!seconds(tap, chart.duration) || tap < lastTime) return null;
     run.tap(tap);
@@ -131,6 +174,7 @@ function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring) 
   const failed = state.phase === "defeated" || state.knockout?.winner === "opponent";
   return {
     time: state.time,
+    played: playTime(start, state.time, cutscenes),
     score: state.score,
     outcome: failed ? "failed" : state.phase === "complete" ? "complete" : "exit",
     checkpoint: run.checkpoint,
@@ -138,9 +182,15 @@ function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring) 
 }
 
 export function replayChapter3(attempts, dungeon = 1, campaignScoring = false) {
-  const { core, chart } = dungeon === 2 ? { core: Level3Core, chart: Level3Chart } : legacyDungeon;
+  const { core, chart } = dungeon === 1 ? legacyDungeon
+    : { core: Level3Core, chart: dungeon === 2 ? previousDungeonChart : Level3Chart };
+  const cutscenes = chart.sections.filter(section => section.id === "intro" || section.id === "victory")
+    .map(({ start, end }) => [start, end]);
+  const intro = chart.sections.find(section => section.id === "intro");
+  if (dungeon === 3 && intro) cutscenes.push([chart.moments.wallBreak, intro.start]);
   return replayAttempts(attempts, chart.duration,
-    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, campaignScoring), campaignScoring);
+    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, campaignScoring, cutscenes),
+    campaignScoring, intro ? [0, intro.start, chart.duration] : [0, chart.duration]);
 }
 
 export function replayChapter4(attempts) {
@@ -152,6 +202,6 @@ export function replayChapter4(attempts) {
       if (!seconds(tap, end) || tap <= previous || Level4Ride.terminalOutcome(tap, ride.at(tap)) || !ride.tap(tap)) return null;
       previous = tap;
     }
-    return { time: end, outcome: Level4Ride.terminalOutcome(end, ride.at(end)) ?? "exit", score: CampaignScore.time(end) };
-  }, true);
+    return { time: end, played: end, outcome: Level4Ride.terminalOutcome(end, ride.at(end)) ?? "exit", score: CampaignScore.time(end) };
+  }, true, [0, Level4Ride.duration]);
 }

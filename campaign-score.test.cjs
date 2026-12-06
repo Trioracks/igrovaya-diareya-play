@@ -44,3 +44,15 @@ test("the browser keeps its best named run and refreshes the place of that run",
   assert.deepEqual(best(original, { runId: "first", score: 22455, place: 4 }), { ...original, place: 4 });
   assert.equal(best(original, { runId: "better", name: "Игрок", score: 25000, place: 1 }).runId, "better");
 });
+
+test("formats time and progress for a partial run and a campaign clear", () => {
+  const { formatDuration, formatFinish, details } = require("./campaign-score.js");
+  const partial = { durationMs: 125632, level: 2, progress: 50 };
+  assert.deepEqual(details(partial), partial);
+  assert.deepEqual(details({ level: 2 }), {});
+  assert.equal(formatDuration(partial), "02:05,6");
+  assert.equal(formatFinish(partial), "Уровень 2 (50%)");
+  assert.equal(formatFinish({ ...partial, level: 4, progress: 100 }), "Полное прохождение");
+  assert.equal(formatDuration({}), "—");
+  assert.equal(formatFinish({}), "—");
+});

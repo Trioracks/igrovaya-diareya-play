@@ -23,7 +23,30 @@
     return previous?.score >= candidate.score ? previous : candidate;
   }
 
-  const score = { version: "runner-campaign-2", time, action, total, best };
+  function details(record) {
+    const { durationMs, level, progress } = record ?? {};
+    if (!Number.isSafeInteger(durationMs) || durationMs < 0 ||
+        !Number.isInteger(level) || level < 1 || level > 4 ||
+        !Number.isInteger(progress) || progress < 0 || progress > 100) return {};
+    return { durationMs, level, progress };
+  }
+
+  function formatDuration(record) {
+    const { durationMs } = details(record);
+    if (durationMs === undefined) return "—";
+    const seconds = Math.floor(durationMs / 1000);
+    const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+    const remainder = String(seconds % 60).padStart(2, "0");
+    return minutes + ":" + remainder + "," + Math.floor(durationMs / 100) % 10;
+  }
+
+  function formatFinish(record, prefix = "Уровень ") {
+    const { level, progress } = details(record);
+    if (level === undefined) return "—";
+    return level === 4 && progress === 100 ? "Полное прохождение" : prefix + level + " (" + progress + "%)";
+  }
+
+  const score = { version: "runner-campaign-2", time, action, total, best, details, formatDuration, formatFinish };
   if (typeof module !== "undefined" && module.exports) module.exports = score;
   root.CampaignScore = score;
 })(globalThis);

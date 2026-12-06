@@ -15,11 +15,11 @@
   const waterHeartBase=waterHeartCue.height-2;
   const waterfallCue=window.Level3Chart.events.find(event=>event.river==="waterfall");
   const swampCues=window.Level3Chart.events.filter(event=>event.blade && event.section!=="chase");
-  const pursuitCues=window.Level3Chart.events.filter(event=>event.section==="chase" && event.blade);
+  const pursuitCues=window.Level3Chart.events.filter(event=>event.section==="chase" && event.blade && !event.pursuitBurst);
   const swampTrench=window.Level3Chart.events.find(event=>event.trench);
   const venomFlower=new Image();
   venomFlower.src="assets/swamp-venom-flower.png";
-  const ready=venomFlower.decode().catch(()=>undefined);
+  const ready=venomFlower.decode().catch(()=>undefined).then(() => window.Level3BlastSprite.prepare());
   const solid = ["#543831","#745248","#996c50","#b28659"];
   const clamp = value => Math.max(0, Math.min(1, value));
   const smooth = value => { const p = clamp(value); return p * p * (3 - 2 * p); };
@@ -1650,18 +1650,39 @@
     ctx.restore();
   }
 
+  function pursuitCharge(ctx, x, y, scale, time, charge) {
+    const centerY = y - 46 * scale;
+    const radius = (20 + 30 * charge) * scale;
+    fireHalo(ctx, x, centerY, radius * 1.65, .66 * charge);
+    ctx.save();
+    ctx.globalAlpha *= charge;
+    for (let i = 0; i < 18; i++) {
+      const angle = time * (i % 2 ? 5 : -3.2) + i * Math.PI / 9;
+      const r = radius * (.57 + .52 * hash(i * 19 + 7));
+      const px = x + Math.cos(angle) * r;
+      const py = centerY + Math.sin(angle) * r * .75;
+      const spark = Math.max(1, Math.round(scale * (i % 3 ? 2 : 4)));
+      ctx.fillStyle = i % 3 ? "#ff8e47" : "#fff3ba";
+      ctx.fillRect(Math.round(px), Math.round(py), spark + 1, spark);
+      if (i % 3 === 0) stroke(ctx, "#ffbd69", 1, [[px, py],
+        [px - Math.sin(angle) * 7 * scale, py + Math.cos(angle) * 4 * scale]]);
+    }
+    ctx.restore();
+  }
+
   function chasingSwordswoman(ctx,time,at,outcome) {
     const cue=pursuitCues.findLast(attack=>time>=attack.start && time<attack.hit+swampStrikeOffsets(attack).at(-1)+.22);
     const pursuit=swampPursuit(time,cue,cue && outcome(cue)==="success");
     if (pursuit.opacity<=0) return;
-    const {depth,lane,lift,lean,pose,attack,opacity}=pursuit;
+    const {depth,lane,lift,lean,pose,attack,opacity,burst}=pursuit;
     const [x,y,s]=at(depth,lane,lift);
     const [,ground]=at(depth,lane,0);
-    if (cue) swampWarning(ctx,cue,attack,at);
+    if (attack) swampWarning(ctx,cue,attack,at);
+    if (burst?.charge > .05) pursuitCharge(ctx, x, y, s, time, burst.charge);
     ctx.save();
     ctx.globalAlpha*=opacity;
-    shadow(ctx,x,ground,20*s,3.8*s,.68);
-    const heat=Math.max(attack?.windup ?? 0,attack?.advance ?? 0);
+    shadow(ctx,x,ground,20*s,3.8*s,burst ? .68*(1-lift/120) : .68);
+    const heat=Math.max(attack?.windup ?? 0,attack?.advance ?? 0,burst?.charge ?? 0);
     pursuitFlames(ctx,x,y,s,time,heat);
     if (attack?.cutting) {
       ctx.save();
@@ -1670,6 +1691,16 @@
       swampSwordswoman(ctx,x+side*13*s,y-9*s,s*1.25,pose,time,true);
       ctx.restore();
     }
+    if (burst?.dive > 0 && burst.age < .03) {
+      for (const delay of [.12, .06]) {
+        const trail = swampPursuit(time - delay);
+        const [tx, ty, ts] = at(trail.depth, trail.lane, trail.lift);
+        ctx.save();
+        ctx.globalAlpha *= delay > .1 ? .20 : .39;
+        swampSwordswoman(ctx, tx, ty, ts * 1.25, 3, time - delay, true);
+        ctx.restore();
+      }
+    }
     ctx.translate(x,y);
     ctx.rotate(lean);
     if (cue?.blade==="counter") ctx.scale(-1,1);
@@ -1677,7 +1708,7 @@
     if (attack && pose===7) swampBladeGlint(ctx,48*s,-64*s,s,attack.windup*.88);
     pursuitFlames(ctx,0,0,s,time,heat,true);
     ctx.restore();
-    for (const strike of pursuitCues) swampCutStorm(ctx,strike,time-strike.hit,at);
+    if (!burst) for (const strike of pursuitCues) swampCutStorm(ctx,strike,time-strike.hit,at);
   }
 
   const breachCenter=[143,104];
@@ -1756,21 +1787,53 @@
     }
   }
 
+  function breachBlast(ctx, age, reducedMotion) {
+    if (age >= .94) return;
+    const [x, y] = breachCenter;
+    const wave = 1 - Math.exp(-age * 8);
+    fireHalo(ctx, x, y + 11, 33 + 146 * wave, .82 * (1 - smooth(age / .43)));
+    window.Level3BlastSprite.draw(ctx, x, y + 27, age);
+    ctx.save();
+    ctx.globalAlpha *= (reducedMotion ? .15 : .43) * (1 - smooth(age / .125));
+    ctx.fillStyle = "#ffd1a0";
+    ctx.fillRect(0, 0, 384, 216);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha *= 1 - smooth(age / .94);
+    for (let i = 0; i < 31; i++) {
+      const seed = i * 67 + 41;
+      const angle = hash(seed) * Math.PI * 2;
+      const distance = (31 + hash(seed * 23) * 157) * wave;
+      const px = x + Math.cos(angle) * distance;
+      const py = y + Math.sin(angle) * distance * .62 + age * age * 45;
+      const length = (2 + 11 * hash(seed * 19)) * (1 - .7 * wave);
+      stroke(ctx, ["#fff6b8", "#ffb95f", "#e9633b", "#9f3f35"][i % 4], i % 4 === 0 ? 2 : 1,
+        [[Math.round(px), Math.round(py)], [Math.round(px - Math.cos(angle) * length), Math.round(py - Math.sin(angle) * length)]]);
+    }
+    ctx.restore();
+  }
+
   function drawArenaBreach(ctx,time,{wallBreak,wallLand},missed,fatal) {
     const age=time-wallBreak;
     const travel=clamp(age/(wallLand-wallBreak));
-    const impact=1-smooth(age/.16);
+    const impact=1-smooth(age/.47);
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const towardRing = fatal ? 0 : smooth((time - wallLand - (missed ? .26 : .09)) / 1.30);
     ctx.save();
-    if(impact>.01 && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      ctx.translate(192+impact*Math.sin(age*87)*2,108+impact*Math.sin(age*98+.7)*2);
-      ctx.scale(1+.021*impact,1+.021*impact);
+    if(!reducedMotion) {
+      const x = Math.round((6.3 * Math.sin(age * 76) + 1.6 * Math.sin(age * 129)) * impact - 11 * towardRing);
+      const y = Math.round((6.9 * Math.cos(age * 94) + 1.1 * Math.sin(age * 57)) * impact);
+      const zoom = 1 + .085 * impact + .067 * towardRing;
+      ctx.translate(192 + x,108 + y);
+      ctx.scale(zoom,zoom);
       ctx.translate(-192,-108);
     }
     window.Level3BoxingView.drawEntranceRoom(ctx);
     const opening=breachOpening(ctx,wallBreak,age);
     fallingBricks(ctx,age,false);
     dust(ctx,145,151,age*1.65,1.25,["#805047","#bb8868","#eec49a"]);
-    const x=150+(missed ? 28 : 47)*travel;
+    breachBlast(ctx, age, reducedMotion);
+    const x=150+(missed ? 28 : 47)*travel + 50 * towardRing;
     const floor=186+(missed ? 9 : 0);
     const y=missed ? 128+(floor-128)*smooth(travel) : 126+(floor-126)*travel-42*Math.sin(Math.PI*travel);
     const airborne=travel<1;
@@ -1787,7 +1850,8 @@
       ctx.rotate(-.8*smooth((travel-.35)/.65));
       ctx.translate(-x,-y+2);
     }
-    const pose=missed && (fatal || airborne) ? 'fall' : airborne ? 'jump' : time<wallLand+.038 ? 'surf' : 'stand';
+    const pose=missed && (fatal || airborne) ? 'fall' : airborne ? 'jump'
+      : time<wallLand+.038 ? 'surf' : towardRing > 0 && towardRing < 1 ? 'run' : 'stand';
     if (airborne && !missed) {
       ctx.translate(x,y);
       ctx.rotate(-.13*(1-travel));
@@ -1888,8 +1952,8 @@
       ctx.translate(-192,-108);
     }
     const wall=stage("wall");
-    if(id==="wall" && time>=moments.wallBreak) {
-      drawArenaBreach(ctx,time,moments,outcome(wall)==="miss",fatal);
+    if((id==="chase" || id==="wall") && time>=moments.wallBreak) {
+      drawArenaBreach(ctx,time,moments,frame.results?.wall==="miss",fatal);
       ctx.restore();
       return;
     }
@@ -2339,10 +2403,10 @@
       power=Math.max(power,jumpPower);
       flip=frame.jumpRotation ?? 0;
     }
-    if (wall && outcome(wall)==="success" && time>=moments.wallLaunch) {
-      const progress=smooth((time-moments.wallLaunch)/(moments.wallBreak-moments.wallLaunch));
+    if (wall && swampMove && swampMove.launchAt >= wall.inputStart) {
+      const progress=smooth((time-swampMove.launchAt)/(moments.wallBreak-swampMove.launchAt));
       lateral=32*progress;
-      vertical=50*progress;
+      vertical=Math.max(vertical,50*progress);
       move="jump";
       power=.43-.30*progress;
       flip=progress*.15;

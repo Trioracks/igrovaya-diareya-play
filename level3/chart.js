@@ -3,7 +3,7 @@
 
   const duration = 118.615375;
   const runnerSpeed = 8.6;
-  const wallBreak=62.19;
+  const pursuitBurst = { start: 58.96, rise: 59.24, charge: 59.62, dive: 60.04, hit: 60.41, recover: 61.04 };
 
   // Seconds in the shipped mix. Section boundaries are also outcome sync points.
   const sections = [
@@ -27,6 +27,7 @@
   function movement(id, section, start, hit, end, action, options) {
     return { id, section, start, hit, end, action, ...options };
   }
+  const previousWall = movement("wall", "wall", 61.06, 61.70, 62.19, "jump", { inputEnd: 61.85, breach: true });
 
   function swordMove(id,section,start,hit,end,action,options) {
     const inputEnd=Math.min(end-.012,hit+.115);
@@ -225,7 +226,8 @@
     swordMove("chase-backhand", "chase", 56.61, 56.99, 57.14, "dash", { blade:"lunge", side:-1 }),
     swordMove("chase-dash", "chase", 57.76, 58.26, 58.38, "dash", { blade:"storm", side:-1, hopUntil:58.92 }),
     swordMove("chase-jump", "chase", 58.41, 58.70, 58.86, "dash-jump", { blade:"sweep", airFrom:"chase-dash" }),
-    movement("wall", "wall", 61.06, 61.70, wallBreak, "jump", {inputEnd:61.85,breach:true}),
+    movement("wall", "chase", pursuitBurst.start, pursuitBurst.hit, pursuitBurst.hit, "jump",
+      { blade: "sweep", pursuitBurst: true, breach: true, inputStart: 59.91, inputEnd: 60.33, hopUntil: 60.92 }),
 
     ...bulldogExchanges,
 
@@ -289,9 +291,9 @@
     flowerCross: 48.06,
     flowerFlip: 48.39,
     flowerLand: 48.77,
-    wallLaunch: 61.945,
-    wallBreak,
-    wallLand: 62.51
+    wallLaunch: pursuitBurst.hit - .26,
+    wallBreak: pursuitBurst.hit,
+    wallLand: 61.04
   };
 
   const ringIntro = {
@@ -654,6 +656,24 @@
     const smooth=n=>{const p=clamp(n);return p*p*(3-2*p);};
     const emergence=smooth((time-moments.flowerFlip-.04)/.47);
     const baseline=5.2+3.8*(1-smooth((time-moments.flowerFlip)/1.43));
+    const burst = pursuitBurst;
+    if (time >= burst.recover) return { opacity: 0 };
+    if (time >= burst.start) {
+      const stepBack = smooth((time - burst.start) / (burst.rise - burst.start));
+      const rise = smooth((time - burst.rise) / (burst.charge - burst.rise));
+      const dive = clamp((time - burst.dive) / (burst.hit - burst.dive)) ** 2.3;
+      const settle = smooth((time - burst.hit) / (burst.recover - burst.hit));
+      const charge = rise * (1 - dive);
+      return {
+        depth: baseline + 3.15 * stepBack - 7.3 * dive + 3.4 * settle,
+        lane: .59 + .54 * stepBack - 1.10 * dive - .50 * settle,
+        lift: 68 * charge + 13 * Math.sin(Math.PI * stepBack) + 4 * dive * (1 - settle),
+        lean: -.27 * (1 - rise) * stepBack + .58 * dive,
+        opacity: emergence * (1 - settle),
+        pose: time < burst.rise ? 6 : time < burst.charge ? 1 : time < burst.dive ? 7 : 3,
+        burst: { charge, dive, age: time - burst.hit },
+      };
+    }
     const pace=swampChaseStride(time);
     const stride=pace-Math.floor(pace);
     const runPose=4+Math.floor(pace)%2;
@@ -783,7 +803,8 @@
     return {...footing,progress:0,airborne:false,landAge:footing.onDeck ? Math.max(0,time-land) : Infinity,launchAt};
   }
 
-  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, skullDeck, skullRoute };
+  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
+  chart.previousWall = previousWall;
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
   globalThis.Level3Chart = chart;
 })();

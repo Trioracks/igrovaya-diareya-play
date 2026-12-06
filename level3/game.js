@@ -141,10 +141,11 @@
     ctx.fillStyle = flame ? (pulse ? '#a7382f' : '#7b262f') : (pulse ? '#784d25' : '#654126');
     ctx.fillRect(173, 160, 38, 40);
     pixelIcon(hand, 176, 161, 2, [null, '#231510', '#fff0bd', '#e5b16b']);
-    if (BOX_ACTIONS[frame.event?.response]) {
+    const action = frame.event?.breach ? 'ПРОЛОМ' : BOX_ACTIONS[frame.event?.response];
+    if (action) {
       ctx.fillStyle = '#321c0e';
       ctx.fillRect(136, 200, 112, 12);
-      drawText('TAP · ' + BOX_ACTIONS[frame.event.response], 192, 202, { align: 'center', size: 7 });
+      drawText('TAP · ' + action, 192, 202, { align: 'center', size: 7 });
     }
     ctx.restore();
   }
@@ -360,13 +361,13 @@
   }
 
   function createLaunchRun(nextMode, checkpoint, breach) {
-    const launch = Level3Core.createRun(chart, { mode: nextMode, checkpoint, campaignScoring: true });
-    if (breach) {
-      const wall = chart.events.find(cue => cue.breach);
-      if (nextMode === 'play') launch.tap(wall.hit);
-      launch.advance(chart.moments.wallLaunch - .025);
-      launch.takeSignals();
-    }
+    if (!breach) return Level3Core.createRun(chart, { mode: nextMode, checkpoint, campaignScoring: true });
+    const wall = chart.events.find(cue => cue.breach);
+    const previewChart = { ...chart, events: chart.events.filter(cue => cue.start >= wall.start) };
+    const launch = Level3Core.createRun(previewChart, { mode: nextMode, checkpoint, campaignScoring: true });
+    if (nextMode === 'play') launch.tap(wall.inputStart + .02);
+    launch.advance(chart.moments.wallLaunch - .025);
+    launch.takeSignals();
     return launch;
   }
 
@@ -475,7 +476,8 @@
         if (misses.has(cue.id) && cue.hit - .09 <= goal) sample.tap(cue.hit - .09);
         continue;
       }
-      const inputTime = cue.start + Math.min(.035, (cue.end - cue.start) / 3);
+      const open = cue.inputStart ?? cue.start;
+      const inputTime = open + Math.min(.035, (cue.end - open) / 3);
       if (inputTime > goal) break;
       if (!misses.has(cue.id)) sample.tap(inputTime);
     }
@@ -489,8 +491,8 @@
   }
 
   const previewBreach = !campaign && review && query.get('from') === 'breach';
-  const previewSection = previewBreach ? 'wall'
-    : !campaign && review && ['intro', 'bulldog', 'doberman', 'efim'].includes(query.get('from')) ? query.get('from') : null;
+  const previewSection = previewBreach ? chart.events.find(cue => cue.breach).section
+    : !campaign && review && ['chase', 'intro', 'bulldog', 'doberman', 'efim'].includes(query.get('from')) ? query.get('from') : null;
   const previewCheckpoint = previewSection ? { section: previewSection, score: 0, gukHP: 100 } : undefined;
   elements.play.addEventListener('click', () => begin('play', previewCheckpoint, previewBreach));
   elements.watch.addEventListener('click', () => begin('watch', previewCheckpoint, previewBreach));

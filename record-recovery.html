@@ -12,7 +12,7 @@
     form { margin: 0 0 .75rem; }
   </style>
   <script src="leaderboard-config.js"></script>
-  <script src="campaign-score.js"></script>
+  <script src="campaign-score.js?v=record-details"></script>
 </head>
 <body>
   <main>
@@ -42,7 +42,12 @@
           if (receipt.get("status") === "201" && receipt.get("run") === request.runId &&
               receipt.has("score") && Number.isSafeInteger(score) && score >= 0 &&
               Number.isSafeInteger(place) && place > 0) {
-            const candidate = { runId: request.runId, name: request.name, place, score };
+            const details = CampaignScore.details({
+              durationMs: Number(receipt.get("durationMs") ?? NaN),
+              level: Number(receipt.get("level") ?? NaN),
+              progress: Number(receipt.get("progress") ?? NaN),
+            });
+            const candidate = { runId: request.runId, name: request.name, place, score, ...details };
             const previous = JSON.parse(localStorage.getItem(prefix + "personal"));
             localStorage.setItem(prefix + "personal", JSON.stringify(CampaignScore.best(previous, candidate)));
             localStorage.removeItem(prefix + "score." + request.runId);

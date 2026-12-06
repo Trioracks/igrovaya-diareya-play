@@ -54,7 +54,8 @@ test("the records screen can retry a pending score while the public table still 
   const fetch = async (path, options) => {
     if (path === "/api/scores" && options.method === "POST") {
       submissions++;
-      return available ? Response.json({ saved: true, score: 50, place: 2 }) : Response.json({}, { status: 503 });
+      return available ? Response.json({ saved: true, score: 50, place: 2, durationMs: 125632, level: 2, progress: 50 })
+        : Response.json({}, { status: 503 });
     }
     if (path === "/api/events") return Response.json({ saved: true });
     return Response.json({ scores: [{ name: "ГУК", score: 100 }], more: false });
@@ -69,17 +70,25 @@ test("the records screen can retry a pending score while the public table still 
   await settle();
   assert.equal(submissions, 2);
   assert.equal(localStorage[key], undefined);
-  assert.equal(JSON.parse(localStorage["igrovaya.leaderboard.personal"]).place, 2);
+  assert.deepEqual(JSON.parse(localStorage["igrovaya.leaderboard.personal"]), {
+    ...record, score: 50, place: 2, durationMs: 125632, level: 2, progress: 50,
+  });
+  assert.equal(element("#submit-score-details").textContent, "Время 02:05,6 · Уровень 2 (50%)");
 });
 
 test("the game shows the same-origin table while the live request cannot connect", async () => {
   const scores = Array.from({ length: 11 }, (_, rank) => ({ name: rank ? "Игрок" + rank : "Tester", score: 22455 - rank }));
+  Object.assign(scores[0], { durationMs: 345600, level: 4, progress: 100 });
   const { element, rows } = await setup(async path => {
     if (path === "./leaderboard-snapshot.json") return Response.json({ scores, updatedAt: new Date().toISOString() });
     throw new TypeError("Live leaderboard is unreachable");
   });
   assert.equal(rows[0][1].textContent, "Tester");
   assert.equal(rows[0][2].textContent, 22455);
+  assert.equal(rows[0][3].textContent, "05:45,6");
+  assert.equal(rows[0][4].textContent, "Полное прохождение");
+  assert.equal(rows[1][3].textContent, "—");
+  assert.equal(rows[1][4].textContent, "—");
   assert.equal(rows.length, 10);
   assert.match(element("#leaderboard-message").textContent, /копия таблицы/i);
   element("#more-leaderboard").listeners.click();

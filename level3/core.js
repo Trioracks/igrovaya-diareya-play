@@ -29,6 +29,7 @@
 
   function createRun(chart, options = {}) {
     const { sections, events, duration } = chart;
+    const pursuitBreach = events.find(event => event.pursuitBurst && event.breach);
     const mode = options.mode === 'watch' ? 'watch' : 'play';
     const opening = sections.findIndex(section => section.id === options.checkpoint?.section);
     let sectionIndex = Math.max(0, opening);
@@ -73,7 +74,7 @@
 
     function resolve(event, result) {
       if (event.action === 'box' && knockout) return;
-      if (event.action !== 'box' && result === 'miss' && time < (recovery?.protectedUntil ?? -Infinity)) {
+      if (event.action !== 'box' && result === 'miss' && !event.pursuitBurst && time < (recovery?.protectedUntil ?? -Infinity)) {
         result = 'skipped';
       }
       results[event.id] = result;
@@ -179,7 +180,7 @@
         return { at: event.end, result: jumpPower(event.end) >= event.jumpClearance ? 'success' : 'miss' };
       }
       if (inputs[event.id] !== undefined) return { at: event.breach ? event.end : Math.max(event.hit, inputs[event.id]), result: 'success' };
-      if (event.blade === 'sweep' && jumpPower(event.end) >= LOW_SWORD_CLEARANCE) {
+      if (event.blade === 'sweep' && !event.pursuitBurst && jumpPower(event.end) >= LOW_SWORD_CLEARANCE) {
         return { at: event.end, result: 'success' };
       }
       return { at: event.end, result: 'miss' };
@@ -260,8 +261,9 @@
       const falling = time < (recovery?.until ?? -Infinity);
       const platformCourse = !event && (section.id === 'fire' && time >= (chart.moments?.bloodAbyss ?? Infinity)
         || section.id === 'turn' && sectionEvents.get(section.id).some(cue => cue.platform && time >= cue.start));
+      const breachTransition = time >= (pursuitBreach?.hit ?? Infinity);
       if (mode === 'play' && phase === 'running' && section.start < introStart && runnerLossAt === Infinity
-          && !openingDoor && !falling && !platformCourse && section.id !== 'water' && section.id !== 'rock'
+          && !openingDoor && !falling && !platformCourse && !breachTransition && section.id !== 'water' && section.id !== 'rock'
           && !event?.platform && !event?.skull && !event?.blade && !event?.trench && !event?.breach
           && event?.action !== 'dash' && event?.action !== 'box') {
         const [quickRise, descent] = event?.jumpArc ?? [QUICK_RISE, JUMP_DESCENT];

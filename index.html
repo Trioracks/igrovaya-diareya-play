@@ -6,18 +6,18 @@
   <title>Годы на бис · Игровая Диарея</title>
   <link rel="stylesheet" href="game.css?v=campaign-score-2">
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
-  <link rel="stylesheet" href="game-continue.css">
+  <link rel="stylesheet" href="game-continue.css?v=record-details">
   <link rel="stylesheet" href="campaign-score.css">
   <link rel="stylesheet" href="game-viewport.css?v=fullscreen-return">
   <link rel="stylesheet" href="menu-preview.css?v=fullscreen-return">
   <script defer src="game-core.js?v=campaign-score-2"></script>
-  <script defer src="campaign-score.js"></script>
+  <script defer src="campaign-score.js?v=record-details"></script>
   <script defer src="level.js?v=checkpoints"></script>
   <script defer src="ranked-run.js?v=campaign-score-2"></script>
-  <script defer src="offline-files.js?v=fullscreen-return"></script>
+  <script defer src="offline-files.js?v=breach-impact"></script>
   <script defer src="offline-client.js"></script>
   <script defer src="leaderboard-config.js"></script>
-  <script defer src="leaderboard.js?v=campaign-score-2"></script>
+  <script defer src="leaderboard.js?v=pursuit-burst"></script>
   <script defer src="game-scenes.js?v=performance"></script>
   <script defer src="game-chorus-scenes.js"></script>
   <script defer src="game-village-ride.js"></script>
@@ -39,7 +39,7 @@
   <script defer src="game-opening.js?v=chapter-three"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="game-viewport.js?v=fullscreen-return"></script>
-  <script defer src="game.js?v=campaign-score-2"></script>
+  <script defer src="game.js?v=breach-impact"></script>
 </head>
 <body>
   <main class="game-shell">
@@ -163,7 +163,10 @@
           <form id="score-form">
             <table>
               <caption>Таблица лидеров</caption>
-              <thead><tr><th scope="col">Место</th><th scope="col">Имя</th><th scope="col">Очки</th></tr></thead>
+              <thead><tr>
+                <th scope="col">Место</th><th scope="col">Имя</th><th scope="col">Очки</th>
+                <th scope="col" aria-label="Время прохождения">Время</th><th scope="col">Уровень</th>
+              </tr></thead>
               <tbody id="leaderboard-list"></tbody>
             </table>
             <div class="campaign-board-actions">
@@ -172,6 +175,7 @@
             <div id="submit-score" class="campaign-board-score" hidden>
               <p id="personal-score-label" hidden>Ваш лучший результат <strong id="personal-score-name"></strong></p>
               <p>Ваше место <strong id="player-place" aria-live="polite">—</strong> · Очки <strong id="submit-score-value"></strong></p>
+              <p id="submit-score-details" hidden></p>
               <input id="score-name" name="name" aria-label="Имя до восьми символов" autocomplete="off" maxlength="24" placeholder="Введи имя" disabled hidden>
             </div>
             <p id="leaderboard-message" role="status"></p>

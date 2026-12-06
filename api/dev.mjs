@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 import { extname, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import worker from "./worker.mjs";
-import { openDatabase } from "./local-db.mjs";
+import { openDatabase, prepareLocalDatabase } from "./local-db.mjs";
 
 const port = Number(process.env.LEADERBOARD_PORT || 8787);
 const host = "127.0.0.1";
 const origin = "http://" + host + ":" + port;
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const sql = new DatabaseSync(process.env.LEADERBOARD_DB || fileURLToPath(new URL("./pilot.sqlite", import.meta.url)));
-sql.exec(await readFile(new URL("./migrations/0001.sql", import.meta.url), "utf8"));
+prepareLocalDatabase(sql);
 const env = { DB: openDatabase(sql), ALLOWED_ORIGIN: process.env.LEADERBOARD_ALLOWED_ORIGIN || origin };
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",

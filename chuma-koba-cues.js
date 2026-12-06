@@ -1,6 +1,7 @@
 (function (root) {
   "use strict";
 
+  const highFive=67.02;
   const handover=68.66;
   const start=68.90;
   const end=117.216;
@@ -46,7 +47,7 @@
     [102.10,62.07], // RPG handover
     [104.91,63.80], // Turn towards the window
     [107.07,65.04], // Fire at the helicopter
-    [109.95,67.02], // High-five
+    [109.95,highFive], // High-five
     [authoredHandover,handover],
     [authoredKobaStart,start],
   ];
@@ -134,7 +135,7 @@
     bladeHitAt:79.89, hatchHitAt:81.67, pursuitHitAt:92,
     rifleHitAt:94.40, riflePickAt:94.86, spiderHitAt:97.31, wolfHitAt:111.44,
   });
-  const api={handover,start,end,toStory,toMusic,phases,cockpit,street,branches};
+  const api={highFive,handover,start,end,toStory,toMusic,phases,cockpit,street,branches};
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   root.ChumaKobaCues=api;
 })(typeof globalThis==="undefined" ? window : globalThis);

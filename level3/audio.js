@@ -71,6 +71,11 @@
       ['square', 228, 652, .106, .36, .028], ['noise', 1400, 392, .283, .56, .059] ],
     pursuitIgnite: [ ['noise', 540, 2910, .28, .69], ['triangle', 152, 338, .24, .52],
       ['noise', 1920, 545, .18, .45, .092] ],
+    pursuitCharge: [ ['triangle', 112, 398, .72, .57], ['square', 228, 827, .53, .21, .12],
+      ['noise', 420, 2900, .54, .38, .15] ],
+    pursuitDive: [ ['noise', 4100, 390, .29, .72], ['triangle', 612, 106, .28, .53] ],
+    pursuitImpact: [ ['triangle', 132, 32, .48, .98], ['noise', 4500, 160, .42, .94],
+      ['noise', 1210, 315, .34, .57, .08] ],
     airStep: [ ['noise', 970, 3030, .11, .65], ['triangle', 182, 364, .14, .59],
       ['noise', 2310, 610, .085, .34, .034] ],
     pursuitStep: [ ['noise', 1150, 180, .083, .42], ['triangle', 199, 98, .061, .31] ],
@@ -197,7 +202,7 @@
     return clip;
   }
 
-  function create(track, { moments, events, ringIntro, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubCounterHop, duelIntro, duelOpening, duelVolley, mineEntrance, fogTraversal, guardDash, stepRoute, skullRoute, riverTakeoff, riverWatchInput, swampStrikeOffsets, swampDeck, swampChaseStride, swampEvadeTiming, swampEvadeLead }, campaign) {
+  function create(track, { moments, events, ringIntro, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubCounterHop, duelIntro, duelOpening, duelVolley, mineEntrance, fogTraversal, guardDash, stepRoute, skullRoute, riverTakeoff, riverWatchInput, swampStrikeOffsets, swampDeck, swampChaseStride, swampEvadeTiming, swampEvadeLead, pursuitBurst }, campaign) {
     const {boxingDefeat}=window.Level3Core;
     const openingKick=events.find(event=>event.response==='jump-kick');
     const openingSweep=events.find(event=>event.response==='sweep-hop');
@@ -208,7 +213,8 @@
     const riverCues=events.filter(event=>event.river);
     const ledge=events.find(event=>event.deck);
     const evasions=events.filter(event=>(event.blade || event.trench) && !event.deck);
-    const bladeWindows=events.filter(event=>event.blade)
+    const blades = events.filter(event => event.blade && !event.pursuitBurst);
+    const bladeWindows=blades
       .map(event=>[event.hit-.055,event.hit+swampStrikeOffsets(event).at(-1)+.14]);
     const scripted = [
       [moments.mineDoorStart, 'gateGrind', .68],
@@ -245,7 +251,7 @@
       [ringIntro.gong, 'ringGong', .94],
       [moments.bloodVeil-.15, 'veilGather', .67], [moments.bloodVeil, 'veilPlunge', 1],
       ...skulls.map(event=>[event.skull.release,'skullCast',.85]),
-      ...events.filter(event=>event.blade).flatMap(event=>{
+      ...blades.flatMap(event=>{
         const {start,hit,blade,section}=event;
         const pattern=bladePatterns[blade];
         return [
@@ -256,6 +262,8 @@
           ]),
         ];
       }),
+      [pursuitBurst.rise, 'pursuitCharge', .86],
+      [pursuitBurst.dive, 'pursuitDive', .92],
       [moments.pyroDrop, 'fall', .71],
       [moments.pyroSplash, 'waterImpact', .98],
       [moments.surfLaunch-.05, 'steam', .91], [moments.surfLaunch+.24, 'splash', .55],
@@ -497,7 +505,7 @@
       const overAbyss=scene==='fire' && frame.time>=moments.bloodAbyss;
       const inFlower=scene==='platform' && frame.time>=moments.flowerJump && frame.time<=moments.flowerLand;
       const stepPose=scene==='turn' ? stepRoute(frame.time,slabs,frame.inputs,frame.results,frame.mode==='watch') : null;
-      const wallArrival=scene==='wall' && frame.time>=moments.wallLaunch;
+      const wallArrival=(scene==='chase' || scene==='wall') && frame.time>=moments.wallBreak && frame.time<moments.wallLand+.10;
       if (signals.some(signal=>signal.type==='land')) lastStep=stride;
       if (!down && !overAbyss && !inFlower && !wallArrival && !riverAir && !ledgeRide?.air && !stepPose?.airborne && !stepPose?.falling
         && frame.jumpPower<.05 && stride !== lastStep) {
@@ -513,9 +521,10 @@
         else if (!event.skull && !event.platform && !event.river && !event.blade && !event.trench && !event.quickDodge && !event.breach && event.action !== 'run-under' && modePerformsTap(frame)) play(event.action === 'dash' ? 'dash' : 'jump', .83);
         else if (obstacles[event.id]) play(obstacles[event.id], .34);
       }
-      if (lastTime<moments.wallLaunch && frame.time>=moments.wallLaunch
-        && (frame.mode==='watch' || frame.inputs.wall!==undefined)) play('jump',.88);
-      if (lastTime<moments.wallBreak && frame.time>=moments.wallBreak) play('wall',.96);
+      if (lastTime<moments.wallBreak && frame.time>=moments.wallBreak) {
+        play('pursuitImpact', 1.05);
+        play('wall', .84);
+      }
       const verdict = bulldogVerdict(frame);
       if (verdict && lastTime < verdict.raised && frame.time >= verdict.raised) play('bell', .70);
       if (lastTime<moments.wallLand && frame.time>=moments.wallLand && !frame.recovery?.fatal) {
@@ -523,7 +532,7 @@
       }
       if (frame.hearts > 0) {
         for (const [at, sound, volume] of scripted) if (at > lastTime && at <= frame.time) play(sound, volume);
-        if ((scene==='platform' || scene==='chase' || scene==='wall' && frame.time<moments.wallBreak)
+        if ((scene==='platform' || scene==='chase') && frame.time<moments.wallBreak
           && frame.time>moments.flowerFlip+.24) {
           const before=Math.floor(swampChaseStride(lastTime));
           const current=Math.floor(swampChaseStride(frame.time));
@@ -552,7 +561,7 @@
           if ((!move.side || move.hopUntil || boosted) && lastTime<landAt && frame.time>=landAt) {
             const follow=evasions.find(event=>event.airFrom===move.id);
             const continues=follow && (frame.inputs[follow.id] ?? (frame.mode==='watch' ? follow.hit-.19 : Infinity))<landAt;
-            if (!continues) play('runnerLand',move.trench ? .94 : .65);
+            if (!continues && !move.breach) play('runnerLand',move.trench ? .94 : .65);
           }
         }
         if (stepPose) {

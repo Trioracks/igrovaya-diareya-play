@@ -14,6 +14,7 @@ const fourthLevelEvents = new Set(["stage4_start", "stage4_continue", "stage4_de
 const bodyLimit = 65_536;
 const boardSize = 10;
 const ranking = "score DESC, created_at, rowid";
+const detailColumns = "duration_ms AS durationMs, finish_level AS level, finish_progress AS progress";
 
 function integer(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max;
@@ -58,10 +59,15 @@ function validEvent(event) {
 
 function scorePosition(db, runId, withName = false) {
   return db.prepare(
-    "SELECT " + (withName ? "own.name, " : "") + "own.score, 1 + (SELECT COUNT(*) FROM scores ahead WHERE ahead.score > own.score OR " +
+    "SELECT " + (withName ? "own.name, " : "") + "own.score, " + detailColumns +
+    ", 1 + (SELECT COUNT(*) FROM scores ahead WHERE ahead.score > own.score OR " +
     "(ahead.score = own.score AND (ahead.created_at, ahead.rowid) < (own.created_at, own.rowid))) AS place " +
     "FROM scores own WHERE own.run_id = ?",
   ).bind(runId);
+}
+
+function scoreEntry({ durationMs, level, progress, ...entry }) {
+  return { ...entry, ...campaignScore.details({ durationMs, level, progress }) };
 }
 
 function recoveryLocation(env) {
@@ -91,6 +97,7 @@ async function submitFromPage(request, env, reply) {
     receipt.set("run", runId);
     receipt.set("place", result.place);
     receipt.set("score", result.score);
+    for (const [field, value] of Object.entries(campaignScore.details(result))) receipt.set(field, value);
   }
   const target = recoveryLocation(env);
   target.hash = receipt.toString();
@@ -107,17 +114,17 @@ async function route(request, env, reply) {
     if (runId) {
       if (!uuid.test(runId)) return reply(400, { error: "Invalid run" });
       const { results: [position] } = await scorePosition(env.DB, runId, true).all();
-      return position ? reply(200, position) : reply(404, { error: "Run not found" });
+      return position ? reply(200, scoreEntry(position)) : reply(404, { error: "Run not found" });
     }
     const paged = !scores || searchParams.has("offset");
     const offset = Number(searchParams.get("offset") ?? 0);
     if (!integer(offset, 0, 2_147_483_647)) return reply(400, { error: "Invalid offset" });
     const { results } = await env.DB.prepare(
-      `SELECT name, score FROM scores ORDER BY ${ranking} LIMIT ? OFFSET ?`,
+      `SELECT name, score, ${detailColumns} FROM scores ORDER BY ${ranking} LIMIT ? OFFSET ?`,
     ).bind(paged ? boardSize + 1 : boardSize, offset).all();
-    const page = { scores: results.slice(0, boardSize), more: results.length > boardSize };
+    const page = { scores: results.slice(0, boardSize).map(scoreEntry), more: results.length > boardSize };
     if (!scores) return recordsPage(page, offset, recoveryLocation(env).href);
-    return reply(200, paged ? page : { scores: results });
+    return reply(200, paged ? page : { scores: page.scores });
   }
   if (!scores && path !== "/api/events") return reply(404, { error: "Not found" });
   if (request.method === "OPTIONS") return reply(204);
@@ -138,7 +145,7 @@ async function route(request, env, reply) {
     const preview = searchParams.get("preview") === "1";
     const name = typeof body.name === "string" ? body.name.normalize("NFC").trim() : "";
     if ((!preview && !/^[\p{L}\p{N}_-]{1,8}$/u.test(name)) || "score" in body ||
-        (campaign ? body.dungeon !== 2 : body.dungeon !== undefined && body.dungeon !== 2) ||
+        (campaign ? body.dungeon !== 2 && body.dungeon !== 3 : body.dungeon !== undefined && body.dungeon !== 2) ||
         !Array.isArray(body.attempts) || body.attempts.length < 1 || body.attempts.length > 4 ||
         !body.attempts.every(validAttempt)) return reply(400, { error: "Invalid result" });
     const first = replayChapter1(body.attempts, campaign);
@@ -153,19 +160,27 @@ async function route(request, env, reply) {
     if (campaign && chapters.reduce((count, attempts) => count + Math.max(0, (attempts?.length ?? 0) - 1), 0) > 3) {
       return reply(400, { error: "Too many continues" });
     }
-    const total = campaign ? campaignScore.total([first, second, third, fourth].map(({ score }, index) =>
+    const replays = [first, second, third, fourth];
+    const total = campaign ? campaignScore.total(replays.map(({ score }, index) =>
       ({ score, attempts: chapters[index]?.length ?? 0 }))) : first.score + second.score + third.score;
+    const last = chapters.findLastIndex(attempts => attempts?.length);
+    const details = campaign ? {
+      durationMs: Math.round(replays.reduce((sum, chapter) => sum + chapter.played, 0) * 1000),
+      level: last + 1,
+      progress: replays[last].progress,
+    } : {};
     if (preview) {
       const { results } = await env.DB.prepare("SELECT COUNT(*) + 1 AS place FROM scores WHERE score >= ?").bind(total).all();
-      return reply(200, { place: results[0].place, score: total });
+      return reply(200, { place: results[0].place, score: total, ...details });
     }
     const [, position] = await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO scores (run_id, version, name, score) VALUES (?, ?, ?, ?) ON CONFLICT(run_id) DO NOTHING",
-      ).bind(body.runId, body.version, name, total),
+        "INSERT INTO scores (run_id, version, name, score, duration_ms, finish_level, finish_progress) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id) DO NOTHING",
+      ).bind(body.runId, body.version, name, total, details.durationMs ?? null, details.level ?? null, details.progress ?? null),
       scorePosition(env.DB, body.runId),
     ]);
-    return reply(201, { saved: true, ...position.results[0] });
+    return reply(201, { saved: true, ...scoreEntry(position.results[0]) });
   }
   if (!Array.isArray(body.events) || body.events.length < 1 || body.events.length > 20 ||
       !body.events.every(validEvent)) return reply(400, { error: "Invalid events" });

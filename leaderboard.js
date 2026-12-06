@@ -10,6 +10,8 @@
   const personalName = document.querySelector("#personal-score-name");
   const placeLabel = document.querySelector("#player-place");
   const scoreValue = document.querySelector("#submit-score-value");
+  const scoreDetails = document.querySelector("#submit-score-details");
+  const { details, formatDuration, formatFinish } = window.CampaignScore;
   const board = document.querySelector("#leaderboard");
   const title = document.querySelector("#leaderboard-title");
   const form = document.querySelector("#score-form");
@@ -158,7 +160,7 @@
         deliveryError = "";
         let personal;
         if (saved && Number.isSafeInteger(result.place)) {
-          const candidate = { runId: score.runId, name: score.name, place: result.place, score: result.score };
+          const candidate = { runId: score.runId, name: score.name, place: result.place, score: result.score, ...details(result) };
           personal = window.CampaignScore.best(read("personal"), candidate);
           write("personal", personal);
         }
@@ -171,6 +173,7 @@
             if (saved) {
               screen.place = result.place;
               screen.proposal.score = result.score ?? screen.proposal.score;
+              Object.assign(screen.proposal, details(result));
             }
           } else if (personal && !screen.proposal) {
             Object.assign(screen, { personal, place: personal.place });
@@ -302,6 +305,8 @@
       row.insertCell().textContent = String(index + 1).padStart(2, "0");
       row.insertCell().textContent = entry?.name ?? "—";
       row.insertCell().textContent = entry?.score ?? "—";
+      row.insertCell().textContent = formatDuration(entry);
+      row.insertCell().textContent = formatFinish(entry, "");
     }
     if (personal) {
       scoreValue.textContent = String(personal.score);
@@ -309,6 +314,8 @@
       placeLabel.textContent = Number.isSafeInteger(screen.place) ? String(screen.place) + (lastKnown ? " (последнее известное)" : "")
         : screen.checkingPlace ? "считаем…" : "уточнится онлайн";
     }
+    scoreDetails.hidden = details(personal).level === undefined;
+    scoreDetails.textContent = scoreDetails.hidden ? "" : "Время " + formatDuration(personal) + " · " + formatFinish(personal);
     personalLabel.hidden = !screen.personal;
     personalName.textContent = screen.personal?.name ?? "";
     nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
@@ -396,7 +403,7 @@
       if (!Number.isSafeInteger(result.place) || !Number.isSafeInteger(result.score)) throw new Error("Incomplete rank");
       if (!current.submitted && (current.proposal || current.personal.runId === runId)) {
         current.place = result.place;
-        if (current.proposal) current.proposal.score = result.score;
+        if (current.proposal) Object.assign(current.proposal, { score: result.score, ...details(result) });
         else {
           Object.assign(current.personal, result);
           if (read("personal")?.runId === runId) write("personal", current.personal);
@@ -430,7 +437,7 @@
     let proposal;
     if (session?.attempts.length) {
       const { runId, attempts, chapter2, chapter3, chapter4 } = session;
-      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 2, attempts, chapter2, chapter3, chapter4 } };
+      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 3, attempts, chapter2, chapter3, chapter4 } };
     }
     openBoard(heading, complete, proposal);
   }

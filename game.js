@@ -200,7 +200,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=campaign-score-2";
+    frame.src = "chuma.html?v=breach-impact";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

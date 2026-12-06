@@ -1,4 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
+import "../campaign-score.js";
 
 const target = new URL("../leaderboard-snapshot.json", import.meta.url);
 const endpoint = "https://igrovaya-leaderboard.trioracks-games.workers.dev/api/scores";
@@ -11,7 +12,7 @@ for (let offset = 0; offset < 100; offset += 10) {
       page.scores.some(row => typeof row?.name !== "string" || !Number.isSafeInteger(row?.score) || row.score < 0)) {
     throw new Error("Unexpected leaderboard response");
   }
-  scores.push(...page.scores.map(({ name, score }) => ({ name, score })));
+  scores.push(...page.scores.map(row => ({ name: row.name, score: row.score, ...globalThis.CampaignScore.details(row) })));
   if (!page.more) break;
 }
 

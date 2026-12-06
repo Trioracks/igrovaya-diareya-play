@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
@@ -10,10 +9,10 @@ const submission = {
 
 async function setup() {
   const { default: worker } = await import("./worker.mjs");
-  const { openDatabase } = await import("./local-db.mjs");
+  const { openDatabase, prepareLocalDatabase } = await import("./local-db.mjs");
   const sql = new DatabaseSync(":memory:");
   const env = { DB: openDatabase(sql), ALLOWED_ORIGIN: "http://localhost:8787" };
-  sql.exec(readFileSync(new URL("./migrations/0001.sql", import.meta.url), "utf8"));
+  prepareLocalDatabase(sql);
   const call = (path, body) => worker.fetch(new Request("http://localhost:8787" + path, body === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },

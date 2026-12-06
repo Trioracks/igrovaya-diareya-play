@@ -1055,7 +1055,7 @@ test('the pursuit starts inside the petals and has distinct counters and a linke
   assert.ok(flowerCross<flowerFlip && flowerFlip<chase.start);
   assert.equal(shipping.swampPursuit(flowerFlip).opacity,0);
   assert.ok(shipping.swampPursuit(flowerFlip+.65).opacity>.99);
-  const cues=shipping.events.filter(cue=>cue.section==='chase');
+  const cues=shipping.events.filter(cue=>cue.section==='chase' && !cue.pursuitBurst);
   assert.deepEqual(cues.map(cue=>cue.action),['jump','dash','dash','jump','dash','jump','dash','dash','dash-jump']);
   const first=cues.find(cue=>cue.id==='chase-center');
   const low=cues.find(cue=>cue.id==='chase-low');
@@ -1075,6 +1075,7 @@ test('the pursuit starts inside the petals and has distinct counters and a linke
   assert.ok(shipping.swampPursuit(first.hit+.27,first,true).depth > shipping.swampPursuit(first.hit+.27,first,false).depth);
   const run=createRun(shipping,{checkpoint:{section:'chase'}});
   for(const cue of cues.filter(cue=>cue!==first)) assert.ok(run.tap(cue.hit-.12));
+  assert.ok(run.tap(shipping.pursuitBurst.hit-.15));
   run.advance(chase.end);
   assert.equal(run.frame().hearts,2);
   assert.equal(run.frame().results[first.id],'miss');
@@ -1112,7 +1113,7 @@ test('a late tap and a high free jump each clear a low sword, while a grounded m
   const second=shipping.events.find(cue=>cue.id==='chase-jump');
   function prepare() {
     const run=createRun(shipping,{checkpoint:{section:'chase'}});
-    for (const cue of shipping.events.filter(event=>event.section==='chase' && event!==second)) {
+    for (const cue of shipping.events.filter(event=>event.section==='chase' && event.start<second.start)) {
       assert.equal(run.tap(cue.hit-.19),true);
     }
     return run;
@@ -1135,13 +1136,68 @@ test('a late tap and a high free jump each clear a low sword, while a grounded m
   assert.equal(grounded.frame().results[second.id],'miss');
 });
 
-test('the arena wall takes a late tap and resolves a miss on the same beat as the breach', () => {
+test('one jump clears the charged dive and breaks the wall on the impact beat', () => {
+  const chart = require('./chart.js');
+  const { start, charge, dive, hit } = chart.pursuitBurst;
+  const burst = chart.events.find(event => event.pursuitBurst);
+  const running = chart.swampPursuit(start);
+  const rising = chart.swampPursuit(charge);
+  const charged = chart.swampPursuit(dive - .015);
+  const strike = chart.swampPursuit(hit);
+  assert.ok(rising.depth > running.depth + 2 && rising.lift > 45);
+  assert.ok(charged.burst.charge > .85);
+  assert.ok(strike.depth < running.depth - 2 && strike.lift < 12);
+  assert.ok(Math.abs((hit - 50.13) * 140 / 60 - 24) < .035);
+  assert.ok(burst.inputStart < dive && burst.inputEnd < hit);
+  assert.ok(chart.swampEvade(hit, burst, burst.inputEnd).height > 25);
+  assert.equal(burst.breach, true);
+  assert.equal(chart.moments.wallBreak, hit);
+  assert.equal(chart.events.filter(event => event.breach).length, 1);
+
+  function approach() {
+    const run = createRun(chart, { checkpoint: { section: 'chase' } });
+    for (const event of chart.events.filter(item => item.section === 'chase' && item.start < burst.start)) {
+      assert.equal(run.tap(event.hit - .12), true);
+    }
+    return run;
+  }
+
+  const dodged = approach();
+  dodged.advance(burst.inputStart + .01);
+  assert.equal(dodged.frame().promptId, burst.id);
+  assert.equal(dodged.tap(hit - .15), true);
+  dodged.advance(hit - .005);
+  assert.equal(dodged.frame().results.wall, undefined);
+  dodged.advance(hit);
+  assert.equal(dodged.frame().results.wall, 'success');
+  assert.equal(dodged.frame().last.at, hit);
+  assert.equal(dodged.frame().promptId, null);
+  assert.equal(dodged.tap(chart.moments.wallLand), false);
+  assert.equal(dodged.frame().jumpAt, undefined);
+  dodged.advance(62.57);
+  assert.equal(dodged.frame().section.id, 'intro');
+  assert.equal(dodged.frame().hearts, 3);
+
+  const missed = approach();
+  missed.advance(hit);
+  assert.equal(missed.frame().results.wall, 'miss');
+  assert.equal(missed.frame().hearts, 2);
+  missed.advance(62.57);
+  assert.equal(missed.frame().section.id, 'intro');
+  assert.equal(missed.frame().hearts, 2);
+
+  const watch = createRun(chart, { mode: 'watch', checkpoint: { section: 'chase' } });
+  watch.advance(hit);
+  assert.equal(watch.frame().results.wall, 'success');
+});
+
+test('the previous route preserves the wall input window for old score replays', () => {
   const shipping = require('./chart.js');
-  const { wallLaunch, wallBreak, wallLand } = shipping.moments;
-  const wall = shipping.events.find(event=>event.id==='wall');
-  assert.equal(wall.end,wallBreak);
-  assert.ok(wall.inputEnd<wallLaunch && wallLaunch<wallBreak && wallBreak<wallLand);
-  const play=createRun(shipping,{checkpoint:{section:'wall'}});
+  const wall = shipping.previousWall;
+  const wallBreak = wall.end;
+  const previous = { ...shipping, events: shipping.events.map(event => event.pursuitBurst ? wall : event) };
+  assert.equal(wallBreak, 62.19);
+  const play=createRun(previous,{checkpoint:{section:'wall'}});
   assert.ok(play.tap(wall.inputEnd-.007));
   assert.equal(play.frame().jumpAt,undefined);
   play.advance(wallBreak-.005);
@@ -1150,16 +1206,16 @@ test('the arena wall takes a late tap and resolves a miss on the same beat as th
   assert.equal(play.frame().last.at,wallBreak);
   assert.equal(play.frame().results.wall,'success');
   assert.equal(play.frame().hearts,3);
-  const miss=createRun(shipping,{checkpoint:{section:'wall'}});
+  const miss=createRun(previous,{checkpoint:{section:'wall'}});
   miss.advance(wallBreak-.005);
   assert.equal(miss.frame().hearts,3);
   assert.equal(miss.frame().results.wall,undefined);
   miss.advance(wallBreak);
   assert.equal(miss.frame().last.at,wallBreak);
   assert.equal(miss.frame().hearts,2);
-  miss.advance(wallLand+.11);
+  miss.advance(62.57);
   assert.equal(miss.frame().section.id,'intro');
-  const watch=createRun(shipping,{mode:'watch',checkpoint:{section:'wall'}});
+  const watch=createRun(previous,{mode:'watch',checkpoint:{section:'wall'}});
   watch.advance(wallBreak);
   assert.equal(watch.frame().results.wall,'success');
 });
