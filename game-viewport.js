@@ -5,19 +5,40 @@
   const root = document.documentElement;
   const request = root.requestFullscreen ?? root.webkitRequestFullscreen;
   const restore = document.querySelector("#restore-fullscreen");
+  const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  const transitionWindow = 1500;
+  let active = isFullscreen();
+  let lastExit = -Infinity;
+  let wasFullscreenOnHide = false;
+  let returningUntil = -Infinity;
   let followedMenuLink = false;
 
   function syncFullscreen() {
-    const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    const now = performance.now();
+    const current = isFullscreen();
+    if (active && !current) lastExit = now;
+    active = current;
     root.toggleAttribute("data-game-fullscreen", active);
     if (!restore || document.hidden) return;
     if (active) {
       restore.hidden = true;
-    } else if (followedMenuLink) {
+    } else if (followedMenuLink || now <= returningUntil) {
       const enabled = document.fullscreenEnabled ?? document.webkitFullscreenEnabled;
       restore.hidden = !mobile.matches || !request || enabled === false;
       followedMenuLink = false;
+      returningUntil = -Infinity;
     }
+  }
+
+  function rememberFullscreen() {
+    wasFullscreenOnHide ||= active || isFullscreen() || performance.now() - lastExit <= transitionWindow || followedMenuLink;
+  }
+
+  function resumeFullscreenCheck() {
+    if (document.hidden) return;
+    if (wasFullscreenOnHide || followedMenuLink) returningUntil = performance.now() + transitionWindow;
+    wasFullscreenOnHide = followedMenuLink = false;
+    syncFullscreen();
   }
 
   async function enterFullscreen() {
@@ -37,10 +58,19 @@
     for (const link of document.querySelectorAll('.opening-menu-options a[target="_blank"]')) {
       link.addEventListener("click", () => { followedMenuLink = true; });
     }
-    document.addEventListener("visibilitychange", syncFullscreen);
-    window.addEventListener("focus", syncFullscreen);
-    window.addEventListener("pageshow", syncFullscreen);
-    restore.addEventListener("click", enterFullscreen);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) rememberFullscreen();
+      else resumeFullscreenCheck();
+    });
+    window.addEventListener("pagehide", rememberFullscreen);
+    window.addEventListener("focus", resumeFullscreenCheck);
+    window.addEventListener("pageshow", resumeFullscreenCheck);
+    document.querySelector("#restore-fullscreen-yes")?.addEventListener("click", enterFullscreen);
+    document.querySelector("#restore-fullscreen-no")?.addEventListener("click", () => {
+      restore.hidden = true;
+      wasFullscreenOnHide = followedMenuLink = false;
+      lastExit = returningUntil = -Infinity;
+    });
   }
   syncFullscreen();
 

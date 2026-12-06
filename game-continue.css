@@ -95,8 +95,14 @@
 .campaign-board-actions .continue-option { padding-inline: .7em; }
 .campaign-board #retry-leaderboard { color: #e1ff9d; min-height: 44px; }
 .campaign-board #retry-leaderboard:disabled { opacity: .65; cursor: wait; }
-.campaign-board-actions button:focus-visible, .campaign-board input:focus-visible { outline: 1px solid #a7e56b; }
-.campaign-board #leaderboard-message, .campaign-board #score-error { text-align: center; font: 13px/1.35 system-ui, sans-serif; color: #bbdc9e; text-transform: none; }
+.campaign-board #recover-score { align-content: center; min-height: 44px; text-decoration: none; }
+.campaign-board-actions .continue-option:focus-visible, .campaign-board input:focus-visible { outline: 1px solid #a7e56b; }
+.campaign-board #leaderboard-message, .campaign-board #score-error {
+  text-align: center;
+  font-size: clamp(9px, 1.45cqw, 13px);
+  line-height: 1.65;
+  color: #bbdc9e;
+}
 @media (pointer: coarse) {
   .campaign-board input { font: 16px/1.1 system-ui, sans-serif; min-height: 44px; }
   .campaign-board-actions button { min-height: 44px; }

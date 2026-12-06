@@ -155,6 +155,18 @@ test("the records screen can retry a pending score while the public table still 
   assert.equal(element("#submit-score-details").textContent, "Время 02:05,6 · Уровень 2 (50%)");
 });
 
+test("a connection failure keeps the record and exposes the separate recovery page", async () => {
+  const id = "b407e5dc-4ad0-46bb-aa03-985bd5b14d29";
+  const key = "igrovaya.leaderboard.score." + id;
+  const storage = { [key]: JSON.stringify({ runId:id, name:"ГУК" }) };
+  const { element } = await setup(async (path,options) => {
+    if (path === "/api/scores" && options.method === "POST") throw new TypeError("Network unavailable");
+    return Response.json({ scores:[], more:false });
+  },storage);
+  assert.ok(storage[key]);
+  assert.equal(element("#recover-score").hidden,false);
+});
+
 test("the game shows the same-origin table while the live request cannot connect", async () => {
   const scores = Array.from({ length: 11 }, (_, rank) => ({ name: rank ? "Игрок" + rank : "Tester", score: 22455 - rank }));
   Object.assign(scores[0], { durationMs: 345600, level: 4, progress: 100 });

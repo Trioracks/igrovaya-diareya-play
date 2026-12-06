@@ -25,6 +25,7 @@
   const saveButton = document.querySelector("#save-score");
   const skipButton = document.querySelector("#skip-score");
   const retryButton = document.querySelector("#retry-leaderboard");
+  const recoverLink = document.querySelector("#recover-score");
   const moreButton = document.querySelector("#more-leaderboard");
   let session;
   let screen;
@@ -195,7 +196,7 @@
       }
       scoreDelay = 3000;
     } catch {
-      deliveryError ||= "Сервер лидерборда недоступен. Результат на устройстве.";
+      deliveryError ||= "Связь с лидербордом прервалась. Результат на устройстве.";
       wait = scoreDelay;
       scoreDelay = Math.min(scoreDelay * 2, 60_000);
     } finally {
@@ -393,6 +394,7 @@
     retryButton.hidden = !screen.failed && !screen.placeFailed && !pending;
     retryButton.disabled = sendingScore;
     retryButton.textContent = pending ? "Повторить отправку" : "Повторить";
+    if (recoverLink) recoverLink.hidden = !pending || !deliveryError || sendingScore;
     moreButton.hidden = !screen.more;
     moreButton.disabled = screen.loading && !screen.snapshot;
     message.textContent = pending || screen.feedback || (screen.snapshot ? "Копия таблицы. Новые рекорды появятся с задержкой."
@@ -564,16 +566,17 @@
     void refreshPlace();
   });
   moreButton.addEventListener("click", () => { void refreshScores(true); });
-  window.addEventListener("online", () => {
+  function reconnect() {
     void flush();
     if (screen) {
       void refreshScores();
       void refreshPlace();
     }
-  });
-  window.addEventListener("pageshow", () => { void flush(); });
+  }
+  window.addEventListener("online", reconnect);
+  window.addEventListener("pageshow", reconnect);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void flush();
+    if (!document.hidden) reconnect();
   });
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
   window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, chapterEvent, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,

@@ -1,3 +1,21 @@
+.fullscreen-prompt {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 78%);
+  color: #bbdc9e;
+  text-align: center;
+  text-transform: uppercase;
+  font: normal clamp(10px, 2vmin, 14px)/1.65 "Press Start 2P", ui-monospace, monospace;
+}
+.fullscreen-prompt-panel { width: min(84%, 23rem); padding: 1rem 1rem .45rem; border: 1px solid #395338; background: #000; }
+.fullscreen-prompt-actions { display: flex; justify-content: center; gap: .75rem; margin-top: .55rem; }
+.fullscreen-prompt-actions .continue-option { min-width: 4rem; min-height: 44px; padding: .5rem; text-align: center; }
+.fullscreen-prompt-actions .continue-option:first-child { color: #e1ff9d; }
+.fullscreen-prompt-actions .continue-option:focus-visible { outline: 1px solid #a7e56b; }
+
 @media (pointer: coarse) and (hover: none) {
   html {
     overflow: hidden;
