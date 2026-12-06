@@ -27,10 +27,12 @@
   let session;
   let screen;
   let requestId = 0;
-  let flushing = false;
   let sendingScore = false;
-  let retry;
-  let delay = 3000;
+  let sendingEvents = false;
+  let scoreRetry;
+  let eventRetry;
+  let scoreDelay = 3000;
+  let eventDelay = 3000;
   let deliveryError = "";
   let relay;
   let relayPreferred = false;
@@ -104,13 +106,13 @@
   }
 
   async function send(path, payload) {
-    if (relayPreferred && navigator.onLine) {
+    if (path !== "scores" && relayPreferred && navigator.onLine) {
       try { return await sendThroughRelay(path, payload); }
       catch { relayPreferred = false; }
     }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
-    const options = { signal: controller.signal };
+    const options = { signal: controller.signal, credentials: "omit" };
     if (payload) {
       options.method = "POST";
       options.headers = { "Content-Type": "application/json" };
@@ -135,17 +137,19 @@
     return deliveryError || "Результат на устройстве. Ждём подтверждения сервера.";
   }
 
-  async function flush(force = false) {
-    if (flushing || (!force && !navigator.onLine)) return;
-    clearTimeout(retry);
-    retry = undefined;
-    flushing = true;
+  async function flushScores(force = false) {
+    if (sendingScore || (!force && !navigator.onLine)) return;
+    clearTimeout(scoreRetry);
+    scoreRetry = undefined;
+    const keys = entries("score");
+    if (!keys.length) return;
+    sendingScore = true;
+    if (screen) renderBoard();
+    let wait = 1500;
     try {
-      for (const key of entries("score")) {
+      for (const key of keys) {
         const score = read(key);
         if (!score) continue;
-        sendingScore = true;
-        if (screen) renderBoard();
         const response = await send("scores", score);
         const result = await response.json().catch(() => ({}));
         const saved = response.ok && result.saved === true;
@@ -158,7 +162,6 @@
         }
         if (rejected && !write("rejected." + score.runId, score)) throw new Error("Keep score");
         remove(key);
-        sendingScore = false;
         deliveryError = "";
         let personal;
         if (saved && Number.isSafeInteger(result.place)) {
@@ -188,7 +191,28 @@
           void refreshScores();
         }
       }
-      for (const key of entries("event")) {
+      scoreDelay = 3000;
+    } catch {
+      deliveryError ||= "Сервер лидерборда недоступен. Результат на устройстве.";
+      wait = scoreDelay;
+      scoreDelay = Math.min(scoreDelay * 2, 60_000);
+    } finally {
+      sendingScore = false;
+      if (screen) renderBoard();
+      if (navigator.onLine && entries("score").length) scoreRetry = setTimeout(flushScores, wait);
+    }
+  }
+
+  async function flushEvents() {
+    if (sendingEvents || !navigator.onLine) return;
+    clearTimeout(eventRetry);
+    eventRetry = undefined;
+    const keys = entries("event");
+    if (!keys.length) return;
+    sendingEvents = true;
+    let wait = 1500;
+    try {
+      for (const key of keys) {
         const batch = read(key);
         if (!batch?.events.length) continue;
         const response = await send("events", { ...batch, events: batch.events.slice(0, 20) });
@@ -200,19 +224,19 @@
         if (outstanding.events.length) write(key, outstanding);
         else remove(key);
       }
-      delay = 3000;
-      if (entries("event").length || entries("score").length) retry = setTimeout(flush, 1500);
+      eventDelay = 3000;
     } catch {
-      if (sendingScore) {
-        sendingScore = false;
-        deliveryError ||= "Сервер лидерборда недоступен. Результат на устройстве.";
-        if (screen) renderBoard();
-      }
-      if (navigator.onLine) {
-        retry = setTimeout(flush, delay);
-        delay = Math.min(delay * 2, 60_000);
-      }
-    } finally { flushing = false; }
+      wait = eventDelay;
+      eventDelay = Math.min(eventDelay * 2, 60_000);
+    } finally {
+      sendingEvents = false;
+      if (navigator.onLine && entries("event").length) eventRetry = setTimeout(flushEvents, wait);
+    }
+  }
+
+  function flush() {
+    void flushScores();
+    void flushEvents();
   }
 
   function queueEvent(runId, event) {
@@ -220,9 +244,9 @@
     const batch = read(key) || { runId, version, events: [] };
     batch.events.push(event);
     write(key, batch);
-    if (!flushing && (!retry || event.kind === "exit" || event.kind === "clear" || event.kind === "campaign_clear")) {
-      clearTimeout(retry);
-      retry = setTimeout(flush, 1500);
+    if (!sendingEvents && (!eventRetry || event.kind === "exit" || event.kind === "clear" || event.kind === "campaign_clear")) {
+      clearTimeout(eventRetry);
+      eventRetry = setTimeout(flushEvents, 1500);
     }
   }
 
@@ -478,7 +502,7 @@
     formError.textContent = "";
     renderBoard();
     skipButton.focus({ preventScroll: true });
-    void flush();
+    void flushScores();
   });
   nameInput.addEventListener("input", () => {
     const characters = Array.from(nameInput.value.normalize("NFC"));
@@ -488,8 +512,7 @@
   skipButton.addEventListener("click", closeBoard);
   retryButton.addEventListener("click", () => {
     if (sendingScore) return;
-    relayPreferred = false;
-    void flush(true);
+    void flushScores(true);
     void refreshScores();
     void refreshPlace();
   });

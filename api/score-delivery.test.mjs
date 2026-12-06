@@ -30,6 +30,7 @@ async function setup(fetch, localStorage = {}) {
   }
   const window = {
     RankedRun: { version: "runner-pilot-1" }, LeaderboardApiOrigin: "",
+    FirstLevel: { duration: 140 },
     CampaignScore: globalThis.CampaignScore,
     addEventListener() {},
   };
@@ -42,8 +43,36 @@ async function setup(fetch, localStorage = {}) {
   await settle();
   window.GameLeaderboard.openBoard("Рекорды", () => {});
   await settle();
-  return { element, rows, settle };
+  return { element, rows, settle, leaderboard: window.GameLeaderboard };
 }
+
+test("saving a score starts immediately while a game event request is stalled", async () => {
+  let eventRequests = 0;
+  const submissions = [];
+  const stalled = new Promise(() => {});
+  const { element, settle, leaderboard } = await setup(async (path, options) => {
+    if (path === "/api/events") {
+      eventRequests++;
+      return stalled;
+    }
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions.push(JSON.parse(options.body));
+      return Response.json({ saved: true, score: 20, place: 2 });
+    }
+    return Response.json({ scores: [], more: false });
+  });
+  assert.equal(eventRequests, 1);
+  leaderboard.start();
+  leaderboard.finishAttempt({ time: 2, score: 20 }, "exit", "exit");
+  leaderboard.offer("Рекорды", () => {});
+  element("#score-name").value = "ГУК";
+  element("#score-form").listeners.submit({ preventDefault() {} });
+  await settle();
+  assert.equal(submissions.length, 1);
+  assert.equal(submissions[0].name, "ГУК");
+  assert.equal(element("#leaderboard-message").textContent, "Результат сохранён");
+  assert.equal(element("#player-place").textContent, "2");
+});
 
 test("the records screen can retry a pending score while the public table still loads", async () => {
   const key = "igrovaya.leaderboard.score.b407e5dc-4ad0-46bb-aa03-985bd5b14d29";
