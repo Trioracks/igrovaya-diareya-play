@@ -14,6 +14,10 @@ sections AS (
   FROM observations WHERE kind IN ('zone', 'stage' || level || '_zone')
   GROUP BY version, cohort, level, zone
 ),
+tap_windows AS (
+  SELECT *, ROW_NUMBER() OVER (PARTITION BY run_id, level, attempt, cause ORDER BY seq) AS tap_rank
+  FROM observations WHERE kind = 'stage' || level || '_tap'
+),
 metrics AS (
   SELECT version, cohort, 0 AS level, NULL AS section, 'page_opens' AS metric, NULL AS cause,
          COUNT(DISTINCT run_id) AS count, NULL AS value, NULL AS affected_runs, NULL AS reached_runs
@@ -48,7 +52,7 @@ metrics AS (
   SELECT version, cohort, level, zone,
          CASE value WHEN 1 THEN 'tap_success' WHEN 2 THEN 'tap_cooldown' ELSE 'tap_missed' END,
          cause, COUNT(*), ROUND(AVG(at_ms)), COUNT(DISTINCT run_id), NULL
-  FROM observations WHERE kind = 'stage' || level || '_tap'
+  FROM tap_windows WHERE tap_rank = 1
   GROUP BY version, cohort, level, zone, cause, value
   UNION ALL
   SELECT o.version, o.cohort, o.level, o.zone,

@@ -289,6 +289,7 @@
     resetScores();
     session.attempt++;
     session.taps = [];
+    session.obstacleOutcomes = new Set();
     session.checkpoint = checkpoint;
     session.zone = null;
     session.lastHit = null;
@@ -318,7 +319,9 @@
     }
     for (const event of events) {
       const obstacle = event.object?.id;
-      if (obstacle && (event.lifeLost || ["clear","punch","shot","tap-clear"].includes(event.kind))) {
+      if (obstacle && !session.obstacleOutcomes.has(obstacle) &&
+          (event.lifeLost || ["clear","punch","shot","tap-clear"].includes(event.kind))) {
+        session.obstacleOutcomes.add(obstacle);
         record("stage1_tap",event.time,obstacle,event.lifeLost ? 0 : 1,window.FirstLevel.stageAt(event.time));
       }
       if (!event.lifeLost) continue;

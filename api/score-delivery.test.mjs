@@ -71,6 +71,20 @@ test("test cohort, fatal obstacle and game score remain in the offline queue und
   assert.ok(!Object.keys(storage).some(key => key.includes(".score.")));
 });
 
+test("respawning across a gap does not turn its missed tap into a second successful event", async () => {
+  const storage = {};
+  const { leaderboard } = await setup(async path => Response.json(path === "/api/events" ? { saved:true }
+    : { scores:[], more:false }), storage);
+  leaderboard.closeBoard();
+  leaderboard.start();
+  const object = {id:"worksite-gap"};
+  leaderboard.trace({time:7.55},[{kind:"fall",lifeLost:true,time:7.55,object}]);
+  leaderboard.trace({time:9.16},[{kind:"tap-clear",time:9.16,object}]);
+  const {events} = JSON.parse(storage["igrovaya.leaderboard.event.2"]);
+  assert.deepEqual(events.filter(event=>event.kind==="stage1_tap").map(({cause,value})=>[cause,value]),
+    [["worksite-gap",0]]);
+});
+
 test("saving a score starts immediately while a game event request is stalled", async () => {
   let eventRequests = 0;
   const submissions = [];
