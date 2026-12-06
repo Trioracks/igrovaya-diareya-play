@@ -279,6 +279,8 @@
         const event = { type, time: at, weapon: "hands" };
         if (type === "kick" || type === "punch") state.lastAction = event;
         if (type === "damage") {
+          event.damage = state.health.goblin > 0 ? 20 : 0;
+          event.cause = "foyer-strike";
           state.health.goblin = Math.max(0, state.health.goblin - 1);
           state.damageAt = at;
           state.foyerDamageAt = at;
@@ -319,9 +321,11 @@
           state.combo = 0;
           const damage = cue.kind === "boss" ? 2 : Number(cue.kind === "attack");
           if (damage) {
+            const previous = state.health[cue.hero];
             state.health[cue.hero] = Math.max(0, state.health[cue.hero] - damage);
             state.damageAt = at;
-            events.push({ type: "damage", time: at });
+            events.push({ type: "damage", time: at, id:cue.id, cause:cue.id ?? cue.kind,
+              damage:(previous - state.health[cue.hero]) * 20 });
           }
         }
         if (cue.kind === "boss") state.bossHp = Math.max(0, state.bossHp - (hit ? 2 : 1));

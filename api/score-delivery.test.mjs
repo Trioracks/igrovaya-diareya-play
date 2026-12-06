@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import "../campaign-score.js";
 
-async function setup(fetch, localStorage = {}) {
+async function setup(fetch, localStorage = {}, search = "") {
   const source = await readFile(new URL("../leaderboard.js", import.meta.url), "utf8");
   Object.defineProperties(localStorage, {
     getItem: { value: name => localStorage[name] ?? null },
@@ -30,14 +30,15 @@ async function setup(fetch, localStorage = {}) {
   }
   const window = {
     RankedRun: { version: "runner-pilot-1" }, LeaderboardApiOrigin: "",
-    FirstLevel: { duration: 140 },
+    FirstLevel: { duration: 140, stageAt: () => "city" },
     CampaignScore: globalThis.CampaignScore,
     addEventListener() {},
   };
+  let uuid = 0;
   runInNewContext(source, {
     window, localStorage, document: { querySelector: element, addEventListener() {} },
-    navigator: { onLine: true }, crypto: { randomUUID: () => "visit" },
-    AbortController, setTimeout: () => 1, clearTimeout() {}, fetch,
+    navigator: { onLine: true }, crypto: { randomUUID: () => String(++uuid) },
+    AbortController, URLSearchParams, location: {search}, setTimeout: () => 1, clearTimeout() {}, fetch,
   });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   await settle();
@@ -45,6 +46,30 @@ async function setup(fetch, localStorage = {}) {
   await settle();
   return { element, rows, settle, leaderboard: window.GameLeaderboard };
 }
+
+test("test cohort, fatal obstacle and game score remain in the offline queue under the same run ID", async () => {
+  const storage = {};
+  const { leaderboard } = await setup(async path => Response.json(path === "/api/events" ? { saved:true }
+    : { scores:[], more:false }), storage, "?test=qa-tester");
+  leaderboard.closeBoard();
+  leaderboard.start();
+  leaderboard.finishAttempt({ time:58, score:2000 }, "clear");
+  leaderboard.chapterEvent("stage2_start", { time:0,zone:"prologue" });
+  leaderboard.chapterEvent("stage2_continue", { time:35,zone:"L04" });
+  leaderboard.chapterEvent("stage2_zone", { time:84.6,zone:"S04" });
+  leaderboard.chapterEvent("stage2_zone", { time:84.7,zone:"S04" });
+  leaderboard.chapterEvent("stage2_damage", { time:85.20,zone:"S04",cause:"sewerDodge",value:25 });
+  leaderboard.chapterEvent("stage2_death", { time:85.20,zone:"S04" });
+  leaderboard.chapterAttempt(2, { end:85.20, outcome:"failed", actions:[] }, 1200);
+  leaderboard.offer("Game Over", () => {});
+  const batch = JSON.parse(storage["igrovaya.leaderboard.event.2"]);
+  assert.equal(batch.events.filter(event => event.kind === "stage2_zone").length, 1);
+  assert.equal(batch.events.find(event => event.kind === "test_run").cause, "qa-tester");
+  assert.deepEqual(batch.events.at(-2), {seq:8,attempt:2,at:85200,kind:"stage2_death",zone:"S04",cause:"sewerDodge",value:null});
+  assert.equal(batch.events.at(-1).value, 3200);
+  assert.equal(batch.events.at(-1).kind, "stage2_result");
+  assert.ok(!Object.keys(storage).some(key => key.includes(".score.")));
+});
 
 test("saving a score starts immediately while a game event request is stalled", async () => {
   let eventRequests = 0;

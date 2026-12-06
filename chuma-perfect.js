@@ -347,12 +347,12 @@
       chapter.helicopterEngaged && liveFightMarks.has(current().id);
     const emit = (type, at, id = current().id) => events.push({ type, time: at, id, weapon: type === "shoot" ? "pistol" : "hands" });
 
-    function takeDamage(at,amount=25) {
+    function takeDamage(at,amount=25,cause=current().id) {
       lastDamageAt = at;
       const remaining=Math.max(interactive ? 0 : 25,health-amount);
       damageTaken=health-remaining;
       health=remaining;
-      emit("foyer-hurt", at);
+      events.push({ type:"foyer-hurt", time:at, id:current().id, weapon:"hands", damage:damageTaken, cause });
     }
 
     function advanceTo(phase, to, branch=false) {
@@ -407,7 +407,7 @@
         if (chapter.rocketInterceptMissed && delta.roofShots===1) return;
         if (chapter.rocketInterceptMissed && delta.roofRocketIntercepted) {
           emit(sound,at,phase.id);
-          takeDamage(at);
+          takeDamage(at,25,"roof-rocket");
           return;
         }
       }
@@ -436,7 +436,7 @@
         if (sound==="heli-window") { glassAt=at; chapter.kitchenGlassBroken=true; }
         emit(sound,at,phase.id);
         const counter=counterTrail.at(-1);
-        if (livePlayer && counter?.index===delta.index && counter.targetsPlayer) takeDamage(at,16);
+        if (livePlayer && counter?.index===delta.index && counter.targetsPlayer) takeDamage(at,16,"helicopter-fire");
         return;
       }
       const {equip,ammo,...world}=delta;
@@ -607,7 +607,7 @@
           chapter[mark.tactic] = false;
           chapter[mark.tactic + "Progress"] = progressAt(phase, at / scale);
           missedCount++;
-          takeDamage(at, 25);
+          takeDamage(at, 25, mark.tactic);
         }
         return;
       }
@@ -618,7 +618,7 @@
         }
         missedCount++;
         chapter[mark.outcome]=true;
-        if (mark.outcome==="cockpitCut" || mark.outcome==="blastMissed") takeDamage(at);
+        if (mark.outcome==="cockpitCut" || mark.outcome==="blastMissed") takeDamage(at,25,mark.outcome);
         if (mark.outcome==="bladeHit" || mark.outcome==="hatchHit") emit("heli-burst",at,phase.id);
         return;
       }
@@ -626,13 +626,13 @@
         if (pressed) applyAction(phase);
         else {
           neighborStrikeAt=at;
-          takeDamage(at);
+          takeDamage(at,25,"neighbor-strike");
         }
       }
       if (mark.kind==="dodge") {
         boarFireAt=at;
         emit("shotgun-threat",at);
-        if (!pressed) takeDamage(at,50);
+        if (!pressed) takeDamage(at,50,"boar-shotgun");
       }
       if (pressed) return;
       missedCount++;
@@ -644,7 +644,7 @@
       if (phase.id==="F06A") {
         boarFireAt=at;
         emit("shotgun-threat",at);
-        takeDamage(at,health);
+        takeDamage(at,health,"boar-shotgun");
         return;
       }
       demonAttackAt=at;
@@ -694,7 +694,7 @@
           const {damage,sound}=cue.contact;
           if (damage) {
             if (sound) emit(sound,cue.at,phase.id);
-            takeDamage(cue.at,damage);
+            takeDamage(cue.at,damage,cue.contact.flag);
           } else if (sound==="rifle-pickup") {
             applyWorldChange(phase,cue.at,{riflePicked:true,equip:"rifle",ammo:6},sound);
           } else {

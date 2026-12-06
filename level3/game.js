@@ -53,8 +53,18 @@
   let scoreTaps = [];
   let attemptRecorded = false;
 
-  function campaignEvent(kind) {
-    if (mode === 'play') campaign?.telemetry?.(kind);
+  function campaignEvent(kind, frame = run.frame(), details = {}) {
+    if (mode === 'play' && campaign) campaign.telemetry?.(kind, {time:frame.time,zone:frame.section.id,...details});
+  }
+
+  function playSignals(frame) {
+    const signals = run.takeSignals();
+    campaignEvent('stage3_zone',frame);
+    for (const signal of signals) {
+      if (signal.damage > 0) campaignEvent(signal.fall ? 'stage3_fall' : 'stage3_damage',frame,
+        {time:signal.at,zone:signal.event.section,cause:signal.event.id,value:signal.damage});
+    }
+    audio.step(frame, signals);
   }
 
   function recordAttempt(outcome, frame = run.frame()) {
@@ -348,15 +358,15 @@
       panel('complete');
       if (campaignFlow && mode === 'play') {
         recordAttempt('complete', frame);
-        campaignEvent('stage3_clear');
+        campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
-        setTimeout(() => location.replace('../level4/index.html?v=campaign-score-2'), 1700);
+        setTimeout(() => location.replace('../level4/index.html?v=playtest'), 1700);
         return;
       }
       elements.replay.focus();
     } else {
       recordAttempt('failed', frame);
-      campaignEvent('stage3_death');
+      campaignEvent('stage3_death',frame);
       panel('loss-transition');
       holdEffect = performance.now();
       if (!BOXING.has(frame.section.id)) {
@@ -372,7 +382,7 @@
     const frame = run.frame();
     const startDraw = performance.now();
     showFrame(frame);
-    audio.step(frame, run.takeSignals());
+    playSignals(frame);
     collect(frame, wall, performance.now() - startDraw);
     if (frame.phase === 'running' && frame.knockout?.winner!=='opponent') frameHandle = requestAnimationFrame(animate);
     else finish(frame);
@@ -548,7 +558,7 @@
     run.advance(chart.duration);
     const frame = run.frame();
     showFrame(frame);
-    audio.step(frame, run.takeSignals());
+    playSignals(frame);
     finish(frame);
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });

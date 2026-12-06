@@ -101,6 +101,14 @@
     attemptRecorded = true;
   }
 
+  let recordedHits = 0;
+  const rideZone = time => time < 3.68 ? 'street' : time < 6.06 ? 'potholes'
+    : time < 9.36 ? 'chain' : time < 11.18 ? 'duel' : 'traffic';
+
+  function campaignEvent(kind, time = shownTime, cause = null, value = null) {
+    campaign?.telemetry?.(kind, {time,zone:rideZone(time),cause,value});
+  }
+
   function hushEngine() {
     engine.silence();
     track.volume = 1;
@@ -238,6 +246,13 @@
     const time = ended ? duration : Math.min(duration,
       Math.max(shownTime, clock.read(track.currentTime, wall / 1000, track.playbackRate, moving)));
     const motion = draw(time, wall / 1000);
+    if (campaignFlow) {
+      campaignEvent('stage4_zone',time);
+      for (const hit of motion.hits.slice(recordedHits)) {
+        campaignEvent(hit.kind === 'pothole' ? 'stage4_fall' : 'stage4_damage',hit.contact,hit.id,1);
+      }
+      recordedHits = motion.hits.length;
+    }
     const outcome = campaignFlow ? terminalOutcome(time, motion) : ended ? 'complete' : null;
     if (!outcome) {
       frameHandle = requestAnimationFrame(frame);
@@ -247,6 +262,7 @@
       if (outcome === 'failed') loseRide();
       else if (campaignFlow) {
         setState('ending');
+        campaignEvent('stage4_clear');
         campaign.telemetry?.('campaign_clear');
         campaignFlow.end('Game Clear');
       } else setState('complete');
@@ -254,7 +270,7 @@
   }
 
   function loseRide() {
-    campaign.telemetry?.('stage4_death');
+    campaignEvent('stage4_death');
     if (campaignFlow.remaining() === 0) {
       setState('ending');
       campaignFlow.end('Game Over');
@@ -324,10 +340,11 @@
       steering = 0;
       shownTime = 0;
       ride = createRide();
+      recordedHits = 0;
       scoreTaps = [];
       attemptRecorded = false;
       showScore(0);
-      if (campaignFlow) campaign.telemetry?.(retry ? 'stage4_continue' : 'stage4_start');
+      if (campaignFlow) campaignEvent(retry ? 'stage4_continue' : 'stage4_start');
       playFrames();
     } catch {
       if (state !== 'starting') return;
@@ -353,7 +370,7 @@
     track.pause();
     recordAttempt('exit');
     setState('ending');
-    campaign.telemetry?.('stage4_exit');
+    campaignEvent('stage4_exit');
     campaignFlow.end('Итог забега');
   });
   function tap() {

@@ -11,6 +11,10 @@ const firstLevelEvents = new Set([
 const secondLevelEvents = new Set(["stage2_start", "stage2_death", "stage2_continue", "stage2_exit", "stage2_clear"]);
 const thirdLevelEvents = new Set(["stage3_start", "stage3_death", "stage3_continue", "stage3_exit", "stage3_clear", "campaign_clear"]);
 const fourthLevelEvents = new Set(["stage4_start", "stage4_continue", "stage4_death", "stage4_exit", "stage4_clear"]);
+const stageDetail = /^stage([2-4])_(zone|damage|fall)$/;
+const runResult = /^stage([1-4])_result$/;
+const eventKey = /^[\w.-]{1,80}$/;
+const testCohort = /^[a-z0-9][a-z0-9-]{0,23}$/;
 const bodyLimit = 65_536;
 const boardSize = 10;
 const ranking = "score DESC, created_at, rowid";
@@ -48,13 +52,24 @@ function validAttempt(attempt) {
 }
 
 function validEvent(event) {
-  return event && integer(event.seq, 1, 2000) && integer(event.attempt, 1, 100) &&
-    integer(event.at, 0, Math.ceil(globalThis.FirstLevel.duration * 1000)) &&
-    (firstLevelEvents.has(event.kind) ||
-      (event.at === 0 && (event.kind === "visit" || secondLevelEvents.has(event.kind) ||
-        thirdLevelEvents.has(event.kind) || fourthLevelEvents.has(event.kind)))) &&
-    (event.cause === null || (typeof event.cause === "string" && /^[\w.-]{1,80}$/.test(event.cause))) &&
-    (event.value === null || integer(event.value, 0, 100));
+  if (!event || !integer(event.seq, 1, 2000) || !integer(event.attempt, 1, 100) ||
+      !integer(event.at, 0, 300_000) || typeof event.kind !== "string" ||
+      (event.cause !== null && (typeof event.cause !== "string" || !eventKey.test(event.cause))) ||
+      (event.zone != null && (typeof event.zone !== "string" || !eventKey.test(event.zone)))) return false;
+  if (runResult.test(event.kind)) {
+    return Boolean(event.zone) && ["completed", "game_over", "exit"].includes(event.cause) &&
+      integer(event.value, 0, 10_000_000);
+  }
+  if (event.kind === "test_run" || event.kind === "visit") {
+    return event.at === 0 && event.value === null &&
+      (event.kind === "visit" && event.cause === null || typeof event.cause === "string" && testCohort.test(event.cause));
+  }
+  if (event.value !== null && !integer(event.value, 0, 100)) return false;
+  const detail = stageDetail.exec(event.kind);
+  if (detail) return Boolean(event.zone) && (detail[2] === "zone" || integer(event.value, 1, 100));
+  if (firstLevelEvents.has(event.kind)) return event.at <= Math.ceil(globalThis.FirstLevel.duration * 1000);
+  return (event.at === 0 || Boolean(event.zone)) &&
+    (secondLevelEvents.has(event.kind) || thirdLevelEvents.has(event.kind) || fourthLevelEvents.has(event.kind));
 }
 
 function scorePosition(db, runId, withName = false) {
@@ -191,9 +206,10 @@ async function route(request, env, reply) {
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id, seq) DO NOTHING",
   );
   await env.DB.batch(body.events.map(event => {
-    const level = fourthLevelEvents.has(event.kind) ? 4 : thirdLevelEvents.has(event.kind) ? 3
-      : secondLevelEvents.has(event.kind) ? 2 : event.kind === "visit" ? 0 : 1;
-    const zone = level === 1 ? globalThis.FirstLevel.stageAt(event.at / 1000) : ["menu", "", "chuma", "dungeon", "ride"][level];
+    const level = Number((runResult.exec(event.kind) ?? stageDetail.exec(event.kind))?.[1] ??
+      (fourthLevelEvents.has(event.kind) ? 4 : thirdLevelEvents.has(event.kind) ? 3 : secondLevelEvents.has(event.kind) ? 2
+        : ["visit", "test_run"].includes(event.kind) ? 0 : 1));
+    const zone = event.zone ?? (level === 1 ? globalThis.FirstLevel.stageAt(event.at / 1000) : ["menu", "", "chuma", "dungeon", "ride"][level]);
     return insert.bind(body.runId, event.seq, body.version, level, event.attempt, event.at, event.kind, zone, event.cause, event.value);
   }));
   return reply(201, { saved: true });

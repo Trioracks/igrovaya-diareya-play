@@ -13,8 +13,13 @@
   let scoreActions = [];
   let attemptRecorded = false;
   let scoreStart = 0;
-  function campaignEvent(kind) {
-    if (interactive && !campaignFinished) campaignFrame?.campaignTelemetry?.(kind);
+  function campaignEvent(kind, data) {
+    if (!interactive || campaignFinished || !campaignFrame) return;
+    if (!data) {
+      const story = perfect?.snapshot();
+      data = { time: story?.musicTime ?? run.state.time, zone: story?.id ?? "prologue" };
+    }
+    campaignFrame.campaignTelemetry?.(kind, data);
   }
 
   function recordAttempt(outcome) {
@@ -307,6 +312,8 @@
     const cueMusicTime=at=>music.toMusic(at/scale)*scale;
     const musicTime=cueMusicTime(time);
     for (const event of source.takeEvents()) {
+      if (event.damage > 0) campaignEvent("stage2_damage", { time:cueMusicTime(event.time),
+        zone:event.id ?? "prologue", cause:event.cause, value:event.damage });
       if (perfect && event.type==="door603-impact") pendingShots.push(event);
       if (perfect && event.type==="shoot" && (event.stray || !["rocket","rifle"].includes(event.weapon))) {
         const recent=time-event.time<=.20;
@@ -895,10 +902,10 @@
     dungeon.campaign = {
       mode: interactive ? "play" : "watch", start, track,
       context: mixer?.context ?? campaignFrame?.campaignAudio, trackSource: mixer?.trackSource,
-      telemetry: kind => campaignFrame?.campaignTelemetry?.(kind),
+      telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=tap-timing";
+    dungeon.src = "level3/index.html?v=playtest";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {
@@ -960,11 +967,11 @@
 
   function startDefeat(result) {
     recordAttempt("failed");
-    campaignEvent("stage2_death");
     let previous=performance.now();
     defeat={hero:result.hero,checkpoint:result.kobaCheckpoint,age:0};
     setStatus("dying");
     soundEvents();
+    campaignEvent("stage2_death");
     tapeStop.play();
     paint();
     const {landAt,bloodAt,end}=defeat.motion;
@@ -1022,6 +1029,7 @@
       // Keep the decoded position. The story is already clamped at the input gate.
     }
     const story = perfect?.snapshot();
+    if (campaignStarted) campaignEvent("stage2_zone", { time:story?.musicTime ?? run.state.time, zone:story?.id ?? "prologue" });
     if (story?.failed || story?.complete || perfect && time>=limit && previewPhases.at(-1).id!=="S10") {
       finish();
       return;

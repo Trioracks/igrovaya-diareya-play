@@ -86,14 +86,18 @@
       results[event.id] = result;
       if (result === 'skipped') return;
       last = { event, result, at: time };
-      queuedSignals.push({ type: 'exchange', ...last });
+      const signal = { type: 'exchange', ...last };
+      queuedSignals.push(signal);
 
       if (event.action === 'box') {
         if (result === 'evaded') return;
         if (event.final) {
           const won = gukHP > 0 && (result === 'success' || event.finishOnMissAfter && results[event.finishOnMissAfter] === 'success');
           if (won) opponentHP = 0;
-          else gukHP = 0;
+          else {
+            signal.damage = gukHP;
+            gukHP = 0;
+          }
           knockout = { winner: won ? 'guk' : 'opponent', event, at: time };
           if (won) bonusScore += event.score ?? 400;
           return;
@@ -103,7 +107,9 @@
           if (!event.clubFoe) opponentHP = Math.max(0, opponentHP - (event.successDamage ?? event.damage ?? 25));
           bonusScore += event.score ?? 100;
         } else {
+          const previous = gukHP;
           gukHP = Math.max(event.holdsForFinish ? 1 : 0, gukHP - (event.damage ?? 25));
+          signal.damage = previous - gukHP;
           if (gukHP === 0) knockout = { winner: 'opponent', event, at: time };
         }
         return;
@@ -118,7 +124,10 @@
         } else if (event.reward) heal(event.reward);
       } else {
         if (event.optional) return;
+        const previous = hearts;
         hearts = Math.max(0, hearts - (event.damage ?? 1));
+        signal.damage = previous - hearts;
+        signal.fall = Boolean(event.recoverFor || event.platform || event.skull);
         const lift = jumpPower(time);
         jump = null;
         const fatal = hearts === 0;

@@ -182,7 +182,7 @@
     let startChapter;
     frame.campaignStart = new Promise(resolve => { startChapter = resolve; });
     frame.campaignAudio = campaignAudio;
-    frame.campaignTelemetry = kind => leaderboard.record(kind, 0);
+    frame.campaignTelemetry = (kind, data) => leaderboard.chapterEvent(kind, data);
     frame.campaignFlow = {
       remaining: () => continues,
       consume() {
@@ -200,7 +200,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=koba-runner-audio";
+    frame.src = "chuma.html?v=playtest";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

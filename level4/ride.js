@@ -250,6 +250,7 @@
         : movingLane;
       return {
         lane: movingLane, cameraLane, distance, kmh, crash, holes,
+        hits: collisions.map(({ hazard }) => hazard),
         lean: laneAtChain * duck * .74, evade: laneAtChain * duck,
         rival: kickedRival || hitRival ? null : rivalAt(time, rivalLane, chainHit, closingIn, time < trafficReveal ? laneChangeGap : 0),
         rivalCrash,

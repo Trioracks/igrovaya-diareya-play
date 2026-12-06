@@ -4,6 +4,8 @@
   const pageSize = 10;
   const { toTick, version: legacyVersion } = window.RankedRun;
   const version = window.CampaignScore?.version ?? legacyVersion;
+  const test = new URLSearchParams(location.search).get("test");
+  const cohort = /^[a-z0-9][a-z0-9-]{0,23}$/.test(test ?? "") ? test : null;
   const origin = window.LeaderboardApiOrigin;
   const scoreLabel = document.querySelector("#submit-score");
   const personalLabel = document.querySelector("#personal-score-label");
@@ -244,17 +246,42 @@
     const batch = read(key) || { runId, version, events: [] };
     batch.events.push(event);
     write(key, batch);
-    if (!sendingEvents && (!eventRetry || event.kind === "exit" || event.kind === "clear" || event.kind === "campaign_clear")) {
+    const urgent = event.kind === "quit" || event.kind === "game_over" || event.kind === "campaign_clear" || event.kind.endsWith("_result");
+    if (!sendingEvents && (!eventRetry || urgent)) {
       clearTimeout(eventRetry);
-      eventRetry = setTimeout(flushEvents, 1500);
+      eventRetry = setTimeout(flushEvents, urgent ? 100 : 6000);
     }
   }
 
-  function record(kind, time, cause = null, value = null) {
-    if (!session || session.attempt > 100 || session.seq >= 2000) return;
+  function record(kind, time, cause = null, value = null, zone = null, attempt = session?.attempt) {
+    if (!session || attempt > 100 || session.seq >= 2000) return;
     queueEvent(session.runId, {
-      seq: ++session.seq, attempt: session.attempt, at: Math.round(time * 1000), kind, cause, value,
+      seq: ++session.seq, attempt, at: Math.round(time * 1000), kind, cause, value, ...(zone && { zone }),
     });
+  }
+
+  function chapterEvent(kind, { time = 0, zone, cause = null, value = null } = {}) {
+    if (!session) return;
+    const match = /^stage([2-4])_(\w+)$/.exec(kind);
+    if (!match) { record(kind, time, cause, value); return; }
+    const [, number, action] = match;
+    const level = Number(number);
+    const chapter = session.telemetry[level] ??= { attempt: 1 };
+    if (action === "continue") {
+      chapter.attempt++;
+      chapter.zone = null;
+      chapter.lastHit = null;
+    }
+    if (action === "zone") {
+      if (chapter.zone === zone) return;
+      chapter.zone = zone;
+    }
+    if (action === "damage" || action === "fall") chapter.lastHit = cause;
+    if (action === "death") cause ??= chapter.lastHit ?? null;
+    if (action === "clear" || action === "death" || action === "exit") {
+      session.finish = { level, time, zone, attempt: chapter.attempt };
+    }
+    record(kind, time, cause, value, zone, chapter.attempt);
   }
 
   function startAttempt(checkpoint) {
@@ -264,12 +291,15 @@
     session.taps = [];
     session.checkpoint = checkpoint;
     session.zone = null;
+    session.lastHit = null;
+    session.finish = null;
     record("start", 0);
   }
 
   function start() {
-    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, attempts: [], chapter2: [], chapter3: [], chapter4: [] };
+    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, attempts: [], chapter2: [], chapter3: [], chapter4: [], telemetry: {} };
     startAttempt();
+    if (cohort) record("test_run", 0, cohort);
   }
 
   function tap(tick) {
@@ -287,8 +317,9 @@
       record("zone", state.time);
     }
     for (const event of events) {
-      if (event.lifeLost) record(event.kind === "fall" ? "fall" : "damage", event.time,
-        event.object?.id ?? (event.kind === "fall" ? "gap" : null), 1);
+      if (!event.lifeLost) continue;
+      session.lastHit = event.object?.id ?? (event.kind === "fall" ? "gap" : null);
+      record(event.kind === "fall" ? "fall" : "damage", event.time, session.lastHit, 1);
     }
   }
 
@@ -302,7 +333,8 @@
         ...(checkpoint && { checkpoint }), ...(outcome && { outcome }) });
     }
     session.scores[1] = state.score;
-    record(reason, state.time);
+    session.finish = { level: 1, time: state.time, zone: window.FirstLevel.stageAt(state.time), attempt: session.attempt };
+    record(reason, state.time, reason === "death" ? session.lastHit : null);
   }
 
   function chapterAttempt(level, attempt, score) {
@@ -469,6 +501,12 @@
     if (session?.attempts.length) {
       const { runId, attempts, chapter2, chapter3, chapter4 } = session;
       proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 4, attempts, chapter2, chapter3, chapter4 } };
+      if (session.finish && !session.resultRecorded) {
+        const { level, time, zone, attempt } = session.finish;
+        const outcome = heading === "Game Clear" ? "completed" : heading === "Game Over" ? "game_over" : "exit";
+        record("stage" + level + "_result", time, outcome, proposal.score, zone, attempt);
+        session.resultRecorded = true;
+      }
     }
     openBoard(heading, complete, proposal);
   }
@@ -529,8 +567,8 @@
     if (!document.hidden) void flush();
   });
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
-  window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,
+  window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, chapterEvent, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,
     get modalOpen() { return !board.hidden; } };
-  queueEvent(crypto.randomUUID(), { seq: 1, attempt: 1, at: 0, kind: "visit", cause: null, value: null });
+  queueEvent(crypto.randomUUID(), { seq: 1, attempt: 1, at: 0, kind: "visit", cause: cohort, value: null });
   void flush();
 })();
