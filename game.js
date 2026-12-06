@@ -59,9 +59,7 @@
   let frameId = 0;
   let lifeAward = null;
   const maxContinues = 3;
-  const recordKey = "plata-goblina.years-encore.high-score";
   let continues = maxContinues;
-  let highScore = 0;
   let campaignAudio;
   const continueButton = ui["run-continue"];
   const exitButton = ui["run-exit"];
@@ -129,15 +127,6 @@
     return String(value).padStart(4, "0");
   }
 
-  function rememberScore(score) {
-    highScore = Math.max(highScore, score);
-    try {
-      const saved = Number(window.localStorage.getItem(recordKey));
-      if (Number.isSafeInteger(saved) && saved > highScore) highScore = saved;
-      else if (saved !== highScore) window.localStorage.setItem(recordKey, String(highScore));
-    } catch { /* The in-memory record still works when browser storage is blocked. */ }
-  }
-
   function markLossOption(button) {
     continueButton.dataset.selected = String(button === continueButton);
     exitButton.dataset.selected = String(button === exitButton);
@@ -157,7 +146,7 @@
           endRun("Game Over");
           return;
         }
-        setText(ui["game-over-record"], scoreText(highScore));
+        setText(ui["game-over-record"], scoreText(run.state.score));
         setText(ui["continue-count"], String(continues).padStart(2, "0"));
         continueButton.disabled = continues === 0;
         const selected = continueButton.disabled ? exitButton : continueButton;
@@ -171,8 +160,6 @@
   function finish() {
     if (phase !== "running") return;
     cancelAnimationFrame(frameId);
-    const { score } = run.state;
-    rememberScore(score);
     if (run.state.lives === 0 || run.state.phase === "lost") {
       leaderboard.finishAttempt(run.state, "death");
       if (continues === 0) leaderboard.record("game_over", run.state.time);
@@ -201,8 +188,10 @@
       consume() {
         if (!continues) return false;
         continues--;
+        leaderboard.resetScores();
         return true;
       },
+      score: (level, points) => leaderboard.currentScore(level, points),
       attempt: (level, proof, score) => leaderboard.chapterAttempt(level, proof, score),
       end(heading) {
         if (phase !== "chuma") return;
@@ -211,7 +200,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=campaign-records";
+    frame.src = "chuma.html?v=campaign-score-2";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
@@ -321,7 +310,6 @@
       window.RunnerFinale.finishFrame(state, chart.ending, reducedMotion.matches).showCompletion;
     ui["victory-banner"].hidden = !showVictory;
     setText(ui.score, scoreText(state.score));
-    ui.score.parentElement.hidden = Number.isFinite(state.finishContactAt);
     renderLives(state);
     const hintAge = state.time - .24;
     ui["tap-hint"].hidden = phase !== "running" || hintAge < 0 || hintAge >= 1.875 ||
@@ -455,7 +443,7 @@
       song.pause();
       ui.error.hidden = true;
       chart = makeLevel();
-      run = window.RankedRun.create(chart, checkpoint);
+      run = window.RankedRun.create(chart, checkpoint, true);
       song.currentTime = run.state.time;
       lifeAward = null;
       await song.play();

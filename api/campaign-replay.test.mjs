@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { createRequire } from "node:module";
+import worker from "./worker.mjs";
+import { openDatabase } from "./local-db.mjs";
+
+const require = createRequire(import.meta.url);
+const chuma = require("../chuma-perfect.js");
+const chumaOpening = require("../chuma-level.js");
+const level3 = require("./legacy-dungeon/core.js");
+const chart = require("./legacy-dungeon/chart.js");
+
+const submission = {
+  runId: "07ead397-a91f-4d81-a2d9-95d8aa3bad4a",
+  name: "КОБА",
+  version: "runner-pilot-1",
+  attempts: [{ end: 1037, taps: [300] }],
+};
+
+function setup() {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec(readFileSync(new URL("./migrations/0001.sql", import.meta.url), "utf8"));
+  const env = { DB: openDatabase(sql) };
+  const call = (body, query = "") => worker.fetch(new Request("http://localhost/api/scores" + query, body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }), env);
+  return { call, sql, env };
+}
+
+test("top-level form submission saves verified scores and returns to the game's recovery page", async () => {
+  const { call, env } = setup();
+  env.ALLOWED_ORIGIN = "https://game.example";
+  env.RECOVERY_PATH = "/igrovaya-diareya-play/record-recovery.html";
+  const ticket = "857e14c7-a387-480d-ab80-680143572a7e";
+  const submit = origin => worker.fetch(new Request("https://worker.example/records/submit", {
+    method: "POST", headers: { Origin: origin },
+    body: new URLSearchParams({ ticket, proof: JSON.stringify(submission) }),
+  }), env);
+  assert.equal((await submit("https://elsewhere.example")).status, 403);
+  const response = await submit(env.ALLOWED_ORIGIN);
+  assert.equal(response.status, 303);
+  const location = new URL(response.headers.get("location"));
+  assert.equal(location.origin, env.ALLOWED_ORIGIN);
+  assert.equal(location.pathname, env.RECOVERY_PATH);
+  const receipt = new URLSearchParams(location.hash.slice(1));
+  assert.equal(receipt.get("ticket"), ticket);
+  assert.equal(receipt.get("run"), submission.runId);
+  assert.equal(receipt.get("score"), "50");
+  assert.equal(receipt.get("place"), "1");
+  assert.deepEqual((await (await call()).json()).scores, [{ name: submission.name, score: 50 }]);
+  const board = await worker.fetch(new Request("https://worker.example/records"), env);
+  assert.equal(board.status, 200);
+  assert.match(await board.text(), /КОБА/);
+});
+
+test("replays a partial first level when the player exits through the pause menu", async () => {
+  const { call } = setup();
+  const result = await call({ ...submission, attempts: [{ end: 400, taps: [300], outcome: "exit" }] });
+  assert.equal(result.status, 201);
+  assert.deepEqual((await (await call()).json()).scores, [{ name: submission.name, score: 50 }]);
+});
+
+test("the current campaign saves the server-calculated time and action points", async () => {
+  const { call } = setup();
+  const proof = { ...submission, version: "runner-campaign-2", dungeon: 2,
+    attempts: [{ end: 400, taps: [300], outcome: "exit" }], chapter2: [], chapter3: [], chapter4: [] };
+  const result = await call(proof);
+  assert.equal(result.status, 201);
+  assert.equal((await result.json()).score, 83);
+  assert.equal((await call({ ...proof, chapter4: [{ end: 4, taps: [], outcome: "exit" }] })).status, 400);
+});
+
+test("rejects chapter two proof after a failed first level", async () => {
+  const { call } = setup();
+  const result = await call({ ...submission, chapter2: [{ end: 16, outcome: "exit", actions: [] }] });
+  assert.equal(result.status, 400);
+});
+
+test("previews and saves the player's place below the first ten, with ties in registration order", async () => {
+  const { call, sql } = setup();
+  const insert = sql.prepare("INSERT INTO scores (run_id, version, name, score, created_at) VALUES (?, ?, ?, ?, unixepoch())");
+  for (let n = 0; n < 10; n++) insert.run("old-" + n, submission.version, "old-" + n, 50);
+  const { name, ...proof } = submission;
+  const preview = await call(proof, "?preview=1");
+  assert.equal(preview.status, 200);
+  assert.deepEqual(await preview.json(), { place: 11, score: 50 });
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM scores").get().n, 10);
+  const result = await call(submission);
+  assert.equal(result.status, 201);
+  assert.deepEqual(await result.json(), { saved: true, place: 11, score: 50 });
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM scores").get().n, 11);
+  assert.deepEqual((await (await call()).json()).scores.map(row => row.name),
+    Array.from({ length: 10 }, (_, n) => "old-" + n));
+  assert.equal((await (await call(undefined, "?offset=0")).json()).more, true);
+  assert.deepEqual(await (await call(undefined, "?offset=10")).json(), { scores: [{ name, score: 50 }], more: false });
+  assert.deepEqual(await (await call(undefined, "?run=" + submission.runId)).json(), { name, place: 11, score: 50 });
+  assert.deepEqual(await (await call(submission)).json(), { saved: true, place: 11, score: 50 });
+});
+
+test("the public cutoff changes atomically while previous scores remain stored", async () => {
+  const { call, sql } = setup();
+  const insert = sql.prepare("INSERT INTO scores (run_id, version, name, score) VALUES (?, ?, ?, ?)");
+  for (let n = 0; n < 10; n++) insert.run("old-" + n, submission.version, "old-" + n, n);
+  const next = { ...submission, runId: "27ead397-a91f-4d81-a2d9-95d8aa3bad4a", name: "ГУК" };
+  const results = await Promise.all([call(submission), call(next), call(submission)]);
+  assert.deepEqual(results.map(result => result.status), [201, 201, 201]);
+  const { scores } = await (await call()).json();
+  assert.equal(scores.length, 10);
+  assert.deepEqual(scores.slice(0, 2), [{ name: "КОБА", score: 50 }, { name: "ГУК", score: 50 }]);
+  assert.equal(scores.at(-1).score, 2);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM scores").get().n, 12);
+});
+
+function playChuma(shouldTap = () => true, checkpoint) {
+  const opening = chumaOpening.createRun(chumaOpening.duration, { autoEntrance: true });
+  opening.advance(chuma.phases[0].start);
+  const game = chuma.create(1, opening.state.score, { interactive: true, checkpoint });
+  const actions = [];
+  for (let time = game.snapshot().time; time < chuma.phases.at(-1).end; time += .01) {
+    game.advance(time);
+    const state = game.snapshot();
+    if (state.failed) break;
+    if (state.pending && shouldTap(state) && game.tap(time)) actions.push([1, time]);
+    if (state.rotaryPrompt && !state.rotaryHeld && game.setRotaryHeld(true, time)) actions.push([2, time]);
+    game.takeEvents();
+  }
+  game.advance(chuma.phases.at(-1).end);
+  const state = game.snapshot();
+  return { state, proof: { end: state.time, outcome: state.failed ? "failed" : "complete", actions } };
+}
+
+test("replays Chuma points and a Koba checkpoint from player inputs", async () => {
+  const { replayChapter2 } = await import("./campaign-replay.mjs");
+  const first = playChuma(state => state.hero === "goblin");
+  assert.equal(first.state.hero, "koba");
+  assert.equal(first.state.failed, true);
+  const continued = playChuma(undefined, first.state.kobaCheckpoint);
+  assert.equal(continued.state.complete, true);
+  assert.deepEqual(replayChapter2([first.proof, continued.proof]), {
+    score: Math.max(first.state.score, continued.state.score),
+    cleared: true,
+  });
+  assert.equal(replayChapter2([{ ...first.proof, outcome: "complete" }]), null);
+});
+
+test("replays dungeon checkpoints with the original health and cumulative score", async () => {
+  const { replayChapter3 } = await import("./campaign-replay.mjs");
+  const initial = level3.createRun(chart);
+  const taps = chart.events.filter(event => ["mine", "guard"].includes(event.section) && event.action !== "run-under")
+    .map(event => event.hit - .04);
+  for (const tap of taps) initial.tap(tap);
+  initial.advance(chart.duration);
+  const failure = initial.frame();
+  assert.equal(failure.phase, "defeated");
+  assert.ok(initial.checkpoint.score > 0);
+  const continued = level3.createRun(chart, { checkpoint: initial.checkpoint });
+  const end = continued.frame().time + .1;
+  continued.advance(end);
+  const result = replayChapter3([
+    { end: failure.time, outcome: "failed", taps },
+    { end, outcome: "exit", taps: [] },
+  ]);
+  assert.deepEqual(result, { score: Math.max(failure.score, continued.frame().score), cleared: false });
+  assert.equal(replayChapter3([{ end, outcome: "exit", taps: [end, 0] }]), null);
+});
+
+test("replays the current dungeon chart with its own inputs and timing", async () => {
+  const { replayChapter3 } = await import("./campaign-replay.mjs");
+  const updatedChart = require("../level3/chart.js");
+  const updatedCore = require("../level3/core.js");
+  const run = updatedCore.createRun(updatedChart, { mode: "play" });
+  const taps = updatedChart.events.filter(event => event.section === "mine" && event.action !== "run-under")
+    .map(event => (event.inputStart ?? event.start) + .035);
+  for (const tap of taps) run.tap(tap);
+  const end = run.frame().time + .1;
+  run.advance(end);
+  const state = run.frame();
+  assert.equal(state.phase, "running");
+  assert.ok(state.score > 0);
+  assert.deepEqual(replayChapter3([{ end, taps, outcome: "exit" }], 2), { score: state.score, cleared: false });
+});
+
+test("replays the current dungeon's late boxing defeat with the current engine", async () => {
+  const { replayChapter3 } = await import("./campaign-replay.mjs");
+  const currentChart = require("../level3/chart.js");
+  const currentCore = require("../level3/core.js");
+  const run = currentCore.createRun(currentChart, { mode: "play" });
+  const taps = [];
+  for (let time = 0; time <= currentChart.duration; time += .01) {
+    run.advance(time);
+    const state = run.frame();
+    if (state.phase !== "running" || state.knockout?.winner === "opponent") break;
+    if (time < 100 && state.promptId && run.tap(time)) taps.push(time);
+    run.takeSignals();
+  }
+  const { time: end, score, knockout } = run.frame();
+  assert.equal(knockout.winner, "opponent");
+  assert.ok(end > 107);
+  assert.deepEqual(replayChapter3([{ end, taps, outcome: "failed" }], 2), { score, cleared: false });
+});
+
+test("saves the combined score of three verified levels without double counting continues", async () => {
+  const { call } = setup();
+  const runnerTaps = [
+    304, 576, 824, 909, 983, 1326, 1551, 1720, 1809, 1885, 1959, 2035, 2109, 2376,
+    2554, 2706, 2930, 3004, 3154, 3230, 3426, 3756, 4112, 4249, 4401, 4626, 4851, 5151,
+    5258, 5331, 5409, 5481, 5556, 5631, 5826, 5946, 6156, 6381, 6531, 6756, 6906, 7109,
+    7251, 7401, 7626, 7776, 7926, 8028, 8226, 8451, 8676, 8826, 8976, 9126, 9276, 9426,
+    9576, 9876, 9951, 10101, 10210, 10326, 10476, 10671, 10776, 11026, 11227, 11446, 11652,
+    12074, 12146, 12230, 12336, 12416, 12682, 12770, 12832, 12919, 13286, 13412, 13597,
+    13951, 14054, 14188, 14275, 14364, 14488, 14608, 14692, 14812, 14956, 15046, 15148,
+    15232, 15358, 15460, 15574, 15730, 15892, 16018, 16186, 16410, 16618,
+  ];
+  const lost = playChuma(state => state.hero === "goblin");
+  const continued = playChuma(undefined, lost.state.kobaCheckpoint);
+  const dungeonTaps = chart.events.filter(event => event.action !== "run-under").map(event => event.hit - .04);
+  const body = {
+    ...submission,
+    attempts: [{ end: globalThis.RankedRun.duration, taps: runnerTaps }],
+    chapter2: [lost.proof, continued.proof],
+    chapter3: [{ end: chart.duration, outcome: "complete", taps: dungeonTaps }],
+  };
+  assert.equal((await call({ ...body, chapter2: [lost.proof] })).status, 400);
+  assert.equal((await call(body)).status, 201);
+  assert.deepEqual((await (await call()).json()).scores, [{ name: submission.name, score: 23855 }]);
+
+  const campaign = {
+    ...body, runId: "3e560d2e-7eaa-4ca2-90da-6dc64a633f42",
+    version: "runner-campaign-2", dungeon: 2,
+    chapter3: [{ end: 2.1, outcome: "exit", taps: [] }], chapter4: [],
+  };
+  const current = await call(campaign);
+  assert.equal(current.status, 201);
+  const chumaPointsSinceContinue = continued.state.score - lost.state.kobaCheckpoint.score + 485;
+  assert.equal((await current.json()).score, chumaPointsSinceContinue + 21);
+});

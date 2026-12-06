@@ -157,7 +157,7 @@
       y: soldier.y - 15 * hop, hop, entering: false };
   }
 
-  function createRun(chart, { startTime = 0 } = {}) {
+  function createRun(chart, { startTime = 0, campaignScoring = false } = {}) {
     const checkpoints = chart.checkpoints ?? [];
     let nextCheckpoint = checkpoints.findIndex(mark => mark.time > startTime);
     if (nextCheckpoint === -1) nextCheckpoint = checkpoints.length;
@@ -227,12 +227,15 @@
       state.damageUntil = state.lives > 0 ? state.recoverAt + RESPAWN_GUARD : state.recoverAt;
     }
 
+    let lifeProgress = 0;
     function award(kind, base, object, precise = false) {
       state.streak++;
       state.best = Math.max(state.best, state.streak);
       const multiplier = state.streak >= 6 ? 3 : state.streak >= 3 ? 2 : 1;
-      const points = object.kind === "fireHoop" ? base : base * multiplier + (precise ? 10 : 0);
-      const previousMilestone = Math.floor(state.score / POINTS_PER_LIFE);
+      const lifePoints = object.kind === "fireHoop" ? base : base * multiplier + (precise ? 10 : 0);
+      const points = campaignScoring ? globalThis.CampaignScore.action(kind, base, precise) : lifePoints;
+      const previousMilestone = Math.floor(lifeProgress / POINTS_PER_LIFE);
+      lifeProgress += lifePoints;
       state.score += points;
       if (kind === "collect") state.photos++;
       if (kind === "shot" || kind === "punch") state.hits++;
@@ -242,7 +245,11 @@
       state.outcomes.set(object.id, outcome);
       if (object.kind === "fireHoop") state.hoopBonus = { points, time: state.time };
       events.push({ kind, points, precise, object, time: state.time });
-      const gained = Math.floor(state.score / POINTS_PER_LIFE) - previousMilestone;
+      grantExtraLives(previousMilestone);
+    }
+
+    function grantExtraLives(previousMilestone) {
+      const gained = Math.floor(lifeProgress / POINTS_PER_LIFE) - previousMilestone;
       if (gained > 0) {
         state.lives += gained;
         events.push({ kind: "extra-life", gained, time: state.time });
@@ -518,6 +525,10 @@
         const previous = state.time;
         state.time = Math.min(end, state.time + dt);
         if (state.time >= lastLifeCutAt) { state.phase = "lost"; return; }
+        if (campaignScoring && state.lives > 0) {
+          const points = globalThis.CampaignScore.time(state.time - startTime) - globalThis.CampaignScore.time(previous - startTime);
+          state.score += points;
+        }
         if (state.time >= state.recoverAt) {
           if (state.lives === 0 && lastLifeCutAt === Infinity) {
             state.phase = "lost";

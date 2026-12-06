@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import "../campaign-score.js";
+
+async function setup(fetch, localStorage = {}) {
+  const source = await readFile(new URL("../leaderboard.js", import.meta.url), "utf8");
+  Object.defineProperties(localStorage, {
+    getItem: { value: name => localStorage[name] ?? null },
+    setItem: { value: (name, value) => { localStorage[name] = value; } },
+    removeItem: { value: name => { delete localStorage[name]; } },
+  });
+  const elements = new Map();
+  const rows = [];
+  function element(selector) {
+    if (!elements.has(selector)) {
+      elements.set(selector, {
+        hidden: true, listeners: {}, dataset: {},
+        focus() {}, replaceChildren() { rows.length = 0; },
+        addEventListener(name, callback) { this.listeners[name] = callback; },
+        insertRow() {
+          const cells = [];
+          rows.push(cells);
+          return { dataset: {}, insertCell() { const cell = {}; cells.push(cell); return cell; } };
+        },
+      });
+    }
+    return elements.get(selector);
+  }
+  const window = {
+    RankedRun: { version: "runner-pilot-1" }, LeaderboardApiOrigin: "",
+    CampaignScore: globalThis.CampaignScore,
+    addEventListener() {},
+  };
+  runInNewContext(source, {
+    window, localStorage, document: { querySelector: element, addEventListener() {} },
+    navigator: { onLine: true }, crypto: { randomUUID: () => "visit" },
+    AbortController, setTimeout: () => 1, clearTimeout() {}, fetch,
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  window.GameLeaderboard.openBoard("Рекорды", () => {});
+  await settle();
+  return { element, rows, settle };
+}
+
+test("the records screen can retry a pending score while the public table still loads", async () => {
+  const key = "igrovaya.leaderboard.score.b407e5dc-4ad0-46bb-aa03-985bd5b14d29";
+  const record = { runId: key.split(".").at(-1), name: "КОБА" };
+  const localStorage = { [key]: JSON.stringify(record) };
+  let submissions = 0;
+  let available = false;
+  const fetch = async (path, options) => {
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions++;
+      return available ? Response.json({ saved: true, score: 50, place: 2 }) : Response.json({}, { status: 503 });
+    }
+    if (path === "/api/events") return Response.json({ saved: true });
+    return Response.json({ scores: [{ name: "ГУК", score: 100 }], more: false });
+  };
+  const { element, settle } = await setup(fetch, localStorage);
+  assert.equal(submissions, 1);
+  assert.ok(localStorage[key]);
+  assert.equal(element("#retry-leaderboard").hidden, false);
+  assert.match(element("#leaderboard-message").textContent, /на устройстве/);
+  available = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(submissions, 2);
+  assert.equal(localStorage[key], undefined);
+  assert.equal(JSON.parse(localStorage["igrovaya.leaderboard.personal"]).place, 2);
+});
+
+test("the game shows the same-origin table while the live request cannot connect", async () => {
+  const scores = Array.from({ length: 11 }, (_, rank) => ({ name: rank ? "Игрок" + rank : "Tester", score: 22455 - rank }));
+  const { element, rows } = await setup(async path => {
+    if (path === "./leaderboard-snapshot.json") return Response.json({ scores, updatedAt: new Date().toISOString() });
+    throw new TypeError("Live leaderboard is unreachable");
+  });
+  assert.equal(rows[0][1].textContent, "Tester");
+  assert.equal(rows[0][2].textContent, 22455);
+  assert.equal(rows.length, 10);
+  assert.match(element("#leaderboard-message").textContent, /копия таблицы/i);
+  element("#more-leaderboard").listeners.click();
+  assert.equal(rows.length, 11);
+});

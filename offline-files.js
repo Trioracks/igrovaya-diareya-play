@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "89633ca0655f7fbd",
+  "version": "b0376307e3822690",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -175,6 +175,8 @@ self.OFFLINE_BUNDLE = {
     "./assets/village-wagon.png",
     "./assets/village-wax.wav",
     "./assets/village-well.png",
+    "./campaign-score.css",
+    "./campaign-score.js",
     "./game-backgammon.js",
     "./game-castle-actors.js",
     "./game-chorus-scenes.js",

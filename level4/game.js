@@ -1,5 +1,4 @@
 (() => {
-  const duration = 14.4;
   const stage = document.querySelector('.stage');
   const canvas = document.querySelector('#scene');
   const ctx = canvas.getContext('2d');
@@ -7,6 +6,8 @@
   const track = document.querySelector('#track');
   const campaign = window.frameElement?.campaign;
   const campaignFlow = campaign?.flow;
+  const scoreValue = document.querySelector('#campaign-score-value');
+  const defeatScore = document.querySelector('#defeat-score');
   if (campaignFlow) document.documentElement.dataset.campaign = 'true';
   const crashHit = document.querySelector('#crash-hit');
   const crashMetal = document.querySelector('#crash-metal');
@@ -37,12 +38,13 @@
   const error = document.querySelector('#error');
   const clock = window.RunnerCore.createSongClock();
   const engine = window.Level4Engine.create();
-  const { contact, potholes, chain, kick, traffic, createRide } = window.Level4Ride;
+  const { contact, potholes, chain, kick, traffic, createRide, duration, terminalOutcome } = window.Level4Ride;
   const directions = new Set();
   let state = 'loading';
   let steering = 0;
   let lastFrame = 0;
   let idleHandle = 0;
+  let frameHandle = 0;
   let shownTime = 0;
   let engineReady = false;
   let engineActive = false;
@@ -54,6 +56,8 @@
   let heardRivalImpact = false;
   let heardRivalLanding = false;
   let ride = createRide();
+  let scoreTaps = [];
+  let attemptRecorded = false;
 
   crashHit.volume = .64;
   crashHit.playbackRate = 2.2;
@@ -73,10 +77,28 @@
   function setState(next) {
     state = next;
     stage.dataset.state = next;
-    startPanel.hidden = next !== 'ready' && next !== 'loading';
+    startPanel.hidden = !['ready', 'loading', 'paused'].includes(next);
+    startButton.textContent = next === 'paused' ? 'Продолжить' : 'Поехали';
     replayButton.hidden = next !== 'complete';
     exitButton.hidden = !campaignFlow || next === 'ending';
     lossPanel.hidden = next !== 'defeat';
+    scoreValue.parentElement.hidden = !['running', 'paused', 'defeat', 'complete'].includes(next);
+  }
+
+  function scoreAt(time) {
+    return window.CampaignScore.time(time);
+  }
+
+  function showScore(time) {
+    const local = scoreAt(time);
+    const value = String(campaignFlow?.score?.(4, local) ?? local).padStart(4, '0');
+    if (scoreValue.textContent !== value) scoreValue.textContent = value;
+  }
+
+  function recordAttempt(outcome) {
+    if (!campaignFlow || attemptRecorded) return;
+    campaignFlow.attempt?.(4, { end: shownTime, outcome, taps: scoreTaps }, scoreAt(shownTime));
+    attemptRecorded = true;
   }
 
   function hushEngine() {
@@ -156,6 +178,7 @@
 
   function draw(time, weatherTime = time) {
     shownTime = time;
+    showScore(time);
     const motion = ride.at(time);
     window.Level4Street.draw(ctx, time, steering, motion);
     window.Level4Street.mirror(mirrorLeft, time, motion, -1);
@@ -210,34 +233,27 @@
     lastFrame = wall;
     const target = Number(directions.has('ArrowRight')) - Number(directions.has('ArrowLeft'));
     steering += (target - steering) * (1 - Math.exp(-elapsed * 8));
-    if (track.currentTime >= duration || track.ended) {
-      track.pause();
-      const motion = draw(duration, wall / 1000);
-      if (campaignFlow) {
-        if (motion.cannotRide) {
-          loseRide();
-        } else {
-          setState('ending');
-          campaign.telemetry?.('campaign_clear');
-          campaignFlow.end('Game Clear');
-        }
-        return;
-      }
-      setState('complete');
-      return;
-    }
+    const ended = track.currentTime >= duration || track.ended;
     const moving = !track.paused && !track.seeking && track.readyState >= 2;
-    const time = clock.read(track.currentTime, wall / 1000, track.playbackRate, moving);
-    const motion = draw(Math.min(time, duration), wall / 1000);
-    if (campaignFlow && motion.cannotRide && motion.crash?.age >= motion.crash.landAge + .22) {
-      loseRide();
-      return;
+    const time = ended ? duration : Math.min(duration,
+      Math.max(shownTime, clock.read(track.currentTime, wall / 1000, track.playbackRate, moving)));
+    const motion = draw(time, wall / 1000);
+    const outcome = campaignFlow ? terminalOutcome(time, motion) : ended ? 'complete' : null;
+    if (!outcome) {
+      frameHandle = requestAnimationFrame(frame);
+    } else {
+      track.pause();
+      recordAttempt(outcome);
+      if (outcome === 'failed') loseRide();
+      else if (campaignFlow) {
+        setState('ending');
+        campaign.telemetry?.('campaign_clear');
+        campaignFlow.end('Game Clear');
+      } else setState('complete');
     }
-    requestAnimationFrame(frame);
   }
 
   function loseRide() {
-    track.pause();
     campaign.telemetry?.('stage4_death');
     if (campaignFlow.remaining() === 0) {
       setState('ending');
@@ -245,8 +261,41 @@
       return;
     }
     continuesLeft.value = String(campaignFlow.remaining()).padStart(2, '0');
+    defeatScore.value = scoreValue.textContent;
     setState('defeat');
     retryButton.focus();
+  }
+
+  function pauseRide() {
+    if (state !== 'running') return;
+    cancelAnimationFrame(frameHandle);
+    track.pause();
+    directions.clear();
+    rhythmButton.hidden = true;
+    setState('paused');
+    startButton.focus({ preventScroll: true });
+  }
+
+  function playFrames() {
+    lastFrame = performance.now();
+    clock.reset(track.currentTime, lastFrame / 1000);
+    setState('running');
+    if (document.hidden) pauseRide();
+    else frameHandle = requestAnimationFrame(frame);
+  }
+
+  async function resumeRide() {
+    setState('resuming');
+    error.hidden = true;
+    try {
+      await track.play();
+      if (state === 'resuming') playFrames();
+    } catch {
+      if (state !== 'resuming') return;
+      setState('paused');
+      error.hidden = false;
+      startButton.focus({ preventScroll: true });
+    }
   }
 
   async function start() {
@@ -255,9 +304,6 @@
     cancelAnimationFrame(idleHandle);
     setState('starting');
     error.hidden = true;
-    steering = 0;
-    shownTime = 0;
-    ride = createRide();
     heardImpact = null;
     heardLanding = false;
     heardSwing = false;
@@ -275,34 +321,45 @@
       await track.play();
       if (state !== 'starting') return;
       if (retry) campaignFlow.consume();
+      steering = 0;
+      shownTime = 0;
+      ride = createRide();
+      scoreTaps = [];
+      attemptRecorded = false;
+      showScore(0);
       if (campaignFlow) campaign.telemetry?.(retry ? 'stage4_continue' : 'stage4_start');
-      lastFrame = performance.now();
-      clock.reset(track.currentTime, lastFrame / 1000);
-      setState('running');
-      requestAnimationFrame(frame);
+      playFrames();
     } catch {
       if (state !== 'starting') return;
       setState(retry ? 'defeat' : 'ready');
-      draw(0);
+      if (!retry) draw(0);
       idleHandle = requestAnimationFrame(idleSnow);
       error.hidden = false;
       (retry ? retryButton : startButton).focus();
     }
   }
 
-  startButton.addEventListener('click', start);
+  startButton.addEventListener('click', () => {
+    if (state === 'paused') void resumeRide();
+    else void start();
+  });
   replayButton.addEventListener('click', start);
   retryButton.addEventListener('click', () => {
     if (state === 'defeat') void start();
   });
   exitButton.addEventListener('click', () => {
+    if (!campaignFlow || state === 'ending') return;
+    cancelAnimationFrame(frameHandle);
     track.pause();
+    recordAttempt('exit');
     setState('ending');
     campaign.telemetry?.('stage4_exit');
     campaignFlow.end('Итог забега');
   });
   function tap() {
-    if (state === 'running' && ride.tap(shownTime)) rhythmButton.hidden = true;
+    if (state !== 'running' || !ride.tap(shownTime)) return;
+    if (campaignFlow) scoreTaps.push(shownTime);
+    rhythmButton.hidden = true;
   }
   function primaryTap(event) {
     if (state !== 'running' || !event.isPrimary || event.button !== 0) return;
@@ -321,7 +378,7 @@
     soundButton.setAttribute('aria-label', track.muted ? 'Включить звук' : 'Выключить звук');
   });
   track.addEventListener('pause', hushEngine);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hushEngine(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRide(); });
 
   window.addEventListener('keydown', event => {
     const focus = document.activeElement;

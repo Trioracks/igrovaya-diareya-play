@@ -7,10 +7,12 @@
   const ctx = overlay.getContext("2d");
   const campaignFrame = window.frameElement?.id === "chuma-campaign" ? window.frameElement : null;
   const campaignFlow = campaignFrame?.campaignFlow;
+  const scoreHud = document.querySelector("#campaign-score-value");
   let campaignStarted = false;
   let campaignFinished = false;
   let scoreActions = [];
   let attemptRecorded = false;
+  let scoreStart = 0;
   function campaignEvent(kind) {
     if (interactive && !campaignFinished) campaignFrame?.campaignTelemetry?.(kind);
   }
@@ -18,8 +20,25 @@
   function recordAttempt(outcome) {
     if (!campaignFlow || !interactive || !campaignStarted || attemptRecorded) return;
     const state = perfect?.snapshot() ?? run.state;
-    campaignFlow.attempt(2, { end: state.time, outcome, actions: scoreActions }, state.score);
+    campaignFlow.attempt(2, { end: state.time, outcome, actions: scoreActions }, localScore(state));
     attemptRecorded = true;
+  }
+
+  function localScore(state) {
+    const scale = run.timeline[4].start / level.prologue.landAt;
+    const elapsed = music.toMusic(state.time / scale) * scale - scoreStart;
+    return state.score + CampaignScore.time(elapsed);
+  }
+
+  function scoreText(state) {
+    const points = localScore(state);
+    return String(campaignFlow?.score(2, points) ?? points).padStart(4, "0");
+  }
+
+  function showScore(state) {
+    if (scoreHud.parentElement.hidden) return;
+    const value = scoreText(state);
+    if (scoreHud.textContent !== value) scoreHud.textContent = value;
   }
 
   function scoreAction(kind, time) {
@@ -109,6 +128,7 @@
     resultPanel.hidden = status !== "result";
     defeatPanel.hidden = status !== "defeat";
     pauseButton.hidden = status !== "running";
+    scoreHud.parentElement.hidden = !interactive || !["running", "paused", "dying"].includes(status);
     if (status !== "running") tapHint.hidden = true;
   }
 
@@ -612,8 +632,7 @@
     shotHistory.takeEvents();
   }
 
-  function paintPerfect() {
-    const s = perfect.snapshot();
+  function paintPerfect(s) {
     if (defeat) s.damageAge+=defeat.age;
     if (inputHold) s.shotAge = Math.max(s.shotAge, (performance.now()-lastShotFrame)/1000);
     stage.dataset.cue = s.id;
@@ -739,10 +758,13 @@
   function paint() {
     if (perfect) {
       stage.dataset.opening = "true";
-      paintPerfect();
+      const state = perfect.snapshot();
+      showScore(state);
+      paintPerfect(state);
       return;
     }
     const state = run.snapshot();
+    showScore(state);
     stage.dataset.cue = state.intro ? "intro" : "route";
     stage.dataset.hero = state.hero;
     stage.dataset.health = state.health[state.hero]*20;
@@ -865,7 +887,7 @@
       telemetry: kind => campaignFrame?.campaignTelemetry?.(kind),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=chapter-three";
+    dungeon.src = "level3/index.html?v=campaign-score-2";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {
@@ -904,9 +926,7 @@
     const stageTitle={L07:"Лифт пройден",F04E:"Лестница открыта",F06C:"Шестой этаж",A601G:"На кухне",B11:"Эстафета у Кобы",S10:"Уровень пройден"};
     document.querySelector("#result").textContent = openingPreview ? "Подъезд пройден"
       : stageTitle[finalCue] ?? (run.state.result === "victory" ? "Пир окончен" : "Фрагмент пройден");
-    document.querySelector("#score").textContent = interactive && result
-      ? `Очки ${result.score} · Вовремя ${result.tapCount} · Пропущено ${result.missedCount}`
-      : "Очки: " + (result?.score ?? run.state.score);
+    document.querySelector("#score").textContent = "SCORE " + scoreText(result ?? run.state);
     if(performanceLog?.frames.length) {
       const report=values=>{
         if (!values.length) return null;
@@ -953,7 +973,7 @@
           campaignFlow.end("Game Over");
           return;
         }
-        stage.querySelector("#defeat-score").textContent=result.score;
+        stage.querySelector("#defeat-score").textContent = scoreText(result);
         const remaining = stage.querySelector("#defeat-continues");
         remaining.hidden = !campaignFlow;
         if (campaignFlow) remaining.querySelector("strong").textContent = String(campaignFlow.remaining()).padStart(2, "0");
@@ -1028,6 +1048,7 @@
       if (restart) {
         scoreActions = [];
         attemptRecorded = false;
+        scoreStart = 0;
         track.volume=masterVolume;
         inputHold = false;
         const checkpoint=continueRun && defeat?.hero==="koba" ? defeat.checkpoint : undefined;
@@ -1047,12 +1068,13 @@
           performanceLog.scenes.clear();
           performanceLog.slow=null;
         }
-        run = level.createRun(level.duration, { autoEntrance:true });
+        run = level.createRun(level.duration, { autoEntrance:true, campaignScoring: true });
         if (checkpoint) {
           const scale=run.timeline[4].start/level.prologue.landAt;
           const from=music.toStory(music.handover)*scale;
-          seedStory(from,scale,checkpoint);
-          track.currentTime=music.handover*scale;
+          seedStory(from,scale,{ ...checkpoint, score: 0 });
+          scoreStart = music.handover * scale;
+          track.currentTime = scoreStart;
         } else if (inspectPhase && !continueRun) {
           if(previousState!=="inspect") seedInspection();
           track.currentTime = music.toMusic(inspectionTime());

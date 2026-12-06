@@ -6,24 +6,27 @@
   <meta name="theme-color" content="#100b0b">
   <title>Dungeon Rap · Игровая Диарея</title>
   <link rel="stylesheet" href="level3.css">
+  <link rel="stylesheet" href="../campaign-score.css">
   <link rel="preload" as="image" href="assets/materials.png">
   <link rel="preload" as="image" href="assets/runner-goblin.png">
   <link rel="preload" as="image" href="assets/mine-set.png">
-  <script defer src="../game-core.js"></script>
+  <script defer src="../game-core.js?v=campaign-score-2"></script>
+  <script defer src="../campaign-score.js"></script>
   <script defer src="../chuma-defeat.js"></script>
   <script defer src="chart.js"></script>
-  <script defer src="core.js"></script>
+  <script defer src="core.js?v=campaign-score-2"></script>
   <script defer src="runner-sprites.js"></script>
   <script defer src="guard-sprites.js"></script>
   <script defer src="runner-world.js"></script>
   <script defer src="runner-view.js"></script>
   <script defer src="boxing-view.js"></script>
   <script defer src="audio.js"></script>
-  <script defer src="game.js"></script>
+  <script defer src="game.js?v=campaign-score-2"></script>
 </head>
 <body>
   <main class="stage" data-state="ready" aria-label="Уровень 3 — Dungeon Rap">
     <canvas id="scene" width="384" height="216" aria-label="Игровая сцена"></canvas>
+    <div class="campaign-score" hidden><span>SCORE</span><strong id="campaign-score-value">0000</strong></div>
     <button class="tap" id="tap" aria-label="TAP" type="button" hidden></button>
     <button class="pause" id="pause" aria-label="Пауза" title="Пауза" type="button" hidden><span aria-hidden="true"></span></button>
     <section class="veil launch" id="launch-panel" aria-labelledby="title">
@@ -50,7 +53,7 @@
     <section class="veil defeat" id="defeat-panel" aria-labelledby="defeat-title" hidden>
       <div class="panel overlay-card">
         <h2 id="defeat-title">Нокаут</h2>
-        <p class="result-line">Очки <output id="defeat-score">000000</output></p>
+        <p class="result-line">SCORE <output id="defeat-score">0000</output></p>
         <p class="result-line" id="defeat-continues" hidden>Continues <output id="continues-left">03</output></p>
         <div class="actions">
           <button type="button" id="continue">Continue</button>
@@ -61,7 +64,7 @@
     <section class="veil result" id="result-panel" aria-labelledby="result-title" hidden>
       <div class="panel overlay-card">
         <h2 id="result-title">Уровень пройден!</h2>
-        <p class="result-line">Очки <output id="result-score">000000</output></p>
+        <p class="result-line">SCORE <output id="result-score">0000</output></p>
         <button type="button" id="replay">Ещё раз</button>
         <a href="../index.html">Главное меню</a>
       </div>

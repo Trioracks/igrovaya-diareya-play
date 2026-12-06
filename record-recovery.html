@@ -12,6 +12,7 @@
     form { margin: 0 0 .75rem; }
   </style>
   <script src="leaderboard-config.js"></script>
+  <script src="campaign-score.js"></script>
 </head>
 <body>
   <main>
@@ -41,7 +42,9 @@
           if (receipt.get("status") === "201" && receipt.get("run") === request.runId &&
               receipt.has("score") && Number.isSafeInteger(score) && score >= 0 &&
               Number.isSafeInteger(place) && place > 0) {
-            localStorage.setItem(prefix + "personal", JSON.stringify({ runId: request.runId, place, score }));
+            const candidate = { runId: request.runId, name: request.name, place, score };
+            const previous = JSON.parse(localStorage.getItem(prefix + "personal"));
+            localStorage.setItem(prefix + "personal", JSON.stringify(CampaignScore.best(previous, candidate)));
             localStorage.removeItem(prefix + "score." + request.runId);
             localStorage.removeItem(prefix + "rejected." + request.runId);
             status.textContent = "Рекорд опубликован. Место " + place + " · Очки " + score + ".";
@@ -81,7 +84,7 @@
           form.addEventListener("submit", event => {
             try {
               const ticket = crypto.randomUUID();
-              sessionStorage.setItem(ticketKey, JSON.stringify({ ticket, runId: score.runId }));
+              sessionStorage.setItem(ticketKey, JSON.stringify({ ticket, runId: score.runId, name: score.name }));
               token.value = ticket;
               submit.disabled = true;
             } catch {

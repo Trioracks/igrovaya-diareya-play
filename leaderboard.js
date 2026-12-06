@@ -2,9 +2,12 @@
   "use strict";
   const prefix = "igrovaya.leaderboard.";
   const pageSize = 10;
-  const { version, toTick } = window.RankedRun;
+  const { toTick, version: legacyVersion } = window.RankedRun;
+  const version = window.CampaignScore?.version ?? legacyVersion;
   const origin = window.LeaderboardApiOrigin;
   const scoreLabel = document.querySelector("#submit-score");
+  const personalLabel = document.querySelector("#personal-score-label");
+  const personalName = document.querySelector("#personal-score-name");
   const placeLabel = document.querySelector("#player-place");
   const scoreValue = document.querySelector("#submit-score-value");
   const board = document.querySelector("#leaderboard");
@@ -155,7 +158,8 @@
         deliveryError = "";
         let personal;
         if (saved && Number.isSafeInteger(result.place)) {
-          personal = { runId: score.runId, place: result.place, score: result.score };
+          const candidate = { runId: score.runId, name: score.name, place: result.place, score: result.score };
+          personal = window.CampaignScore.best(read("personal"), candidate);
           write("personal", personal);
         }
         const resultText = saved ? "Результат сохранён" : "Сервер не смог подтвердить результат";
@@ -223,6 +227,7 @@
 
   function startAttempt(checkpoint) {
     if (!session) return;
+    resetScores();
     session.attempt++;
     session.taps = [];
     session.checkpoint = checkpoint;
@@ -231,7 +236,7 @@
   }
 
   function start() {
-    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, score: 0, attempts: [], chapter2: [], chapter3: [] };
+    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, attempts: [], chapter2: [], chapter3: [], chapter4: [] };
     startAttempt();
   }
 
@@ -264,19 +269,25 @@
       session.attempts.push({ end, taps: taps.filter(tick => tick <= end),
         ...(checkpoint && { checkpoint }), ...(outcome && { outcome }) });
     }
-    session.score = Math.max(session.score, state.score);
+    session.scores[1] = state.score;
     record(reason, state.time);
   }
 
   function chapterAttempt(level, attempt, score) {
     if (!session || !Number.isSafeInteger(score) || score < 0) return;
     const attempts = session["chapter" + level];
-    if (attempts && attempts.length < 4) attempts.push({ attempt, score });
+    if (attempts && attempts.length < 4) {
+      attempts.push(attempt);
+      session.scores[level] = score;
+    }
   }
 
-  function totalScore() {
-    return session ? session.score + Math.max(0, ...session.chapter2.map(item => item.score)) +
-      Math.max(0, ...session.chapter3.map(item => item.score)) : 0;
+  function resetScores() {
+    if (session) session.scores = [0, 0, 0, 0, 0];
+  }
+
+  function currentScore(level, points) {
+    return (session?.scores.slice(1, level).reduce((sum, score) => sum + score, 0) ?? 0) + points;
   }
 
   function renderBoard() {
@@ -287,16 +298,19 @@
     for (let index = 0; index < Math.max(pageSize, screen.scores.length); index++) {
       const entry = screen.scores[index];
       const row = list.insertRow();
-      if ((screen.submitted || screen.personal) && screen.place === index + 1) row.dataset.player = "";
+      if (!screen.snapshot && (screen.submitted || screen.personal) && screen.place === index + 1) row.dataset.player = "";
       row.insertCell().textContent = String(index + 1).padStart(2, "0");
       row.insertCell().textContent = entry?.name ?? "—";
       row.insertCell().textContent = entry?.score ?? "—";
     }
     if (personal) {
       scoreValue.textContent = String(personal.score);
-      placeLabel.textContent = Number.isSafeInteger(screen.place) ? String(screen.place)
+      const lastKnown = screen.personal && (!navigator.onLine || screen.placeFailed);
+      placeLabel.textContent = Number.isSafeInteger(screen.place) ? String(screen.place) + (lastKnown ? " (последнее известное)" : "")
         : screen.checkingPlace ? "считаем…" : "уточнится онлайн";
     }
+    personalLabel.hidden = !screen.personal;
+    personalName.textContent = screen.personal?.name ?? "";
     nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
     skipButton.textContent = canEnter ? "Пропустить" : "В меню";
     retryButton.hidden = !screen.failed && !screen.placeFailed && !pending;
@@ -372,17 +386,21 @@
     if (!current || !(current.proposal || current.personal) ||
         current.checkingPlace || current.submitted || !navigator.onLine) return;
     current.checkingPlace = true;
+    const runId = current.personal?.runId;
     renderBoard();
     try {
       const response = current.proposal ? await send("scores?preview=1", current.proposal.proof)
-        : await send("scores?run=" + encodeURIComponent(current.personal.runId));
+        : await send("scores?run=" + encodeURIComponent(runId));
       if (!response.ok) throw new Error("Place unavailable");
       const result = await response.json();
       if (!Number.isSafeInteger(result.place) || !Number.isSafeInteger(result.score)) throw new Error("Incomplete rank");
-      if (!current.submitted) {
+      if (!current.submitted && (current.proposal || current.personal.runId === runId)) {
         current.place = result.place;
         if (current.proposal) current.proposal.score = result.score;
-        else Object.assign(current.personal, result);
+        else {
+          Object.assign(current.personal, result);
+          if (read("personal")?.runId === runId) write("personal", current.personal);
+        }
       }
       current.placeFailed = false;
     } catch { current.placeFailed = true; }
@@ -411,9 +429,8 @@
   function offer(heading, complete) {
     let proposal;
     if (session?.attempts.length) {
-      const { runId, attempts, chapter2, chapter3 } = session;
-      proposal = { score: totalScore(), proof: { runId, version, dungeon: 2, attempts,
-        chapter2: chapter2.map(item => item.attempt), chapter3: chapter3.map(item => item.attempt) } };
+      const { runId, attempts, chapter2, chapter3, chapter4 } = session;
+      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 2, attempts, chapter2, chapter3, chapter4 } };
     }
     openBoard(heading, complete, proposal);
   }
@@ -473,7 +490,7 @@
     if (!document.hidden) void flush();
   });
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
-  window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, offer, openBoard, closeBoard, record, toTick,
+  window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,
     get modalOpen() { return !board.hidden; } };
   queueEvent(crypto.randomUUID(), { seq: 1, attempt: 1, at: 0, kind: "visit", cause: null, value: null });
   void flush();

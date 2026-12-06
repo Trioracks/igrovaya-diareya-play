@@ -7,6 +7,7 @@
   <title>Чума во время пира · Игровая Диарея</title>
   <link rel="stylesheet" href="chuma.css?v=chapter-three">
   <link rel="stylesheet" href="game-continue.css">
+  <link rel="stylesheet" href="campaign-score.css">
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
   <link rel="stylesheet" href="game-viewport.css?v=landscape">
   <link rel="preload" as="image" href="assets/chuma-actors.png">
@@ -16,10 +17,11 @@
   <link rel="preload" as="image" href="assets/chuma-opening-hands.png">
   <link rel="preload" as="image" href="assets/chuma-foyer-concierge.png">
   <link rel="preload" as="image" href="assets/chuma-foyer-demon.png">
-  <script defer src="game-core.js?v=encounters"></script>
+  <script defer src="game-core.js?v=campaign-score-2"></script>
+  <script defer src="campaign-score.js"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="chuma-map.js"></script>
-  <script defer src="chuma-level.js"></script>
+  <script defer src="chuma-level.js?v=campaign-score-2"></script>
   <script defer src="chuma-view.js?v=flight-audio"></script>
   <script defer src="chuma-images.js"></script>
   <script defer src="chuma-art.js"></script>
@@ -50,12 +52,13 @@
   <script defer src="chuma-opening.js"></script>
   <script defer src="game-viewport.js?v=landscape"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
-  <script defer src="chuma-game.js?v=chapter-three"></script>
+  <script defer src="chuma-game.js?v=campaign-score-2"></script>
 </head>
 <body>
   <main class="stage game-viewport" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
     <canvas id="world" width="384" height="216" aria-hidden="true"></canvas>
     <canvas id="overlay" width="384" height="216" tabindex="-1" aria-label="Игровая сцена. Нажми на экран или пробел при подсказке. Escape — пауза."></canvas>
+    <div class="campaign-score" hidden><span>SCORE</span><strong id="campaign-score-value">0000</strong></div>
     <button class="tap-hint" id="tap-hint" type="button" hidden>
       <span class="tap-hand" aria-hidden="true"></span><span id="tap-label">TAP</span>
     </button>
@@ -97,7 +100,7 @@
       <div class="continue-menu">
         <h2 id="defeat-title">Жизни закончились</h2>
         <div class="continue-stats">
-          <p><span>Очки</span><strong id="defeat-score"></strong></p>
+          <p><span>Score</span><strong id="defeat-score"></strong></p>
           <p id="defeat-continues" hidden><span>Continues</span><strong>03</strong></p>
         </div>
         <div class="continue-options">

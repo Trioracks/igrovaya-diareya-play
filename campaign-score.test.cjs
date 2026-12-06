@@ -1,0 +1,46 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+require("./campaign-score.js");
+require("./game-core.js");
+require("./level.js");
+
+test("the first level advances the score by one point per tenth of a second after spawn", () => {
+  const { RunnerCore, FirstLevel } = globalThis;
+  const run = RunnerCore.createRun(FirstLevel.makeLevel(), { startTime: 0.13, campaignScoring: true });
+  run.advance(0.229);
+  assert.equal(run.state.score, 0);
+  run.advance(0.23);
+  assert.equal(run.state.score, 1);
+  run.advance(0.33);
+  assert.equal(run.state.score, 2);
+  run.advance(1.12);
+  assert.equal(run.state.score, 9);
+  run.advance(1.13);
+  assert.equal(run.state.score, 10);
+  run.advance(2.13);
+  assert.equal(run.state.score, 20);
+});
+
+test("coins pay 100 and a series never multiplies campaign scoring", () => {
+  const { action } = require("./campaign-score.js");
+  assert.equal(action("coin", 60, false), 100);
+  assert.equal(action("clear", 50, false), 50);
+  assert.equal(action("clear", 50, true), 60);
+});
+
+test("chapters carry the score forward and a Continue discards every previous point", () => {
+  const { total } = require("./campaign-score.js");
+  assert.equal(total([{ attempts: 1, score: 120 }, { attempts: 1, score: 40 }]), 160);
+  assert.equal(total([
+    { attempts: 1, score: 120 }, { attempts: 2, score: 10 },
+    { attempts: 0, score: 0 }, { attempts: 1, score: 40 },
+  ]), 50);
+});
+
+test("the browser keeps its best named run and refreshes the place of that run", () => {
+  const { best } = require("./campaign-score.js");
+  const original = { runId: "first", name: "Tester", score: 22455, place: 2 };
+  assert.deepEqual(best(original, { runId: "later", name: "Tester", score: 9500, place: 7 }), original);
+  assert.deepEqual(best(original, { runId: "first", score: 22455, place: 4 }), { ...original, place: 4 });
+  assert.equal(best(original, { runId: "better", name: "Игрок", score: 25000, place: 1 }).runId, "better");
+});

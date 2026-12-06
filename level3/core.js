@@ -38,7 +38,8 @@
     let hearts = FULL_HEARTS;
     let gukHP = options.checkpoint?.gukHP ?? FULL_HEALTH;
     let opponentHP = FULL_HEALTH;
-    let bonusScore = options.checkpoint?.score ?? 0;
+    const campaignScoring = options.campaignScoring === true;
+    let bonusScore = campaignScoring ? 0 : options.checkpoint?.score ?? 0;
     const startTime = time;
     const introStart = sections.find(item => item.id === 'intro')?.start ?? duration;
 
@@ -59,6 +60,7 @@
     let queuedSignals = [];
 
     function totalScore() {
+      if (campaignScoring) return bonusScore + root.CampaignScore.time(time - startTime);
       const travelled = Math.max(0, Math.min(introStart, time) - startTime);
       return bonusScore + Math.floor(travelled * 12 + TIME_EPSILON);
     }

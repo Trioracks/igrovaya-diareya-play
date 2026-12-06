@@ -1,6 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { contact, potholes, chain, kick, traffic, createRide, speed, travel } = require('./ride.js');
+const { contact, potholes, chain, kick, traffic, createRide, speed, travel, duration, terminalOutcome } = require('./ride.js');
+
+test('the ride outcome is replayable at the time of exit, defeat or completion', () => {
+  const failed = createRide();
+  assert.equal(terminalOutcome(9, failed.at(9)), null);
+  assert.equal(terminalOutcome(10, failed.at(10)), 'failed');
+  assert.equal(terminalOutcome(11, failed.at(11)), 'failed');
+  assert.equal(terminalOutcome(duration, failed.at(duration)), 'failed');
+
+  const clear = createRide();
+  for (const time of [contact - .20, ...potholes.map(hole => hole.beat), chain.beat, kick.beat, ...traffic.map(car => car.beat)]) {
+    assert.equal(clear.tap(time), true);
+  }
+  assert.equal(terminalOutcome(duration - .01, clear.at(duration - .01)), null);
+  assert.equal(terminalOutcome(duration, clear.at(duration)), 'complete');
+});
 
 test('Filya starts in the right lane and the street reaches triple the old pace', () => {
   const ride = createRide();

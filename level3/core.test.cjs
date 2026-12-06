@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+require('../campaign-score.js');
 const { createRun, boxingDamage, boxingDefeat } = require('./core.js');
 
 const sections = ['mine', 'turn', 'rot', 'intro', 'bulldog', 'doberman', 'efim', 'victory']
@@ -29,6 +30,24 @@ test('cues only accept one tap within their input window', () => {
   assert.equal(run.frame().hearts, 2);
   assert.equal(run.frame().results.log, 'success');
   assert.equal(run.frame().results.spikes, 'miss');
+});
+
+test('campaign scoring resets checkpoint points, keeps health and scores active time in every section', () => {
+  const boxing = createRun(chart, {
+    checkpoint: { section: 'bulldog', score: 420, gukHP: 75 },
+    campaignScoring: true,
+  });
+  assert.equal(boxing.frame().score, 0);
+  assert.equal(boxing.frame().gukHP, 75);
+  boxing.advance(41.25);
+  assert.equal(boxing.frame().score, 12);
+
+  const runner = createRun(chart, {
+    checkpoint: { section: 'rot', score: 420, gukHP: 75 },
+    campaignScoring: true,
+  });
+  hit(runner, runnerEvents[3]);
+  assert.equal(runner.frame().score, 128);
 });
 
 test('the dash and jump are independent windows', () => {

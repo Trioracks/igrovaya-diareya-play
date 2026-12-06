@@ -1,5 +1,6 @@
 
-(() => {
+(root => {
+  const duration = 14.4;
   const contact = 3.07;
   const buildUp = .66;
   const playerDepth = 11;
@@ -269,7 +270,13 @@
     return { at, tap };
   }
 
-  const exported = { contact, potholes, chain, kick, traffic, playerDepth, createRide, speed, travel };
+  function terminalOutcome(time, motion) {
+    const crash = motion.crash;
+    if (motion.cannotRide && (time >= duration || !crash || crash.age >= crash.landAge + .22)) return 'failed';
+    return time >= duration ? 'complete' : null;
+  }
+
+  const exported = { contact, potholes, chain, kick, traffic, playerDepth, createRide, speed, travel, duration, terminalOutcome };
   if (typeof module !== 'undefined') module.exports = exported;
-  else window.Level4Ride = exported;
-})();
+  root.Level4Ride = exported;
+})(globalThis);

@@ -1,0 +1,204 @@
+import { replayChapter1, replayChapter2, replayChapter3, replayChapter4 } from "./campaign-replay.mjs";
+import { recordBridge } from "./record-bridge.mjs";
+import { recordsPage } from "./records-page.mjs";
+
+const { version, duration } = globalThis.RankedRun;
+const campaignScore = globalThis.CampaignScore;
+const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+const firstLevelEvents = new Set([
+  "start", "zone", "damage", "fall", "death", "continue", "restart", "clear", "exit", "game_over", "quit",
+]);
+const secondLevelEvents = new Set(["stage2_start", "stage2_death", "stage2_continue", "stage2_exit", "stage2_clear"]);
+const thirdLevelEvents = new Set(["stage3_start", "stage3_death", "stage3_continue", "stage3_exit", "stage3_clear", "campaign_clear"]);
+const fourthLevelEvents = new Set(["stage4_start", "stage4_continue", "stage4_death", "stage4_exit", "stage4_clear"]);
+const bodyLimit = 65_536;
+const boardSize = 10;
+const ranking = "score DESC, created_at, rowid";
+
+function integer(value, min, max) {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+async function readBody(request, type, limit) {
+  if (!request.headers.get("content-type")?.startsWith(type) || !request.body) throw new Error("Unexpected body");
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let length = 0;
+  let contents = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > limit) {
+      void reader.cancel();
+      throw new Error("Request too large");
+    }
+    contents += decoder.decode(value, { stream: true });
+  }
+  return contents + decoder.decode();
+}
+
+function validAttempt(attempt) {
+  if (!attempt || (attempt.outcome !== undefined && attempt.outcome !== "exit") ||
+      !integer(attempt.end, attempt.outcome === "exit" ? 0 : 1, duration) ||
+      !Array.isArray(attempt.taps) || attempt.taps.length > 700) return false;
+  return attempt.taps.every((tick, index) =>
+    integer(tick, 0, attempt.end) && (index === 0 || tick > attempt.taps[index - 1]));
+}
+
+function validEvent(event) {
+  return event && integer(event.seq, 1, 2000) && integer(event.attempt, 1, 100) &&
+    integer(event.at, 0, Math.ceil(globalThis.FirstLevel.duration * 1000)) &&
+    (firstLevelEvents.has(event.kind) ||
+      (event.at === 0 && (event.kind === "visit" || secondLevelEvents.has(event.kind) ||
+        thirdLevelEvents.has(event.kind) || fourthLevelEvents.has(event.kind)))) &&
+    (event.cause === null || (typeof event.cause === "string" && /^[\w.-]{1,80}$/.test(event.cause))) &&
+    (event.value === null || integer(event.value, 0, 100));
+}
+
+function scorePosition(db, runId, withName = false) {
+  return db.prepare(
+    "SELECT " + (withName ? "own.name, " : "") + "own.score, 1 + (SELECT COUNT(*) FROM scores ahead WHERE ahead.score > own.score OR " +
+    "(ahead.score = own.score AND (ahead.created_at, ahead.rowid) < (own.created_at, own.rowid))) AS place " +
+    "FROM scores own WHERE own.run_id = ?",
+  ).bind(runId);
+}
+
+function recoveryLocation(env) {
+  return new URL(env.RECOVERY_PATH || "/record-recovery.html", env.ALLOWED_ORIGIN);
+}
+
+async function submitFromPage(request, env, reply) {
+  if (request.headers.get("origin") !== env.ALLOWED_ORIGIN) return reply(403, { error: "Origin not allowed" });
+  let fields;
+  try { fields = new URLSearchParams(await readBody(request, "application/x-www-form-urlencoded", bodyLimit * 3 + 300)); }
+  catch { return reply(400, { error: "Invalid form" }); }
+  const ticket = fields.get("ticket");
+  if (!ticket || !uuid.test(ticket)) return reply(400, { error: "Invalid ticket" });
+  const headers = new Headers(request.headers);
+  headers.set("Content-Type", "application/json");
+  headers.delete("Content-Length");
+  const apiRequest = new Request(new URL("/api/scores", request.url), {
+    method: "POST", headers, body: fields.get("proof") ?? "",
+  });
+  let response;
+  try { response = await route(apiRequest, env, reply); }
+  catch { response = reply(503, { error: "Storage unavailable" }); }
+  const receipt = new URLSearchParams({ ticket, status: String(response.status) });
+  if (response.status === 201) {
+    const result = await response.json();
+    const { runId } = JSON.parse(fields.get("proof"));
+    receipt.set("run", runId);
+    receipt.set("place", result.place);
+    receipt.set("score", result.score);
+  }
+  const target = recoveryLocation(env);
+  target.hash = receipt.toString();
+  return new Response(null, { status: 303, headers: { Location: target.href, "Cache-Control": "no-store" } });
+}
+
+async function route(request, env, reply) {
+  const { pathname: path, searchParams } = new URL(request.url);
+  if (path === "/api/record-bridge" && request.method === "GET") return recordBridge(env.ALLOWED_ORIGIN);
+  if (path === "/records/submit" && request.method === "POST") return submitFromPage(request, env, reply);
+  const scores = path === "/api/scores";
+  if (request.method === "GET" && (scores || path === "/records")) {
+    const runId = scores && searchParams.get("run");
+    if (runId) {
+      if (!uuid.test(runId)) return reply(400, { error: "Invalid run" });
+      const { results: [position] } = await scorePosition(env.DB, runId, true).all();
+      return position ? reply(200, position) : reply(404, { error: "Run not found" });
+    }
+    const paged = !scores || searchParams.has("offset");
+    const offset = Number(searchParams.get("offset") ?? 0);
+    if (!integer(offset, 0, 2_147_483_647)) return reply(400, { error: "Invalid offset" });
+    const { results } = await env.DB.prepare(
+      `SELECT name, score FROM scores ORDER BY ${ranking} LIMIT ? OFFSET ?`,
+    ).bind(paged ? boardSize + 1 : boardSize, offset).all();
+    const page = { scores: results.slice(0, boardSize), more: results.length > boardSize };
+    if (!scores) return recordsPage(page, offset, recoveryLocation(env).href);
+    return reply(200, paged ? page : { scores: results });
+  }
+  if (!scores && path !== "/api/events") return reply(404, { error: "Not found" });
+  if (request.method === "OPTIONS") return reply(204);
+  if (request.method !== "POST") return reply(404, { error: "Not found" });
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (env.WRITE_LIMIT && !(await env.WRITE_LIMIT.limit({ key: ip })).success) {
+    return reply(429, { error: "Too many requests" });
+  }
+  let body;
+  try { body = JSON.parse(await readBody(request, "application/json", bodyLimit)); }
+  catch { return reply(400, { error: "Invalid request body" }); }
+  if (!body || typeof body.runId !== "string" || !uuid.test(body.runId) ||
+      (body.version !== version && body.version !== campaignScore.version)) {
+    return reply(400, { error: "Invalid run" });
+  }
+  if (scores) {
+    const campaign = body.version === campaignScore.version;
+    const preview = searchParams.get("preview") === "1";
+    const name = typeof body.name === "string" ? body.name.normalize("NFC").trim() : "";
+    if ((!preview && !/^[\p{L}\p{N}_-]{1,8}$/u.test(name)) || "score" in body ||
+        (campaign ? body.dungeon !== 2 : body.dungeon !== undefined && body.dungeon !== 2) ||
+        !Array.isArray(body.attempts) || body.attempts.length < 1 || body.attempts.length > 4 ||
+        !body.attempts.every(validAttempt)) return reply(400, { error: "Invalid result" });
+    const first = replayChapter1(body.attempts, campaign);
+    const second = replayChapter2(body.chapter2 === undefined ? [] : body.chapter2, campaign);
+    const third = replayChapter3(body.chapter3 === undefined ? [] : body.chapter3, body.dungeon, campaign);
+    const fourth = campaign ? replayChapter4(body.chapter4 === undefined ? [] : body.chapter4) : { score: 0 };
+    if (!first || !second || !third || !fourth || (body.chapter2?.length && !first.cleared) ||
+        (body.chapter3?.length && !second.cleared) || (body.chapter4?.length && (!campaign || !third.cleared))) {
+      return reply(400, { error: "Run did not reach its recorded end" });
+    }
+    const chapters = [body.attempts, body.chapter2, body.chapter3, body.chapter4];
+    if (campaign && chapters.reduce((count, attempts) => count + Math.max(0, (attempts?.length ?? 0) - 1), 0) > 3) {
+      return reply(400, { error: "Too many continues" });
+    }
+    const total = campaign ? campaignScore.total([first, second, third, fourth].map(({ score }, index) =>
+      ({ score, attempts: chapters[index]?.length ?? 0 }))) : first.score + second.score + third.score;
+    if (preview) {
+      const { results } = await env.DB.prepare("SELECT COUNT(*) + 1 AS place FROM scores WHERE score >= ?").bind(total).all();
+      return reply(200, { place: results[0].place, score: total });
+    }
+    const [, position] = await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO scores (run_id, version, name, score) VALUES (?, ?, ?, ?) ON CONFLICT(run_id) DO NOTHING",
+      ).bind(body.runId, body.version, name, total),
+      scorePosition(env.DB, body.runId),
+    ]);
+    return reply(201, { saved: true, ...position.results[0] });
+  }
+  if (!Array.isArray(body.events) || body.events.length < 1 || body.events.length > 20 ||
+      !body.events.every(validEvent)) return reply(400, { error: "Invalid events" });
+  const insert = env.DB.prepare(
+    "INSERT INTO events (run_id, seq, version, level, attempt, at_ms, kind, zone, cause, value) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id, seq) DO NOTHING",
+  );
+  await env.DB.batch(body.events.map(event => {
+    const level = fourthLevelEvents.has(event.kind) ? 4 : thirdLevelEvents.has(event.kind) ? 3
+      : secondLevelEvents.has(event.kind) ? 2 : event.kind === "visit" ? 0 : 1;
+    const zone = level === 1 ? globalThis.FirstLevel.stageAt(event.at / 1000) : ["menu", "", "chuma", "dungeon", "ride"][level];
+    return insert.bind(body.runId, event.seq, body.version, level, event.attempt, event.at, event.kind, zone, event.cause, event.value);
+  }));
+  return reply(201, { saved: true });
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("origin");
+    const sameOrigin = origin === new URL(request.url).origin;
+    const headers = { "Cache-Control": "no-store", Vary: "Origin" };
+    if (origin && origin === env.ALLOWED_ORIGIN) {
+      headers["Access-Control-Allow-Origin"] = origin;
+      headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+      headers["Access-Control-Allow-Headers"] = "Content-Type";
+    }
+    const reply = (status, data) => data === undefined ? new Response(null, { status, headers })
+      : Response.json(data, { status, headers });
+    if (origin && origin !== env.ALLOWED_ORIGIN && !sameOrigin) return reply(403, { error: "Origin not allowed" });
+    try { return await route(request, env, reply); }
+    catch (error) {
+      console.error("Leaderboard request failed", error.message);
+      return reply(503, { error: "Storage unavailable" });
+    }
+  },
+};

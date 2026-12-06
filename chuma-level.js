@@ -202,7 +202,7 @@
     };
   }
 
-  function createRun(length = duration, { autoEntrance = false } = {}) {
+  function createRun(length = duration, { autoEntrance = false, campaignScoring = false } = {}) {
     const timeline = createTimeline(length);
     const scale = length / duration;
     const state = {
@@ -311,7 +311,7 @@
         if (hit) {
           state.hits++;
           state.combo++;
-          state.score += 100 + (state.combo - 1) * 15;
+          state.score += campaignScoring ? 100 : 100 + (state.combo - 1) * 15;
           if (cue.kind === "pickup") state.inventory.add(cue.sprite);
           if (cue.kind === "heal") state.health[cue.hero] = Math.min(5, state.health[cue.hero] + 1);
         } else {

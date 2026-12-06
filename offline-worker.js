@@ -31,7 +31,7 @@ self.addEventListener("install", event => {
       const failed = downloads.find(result => result.status === "rejected");
       if (failed) throw failed.reason;
     }
-    await self.skipWaiting();
+    if (!self.registration.active) await self.skipWaiting();
   })());
 });
 

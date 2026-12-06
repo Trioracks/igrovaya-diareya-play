@@ -5,6 +5,7 @@
   const elements = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
   const stage = document.querySelector('.stage');
   const canvas = elements.scene;
+  const scoreValue = elements['campaign-score-value'];
   const ctx = canvas.getContext('2d', { alpha: false });
   const campaign = window.frameElement?.campaign;
   const campaignFlow = campaign?.flow;
@@ -24,7 +25,7 @@
   const OPPONENTS = { bulldog: 'БУЛЬДОГ', doberman: 'ДОБЕРМАН', efim: 'ЕФИМ' };
   const panels = ['launch-panel', 'pause-panel', 'defeat-panel', 'result-panel'];
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
-  const points = score => `${score}`.padStart(6, '0');
+  const points = score => `${campaignFlow?.score?.(3, score) ?? score}`.padStart(4, '0');
 
   if (!chart || !Level3Core || !Level3RunnerView || !Level3BoxingView || !Level3Audio || !RunnerCore || !ChumaDefeat) {
     elements.error.hidden = false;
@@ -65,6 +66,12 @@
     for (const id of panels) elements[id].hidden = id !== active;
     elements.pause.hidden = state !== 'running';
     elements.tap.hidden = true;
+    scoreValue.parentElement.hidden = !['running', 'paused', 'loss-transition', 'defeated', 'review'].includes(state);
+  }
+
+  function showScore(score) {
+    const value = points(score);
+    if (scoreValue.textContent !== value) scoreValue.textContent = value;
   }
 
   function drawText(content, x, y, { align = 'left', color = '#fff1cf', size = 8 } = {}) {
@@ -205,9 +212,6 @@
         const colors = index < frame.hearts ? [null, '#611926', '#e94c47', '#ffbc87'] : [null, '#65282a', '#211519', '#583031'];
         pixelIcon(heart, 10 + index * 20, 9, 2, colors);
       }
-      ctx.fillStyle = '#110d10d9';
-      ctx.fillRect(277, 8, 99, 14);
-      drawText(`СЧЁТ ${points(frame.score)}`, 372, 11, { align: 'right', size: 8 });
       if (reaction?.result === 'success' && elapsed < .43 && reaction.event.score !== 0 && reaction.event.section === frame.section.id) {
         const pointsX = reaction.event.wallFlame ? 142 : reaction.event.blade ? 316 : 242;
         drawText(`+${reaction.event.score ?? 100}`, pointsX, 105 - Math.floor(elapsed * 29), { color: '#ffe46e', size: 9 });
@@ -220,7 +224,7 @@
         ctx.fillStyle = '#9b5b58';
         ctx.fillRect(0, 184, 384, 1);
       }
-      const y = underRopes ? 190 : 8;
+      const y = underRopes ? 190 : 29;
       healthBar(9, 'МФ ГУК', frame.gukHP, false, y);
       if (frame.section.id==='doberman' && frame.time<chart.clubMoments.dobermanArrival) {
         const rear=frame.time>=chart.clubMoments.rearArrival+.10;
@@ -248,6 +252,7 @@
 
   function showFrame(frame) {
     paint(frame);
+    showScore(frame.score);
     stage.dataset.scene = frame.section.id;
     stage.dataset.time = frame.time.toFixed(3);
     stage.dataset.hearts = frame.hearts;
@@ -324,7 +329,7 @@
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear');
         panel('transition');
-        location.replace('../level4/index.html?v=campaign');
+        location.replace('../level4/index.html?v=campaign-score-2');
         return;
       }
       elements['result-score'].value = points(frame.score);
@@ -355,7 +360,7 @@
   }
 
   function createLaunchRun(nextMode, checkpoint, breach) {
-    const launch = Level3Core.createRun(chart, { mode: nextMode, checkpoint });
+    const launch = Level3Core.createRun(chart, { mode: nextMode, checkpoint, campaignScoring: true });
     if (breach) {
       const wall = chart.events.find(cue => cue.breach);
       if (nextMode === 'play') launch.tap(wall.hit);
@@ -389,9 +394,8 @@
         campaignEvent('stage3_start');
         campaignStarted = true;
       }
-      songClock.reset(track.currentTime, performance.now() / 1000);
-      panel('running');
-      frameHandle = requestAnimationFrame(animate);
+      showScore(run.frame().score);
+      playFrames();
     } catch (error) {
       track.pause();
       panel('ready');
@@ -419,15 +423,25 @@
     elements.resume.focus();
   }
 
+  function playFrames() {
+    songClock.reset(track.currentTime, performance.now() / 1000);
+    lastWall = 0;
+    panel('running');
+    if (document.hidden) pause();
+    else frameHandle = requestAnimationFrame(animate);
+  }
+
   async function resume() {
     if (state !== 'paused') return;
+    panel('waiting');
     try {
       await track.play();
-      songClock.reset(track.currentTime, performance.now() / 1000);
-      lastWall = 0;
-      panel('running');
-      frameHandle = requestAnimationFrame(animate);
-    } catch (error) { console.error(error); }
+      playFrames();
+    } catch (error) {
+      panel('paused');
+      elements.resume.focus();
+      console.error(error);
+    }
   }
 
   function tap() {
@@ -454,7 +468,7 @@
     const section = chart.sections.find(item => item.id === scene);
     const event = chart.events.find(item => item.id === eventId);
     const goal = clamp(Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)), 0, chart.duration);
-    const sample = Level3Core.createRun(chart);
+    const sample = Level3Core.createRun(chart, { campaignScoring: true });
     const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {
       if (cue.action === 'run-under') {
@@ -520,6 +534,7 @@
     audio.step(frame, run.takeSignals());
     finish(frame);
   });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   document.addEventListener('keydown', event => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'Escape') {

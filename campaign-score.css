@@ -1,0 +1,19 @@
+.campaign-score {
+  position: absolute;
+  z-index: 2;
+  top: 3%;
+  right: 2.8%;
+  display: flex;
+  gap: .65em;
+  align-items: baseline;
+  pointer-events: none;
+  color: #a7c695;
+  text-shadow: 1px 2px #101a0f, -1px -1px #101a0f;
+  font: normal clamp(8px, 2cqw, 20px)/1.4 "Press Start 2P", ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+.campaign-score strong {
+  color: #e1efc9;
+  font-weight: normal;
+}

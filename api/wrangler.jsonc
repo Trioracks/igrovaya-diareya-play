@@ -1,0 +1,26 @@
+{
+  "name": "igrovaya-leaderboard",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-05",
+  "vars": {
+    "ALLOWED_ORIGIN": "https://trioracks.github.io",
+    "RECOVERY_PATH": "/igrovaya-diareya-play/record-recovery.html"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "igrovaya-leaderboard",
+      "database_id": "a0476926-8eab-40cc-a3f3-e1b07a29746b"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "WRITE_LIMIT",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ]
+}
