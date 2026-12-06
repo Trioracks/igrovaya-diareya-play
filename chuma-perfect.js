@@ -139,7 +139,9 @@
     ]}),
     railScene("B08",104.91,107.07,{marks:[ [.38,{},"step"] ]}),
     railScene("B09",107.07,109.95,{action:"shoot",at:.19,marks:[
-      [.19,{},"shoot"], [.47,{helicopterDeathProgress:.47,helicopterDead:true,bossHp:0},"stair-blast"],
+      [.19,{},"shoot"], [.32,{},"late-rocket"],
+      [.47,{helicopterDeathProgress:.47,helicopterDead:true,bossHp:0},"stair-blast"],
+      [.65,{helicopterDeathProgress:.65,helicopterDead:true,bossHp:0},"late-rocket-impact"],
     ]}),
     railScene("B10",109.95,112.34,{action:"high-five",at:.49,marks:[
       [.24,{},"step"], [.72,{highFiveProgress:.72,highFiveDone:true},"high-five"],
@@ -252,6 +254,23 @@
     if (!windowsByScene.has(window.id)) windowsByScene.set(window.id,[]);
     windowsByScene.get(window.id).push(window);
   }
+  const tacticalWindows = Object.freeze([ ...[
+    ["A601C", "wallCover", .40, .40, .46, "Укрыться от огня"],
+    ["A601E", "extinguisherCover", .43, .37, .44, "Отшагнуть и выстрелить"],
+    ["B04", "facadeCover", .43, .43, .51, "Отскочить от ракеты"],
+    ["B06", "corridorCover", .37, .37, .46, "Нырнуть вправо"],
+    ["B09", "rpgAim", .17, .17, .49, "Выстрелить из RPG"],
+  ].map(([id,tactic,impact,limit,width,label]) => {
+    const phase = phases.find(entry => entry.id === id);
+    const cue = fraction => phase.start + (phase.end - phase.start) * fraction;
+    const close = koba.toMusic(cue(limit)) - .025;
+    return Object.freeze({ id, tactic, label, risk: true, at: cue(impact),
+      open: koba.toStory(close - width), close: koba.toStory(close) });
+  }), Object.freeze({id:"S04",tactic:"sewerDodge",label:"Уклониться от шара",risk:true,
+    at:koba.toStory(koba.sewerFireball.impact),open:koba.toStory(koba.sewerFireball.launch+.025),
+    close:koba.toStory(koba.sewerFireball.impact-.025)}) ]);
+  const rpgCue = tacticalWindows.find(cue=>cue.id==="B09");
+  const strayWeapons = new Set(["pistol", "shotgun", "rifle"]);
   const {bladeHitAt,hatchHitAt,pursuitHitAt,rifleHitAt,riflePickAt,spiderHitAt,wolfHitAt}=koba.branches;
   const kobaContacts={
     S03:[[bladeHitAt,"bladeHit",25]],
@@ -263,7 +282,8 @@
   };
   const fightSounds=new Set(["shoot","demon-death","demon-strike","shotgun-threat","shotgun-pump","extinguisher-blast"]);
 
-  function create(scale = 1, initialScore = 0, { interactive=false, checkpoint } = {}) {
+  function create(scale = 1, initialScore = 0, { interactive=false, checkpoint, tapRules=false } = {}) {
+    const tapGate = interactive && tapRules ? root.CampaignScore.tapGate(.4, .25) : null;
     let index = 0, hits = 0, time = phases[0].start * scale, actionAt = -Infinity;
     let lastDamageAt = -Infinity, damageTaken = 0, foyerKickAt = Infinity, pistolAt = Infinity;
     let demonAttackAt = Infinity, demonDeathProgress = null;
@@ -299,6 +319,9 @@
     function inputWindow() {
       const {id,input}=current();
       if (!interactive) return input?.find(mark=>!taps.has(mark.at) && time<mark.at*scale && time>=(mark.at-.24)*scale);
+      const tactic = tapGate && tacticalWindows.find(mark =>
+        !taps.has(mark.at) && time >= mark.open * scale && time < mark.close * scale);
+      if (tactic) return tactic;
       if (time<pistolReloadUntil) return;
       const offered=chapter.controllingKoba ? actionWindows : windowsByScene.get(id);
       const mark=offered?.find(mark=>!finishedFights.has(mark.id) && !taps.has(mark.at)
@@ -368,6 +391,15 @@
     }
 
     function applyWorldChange(phase, at, delta, sound) {
+      if (sound==="sewer-fireball" && !tapGate) return;
+      if (phase.id === "B09") {
+        const late = livePlayer && tapGate && !taps.has(rpgCue.at);
+        if (sound === "late-rocket" || sound === "late-rocket-impact") {
+          if (!late) return;
+          sound = sound === "late-rocket" ? "shoot" : "stair-blast";
+        } else if (late && (sound === "shoot" || delta.helicopterDead)) return;
+        if (sound === "shoot" && tapGate) chapter.rpgFireProgress = progressAt(phase, at / scale);
+      }
       if (phase.id==="S06" && delta.riflePicked && chapter.riflePickupHit && at<koba.toStory(riflePickAt)*scale) return;
       if (phase.id==="S07" && chapter.spiderShotMissed && (delta.spiderCriticalFired || delta.bigSpiderDead)) return;
       if (phase.id==="S09") {
@@ -570,6 +602,15 @@
 
     function resolveWindow(phase,mark,at) {
       const pressed=taps.has(mark.at);
+      if (mark.tactic) {
+        if (!pressed) {
+          chapter[mark.tactic] = false;
+          chapter[mark.tactic + "Progress"] = progressAt(phase, at / scale);
+          missedCount++;
+          takeDamage(at, 25);
+        }
+        return;
+      }
       if (mark.outcome) {
         if (pressed) {
           if (mark.outcome==="blastMissed") chapter.blastDodged=true;
@@ -632,6 +673,9 @@
       const events=interactive && !assist
         ? (windowsByScene.get(phase.id) ?? []).map(mark=>({at:mark.at*scale,mark})) : [];
       if (interactive && !assist) {
+        if (tapGate) for (const mark of tacticalWindows) {
+          if (mark.id === phase.id) events.push({ at: mark.at * scale, mark });
+        }
         for (const [beat,flag,damage,sound] of kobaContacts[phase.id] ?? []) {
           events.push({at:koba.toStory(beat)*scale,contact:{flag,damage,sound}});
         }
@@ -724,12 +768,41 @@
       if (!Number.isFinite(at) || at<time || failed()) return false;
       advance(at);
       const mark=inputWindow();
-      if (!mark || failed()) return false;
+      if (failed()) return false;
+      if (tapGate) {
+        if (!mark && (rotaryAvailable() || time < pistolReloadUntil)) return false;
+        const result = tapGate.press(koba.toMusic(time / scale), Boolean(mark));
+        if (result === "locked") return false;
+        if (result === "miss") {
+          const phase = current();
+          const wallRound = weapon === "shotgun" && chapter.apt601Open && !chapter.kitchenWallBroken ? 1 : 0;
+          const reserved = followups.filter(cue => cue.id === phase.id && cue.type === "encounter-shot" && cue.at > time).length + wallRound;
+          if (armed && strayWeapons.has(weapon) && rounds > reserved) {
+            fireRail(phase, time, false, snapshot(), true);
+            if (weapon === "shotgun") {
+              const at = time + shotgunTiming.start * scale;
+              const pumpPhase = phases.find(entry => at < entry.end * scale);
+              if (pumpPhase) followups.push({ at, id: pumpPhase.id, type: "shotgun-pump" });
+            }
+          } else if (weapon === "crowbar") {
+            chapter.kobaAction = "crowbar-hit";
+            actionAt = time;
+            emit("crowbar-air", time);
+          }
+          return true;
+        }
+      }
+      if (!mark) return false;
       if (mark.kind==="reload") {
         startPistolReload(time);
         return true;
       }
       taps.add(mark.at);
+      if (mark.tactic) {
+        chapter[mark.tactic] = true;
+        const target = phases.find(phase => phase.id === mark.id);
+        chapter[mark.tactic + "Progress"] = progressAt(target, time / scale);
+      }
       if (mark.kind==="dodge") boarDodgeAt=mark.at*scale;
       score+=25;
       tapCount++;
@@ -802,6 +875,8 @@
         damageAge:musicAge(lastDamageAt), damageTaken, hits, required: phase.required,
         pending:Boolean(prompt), held:held(), complete:complete(), failed:failed(), scripted:Boolean(phase.scripted),
         label:prompt?.label ?? phase.label,
+        tacticalTap: Boolean(prompt?.tactic), timedTaps: Boolean(tapGate),
+        tapFaultAge: tapGate ? tapGate.feedback(musicTime).age : Infinity,
         tapRemaining:prompt?.close===undefined ? 0
           : (koba.toMusic(prompt.close)-musicTime)/(koba.toMusic(prompt.close)-koba.toMusic(prompt.open)),
         tapRisk:Boolean(prompt?.risk),tapCount,missedCount,tapAge:musicAge(lastTapAt),tapConfirmedRisk,kobaCheckpoint,
@@ -822,7 +897,7 @@
     return { advance, tap, fire, reload, advanceReload, setRotaryHeld, snapshot, takeEvents: () => events.splice(0) };
   }
 
-  const api = { phases, actionWindows, create, reloadDuration, interactionTiming, doorTiming, stairFight, shotgunTiming, automaticTiming };
+  const api = { phases, actionWindows, tacticalWindows, create, reloadDuration, interactionTiming, doorTiming, stairFight, shotgunTiming, automaticTiming };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.ChumaPerfect = api;
 })(globalThis);

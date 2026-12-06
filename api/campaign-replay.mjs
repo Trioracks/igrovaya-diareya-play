@@ -96,11 +96,11 @@ function replayAttempts(attempts, limit, replay, campaignScoring = false, marks)
   }) };
 }
 
-function replayChuma({ end, actions }, checkpoint, campaignScoring) {
+function replayChuma({ end, actions }, checkpoint, campaignScoring, tapRules) {
   if (!Array.isArray(actions) || actions.length > maxInputs) return null;
   const opening = ChumaLevel.createRun(ChumaLevel.duration, { autoEntrance: true, campaignScoring });
   const restart = checkpoint && campaignScoring ? { ...checkpoint, score: 0 } : checkpoint;
-  let story = restart ? ChumaPerfect.create(1, 0, { interactive: true, checkpoint: restart }) : null;
+  let story = restart ? ChumaPerfect.create(1, 0, { interactive: true, checkpoint: restart, tapRules }) : null;
   let lastTime = story?.snapshot().time ?? 0;
   const start = restart ? ChumaKobaCues.handover : 0;
   function resultAt(state, outcome) {
@@ -115,7 +115,7 @@ function replayChuma({ end, actions }, checkpoint, campaignScoring) {
   function startStory() {
     opening.advance(chumaStart);
     if (opening.state.entrancePressedAt === null) return false;
-    story = ChumaPerfect.create(1, opening.state.score, { interactive: true });
+    story = ChumaPerfect.create(1, opening.state.score, { interactive: true, tapRules });
     return true;
   }
 
@@ -156,14 +156,14 @@ function replayChuma({ end, actions }, checkpoint, campaignScoring) {
   };
 }
 
-export function replayChapter2(attempts, campaignScoring = false) {
-  return replayAttempts(attempts, chumaEnd, (attempt, checkpoint) => replayChuma(attempt, checkpoint, campaignScoring),
+export function replayChapter2(attempts, campaignScoring = false, tapRules = false) {
+  return replayAttempts(attempts, chumaEnd, (attempt, checkpoint) => replayChuma(attempt, checkpoint, campaignScoring, tapRules),
     campaignScoring, [0, ChumaKobaCues.highFive, ChumaKobaCues.end]);
 }
 
-function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes, dungeon) {
+function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes, dungeon, tapRules) {
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
-  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4 });
+  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4, tapRules });
   const start = run.frame().time;
   let lastTime = start;
   for (const tap of taps) {
@@ -184,7 +184,7 @@ function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, 
   };
 }
 
-export function replayChapter3(attempts, dungeon = 1, campaignScoring = false) {
+export function replayChapter3(attempts, dungeon = 1, campaignScoring = false, tapRules = false) {
   const { core, chart } = dungeon === 1 ? legacyDungeon
     : { core: Level3Core, chart: dungeon === 2 ? previousDungeonChart
       : dungeon === 3 ? singleJumpDungeonChart : Level3Chart };
@@ -194,7 +194,7 @@ export function replayChapter3(attempts, dungeon = 1, campaignScoring = false) {
   if (dungeon >= 3 && intro) cutscenes.push([chart.moments.wallBreak, intro.start]);
   if (dungeon >= 4) cutscenes.push([0, 2.50]);
   return replayAttempts(attempts, chart.duration,
-    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, campaignScoring, cutscenes, dungeon),
+    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, campaignScoring, cutscenes, dungeon, tapRules),
     campaignScoring, intro ? [0, intro.start, chart.duration] : [0, chart.duration]);
 }
 

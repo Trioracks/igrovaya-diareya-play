@@ -939,6 +939,7 @@
       const ladderCamera={...entry,y:entry.y-.06*lookBack,z:entry.z+.84*lookBack,fov:mix(58,74,lookBack),
         roll:.018*Math.sin(t*18)*lookBack,lamps:startTunnel.camera.lamps,motion:.12};
       look(ladderCamera,{x:manhole.x,y:-1.64,z:17.27},lookBack);
+      if (s.timedTaps) tunnels.sewerAmbush(s,ladderCamera,startTunnel.subjects);
       startTunnel.camera=ladderCamera;
       return startTunnel;
     }

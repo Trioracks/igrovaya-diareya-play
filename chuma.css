@@ -106,6 +106,9 @@ button:hover { color: #fff0b0; background: #38442a; }
   text-shadow: 0 2px #251919, 2px 2px #251919, -2px 0 #251919;
 }
 .tap-hint[data-window="tap"]:hover { background: transparent; }
+.tap-hint[data-window="tap"][data-action="reload"] {
+  font-size: clamp(14px, 3.2cqw, 34px);
+}
 .tap-hint[data-window="hold"] {
   font-size: clamp(14px, 3.2cqw, 34px);
   pointer-events: auto;

@@ -19,6 +19,7 @@
     "..a......",
     ".........",
   ];
+  const PELLET = ["..aa.",".abca","acdb.",".baa.",".a..."];
   const BRASS = [
     ".oooo.",
     "ohhhoo",
@@ -275,6 +276,7 @@
       .flatMap(face => triangles(face.points).map(shape=>({shape})));
     const solids = (map.boxes || []).filter(opaqueBox).map(box=>({shape:bounds(box)}));
     const chip = bitmap(CHIP,chipColors);
+    const pellet = bitmap(PELLET,{...chipColors,a:"#e2c29c"});
     const splash = bitmap(SPLASH,bloodColors);
     const drip = bitmap(DRIP,bloodColors);
     const drop = bitmap(DROP,bloodColors);
@@ -355,10 +357,17 @@
         wound(eye,actor,event,faces,volumes);
         return;
       }
-      const hit = cast(eye,unit(aimRay(camera,aim,view)),faces,volumes);
-      if (hit) {
-        const width = Math.min(.23,Math.max(.105,hit.depth*.039));
-        leaveMark(hit,{image:chip,time:event.time ?? 0,width,flip:Boolean(serial%2)});
+      const shotgun = event.weapon === "shotgun";
+      const spread = shotgun ? [[0,0],[-7,-6],[5,-8],[11,-2],[7,7],[-2,10],[-11,4],[-5,1]] : [[0,0]];
+      const center = aim ?? (shotgun ? view.project(...along(eye,aimRay(camera,null,view),1),camera) : null);
+      const direction = serial%2 ? 1 : -1;
+      for (const [x,y] of spread) {
+        const target = shotgun ? { x: center.x + x*direction, y: center.y + y } : aim;
+        const hit = cast(eye,unit(aimRay(camera,target,view)),faces,volumes);
+        if (!hit) continue;
+        const width = shotgun ? Math.min(.145,Math.max(.076,hit.depth*.029))
+          : Math.min(.23,Math.max(.105,hit.depth*.039));
+        leaveMark(hit,{image:shotgun ? pellet : chip,time:event.time ?? 0,width,flip:Boolean(serial%2)});
       }
     }
 

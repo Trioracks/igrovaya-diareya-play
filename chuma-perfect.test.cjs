@@ -1,10 +1,103 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { create, phases, actionWindows, interactionTiming, doorTiming } = require("./chuma-perfect.js");
+require("./campaign-score.js");
+const { create, phases, actionWindows, tacticalWindows, interactionTiming, doorTiming } = require("./chuma-perfect.js");
 const { createRun, prologue } = require("./chuma-level.js");
 const koba = require("./chuma-koba-cues.js");
 globalThis.ChumaPerfect = {doorTiming};
 require("./chuma-chapter-lift.js");
+
+test("the six tactical taps each prevent a 25 HP hit", () => {
+  assert.deepEqual(tacticalWindows.map(cue => cue.id), ["A601C","A601E","B04","B06","B09","S04"]);
+  for (const cue of tacticalWindows) for (const pressed of [false, true]) {
+    const game = create(1, 0, { interactive: true, tapRules: true });
+    const press = (cue.open + cue.close) / 2;
+    game.advance(press, { assist: true });
+    game.takeEvents();
+    assert.equal(game.snapshot().pending, true, cue.id);
+    if (pressed) assert.ok(game.tap(press), cue.id);
+    game.advance(cue.at + .005);
+    const state = game.snapshot();
+    assert.equal(state.health, pressed ? 100 : 75, cue.id);
+    assert.equal(state.chapter[cue.tactic], pressed, cue.id);
+  }
+});
+
+test("the sewer fireball comes after the turn and the crab still attacks the demon", () => {
+  const { sewerFireball } = koba;
+  for (const pressed of [false, true]) {
+    const game = create(1, 0, { interactive: true, tapRules: true });
+    game.advance(koba.toStory(84.5), { assist: true });
+    game.takeEvents();
+    const press = koba.toStory(sewerFireball.impact - .22);
+    game.advance(press);
+    assert.equal(game.snapshot().hero, "koba");
+    assert.equal(game.snapshot().label, "Уклониться от шара");
+    assert.ok(game.takeEvents().some(event => event.type === "sewer-fireball"));
+    if (pressed) assert.ok(game.tap(press));
+    game.advance(koba.toStory(86.21));
+    const state = game.snapshot();
+    assert.equal(state.health, pressed ? 100 : 75);
+    assert.equal(state.id, "S05");
+    assert.equal(state.chapter.sewerDemonDead, true);
+    assert.ok(game.takeEvents().some(event => event.type === "spider-drop"));
+  }
+});
+
+test("the RPG fires on the beat after a valid press and only fires late after a miss", () => {
+  const cue = tacticalWindows.find(cue => cue.id === "B09");
+  const phase = phases.find(phase => phase.id === "B09");
+  for (const pressed of [true, false]) {
+    const game = create(1, 0, { interactive: true, tapRules: true });
+    const press = (cue.open + cue.close) / 2;
+    game.advance(press, { assist: true });
+    game.takeEvents();
+    if (pressed) game.tap(press);
+    game.advance(phase.end - .01);
+    const shots = game.takeEvents().filter(event => event.id === "B09" && event.type === "shoot");
+    assert.equal(shots.length, 1);
+    assert.ok(pressed ? shots[0].time < phase.start + .25 * (phase.end - phase.start)
+      : shots[0].time > phase.start + .25 * (phase.end - phase.start));
+    assert.ok(game.snapshot().chapter.helicopterDead);
+  }
+});
+
+test("a stray pistol shot spends a round, and the helicopter hold bypasses the tap cooldown", () => {
+  const game = create(1, 0, { interactive: true, tapRules: true });
+  const pistol = koba.toStory(10.85);
+  game.advance(pistol, { assist: true });
+  const { rounds, score, health } = game.snapshot();
+  assert.ok(rounds > 0);
+  assert.ok(game.tap(pistol));
+  assert.equal(game.snapshot().rounds, rounds - 1);
+  assert.equal(game.snapshot().score, score);
+  assert.equal(game.snapshot().health, health);
+  assert.ok(game.takeEvents().some(event => event.type === "shoot" && event.stray));
+  assert.equal(game.tap(koba.toStory(10.95)), false);
+  assert.equal(game.snapshot().rounds, rounds - 1);
+
+  const earlyHold = koba.toStory(51.50);
+  game.advance(earlyHold, { assist: true });
+  game.tap(earlyHold);
+  const helicopter = koba.toStory(52.15);
+  game.advance(helicopter, { assist: true });
+  assert.ok(game.snapshot().rotaryPrompt);
+  assert.ok(game.setRotaryHeld(true, helicopter));
+  assert.ok(game.snapshot().rotaryHeld);
+});
+
+test("the shotgun can fire early before the apartment door has opened", () => {
+  const game = create(1, 0, { interactive: true, tapRules: true });
+  const phase = phases.find(entry => entry.id === "F06C");
+  const press = phase.start + (phase.end - phase.start) * .77;
+  game.advance(press, { assist: true });
+  game.takeEvents();
+  const { rounds, health } = game.snapshot();
+  assert.ok(game.tap(press));
+  assert.ok(game.takeEvents().some(event => event.stray && event.weapon === "shotgun"));
+  assert.equal(game.snapshot().rounds, rounds - 1);
+  assert.equal(game.snapshot().health, health);
+});
 
 const route = [
   "kick", "lift-check", "pistol", "shoot", "shoot", "shoot",

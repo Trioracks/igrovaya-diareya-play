@@ -200,7 +200,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=breach-impact";
+    frame.src = "chuma.html?v=koba-runner-audio";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

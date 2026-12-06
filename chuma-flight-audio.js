@@ -1,6 +1,12 @@
 (function (root) {
   "use strict";
 
+  function cueKey(id, sound, weapon) {
+    if (sound !== "shoot") return sound;
+    if (weapon === "rifle") return id === "S08" ? "rifle-kamikaze" : "rifle";
+    return weapon === "shotgun" || weapon === "rocket" || weapon === "rotary" ? weapon : sound;
+  }
+
   // The audio clock keeps these fixed action cues on the track even if a frame runs long.
   function create(track, cues, fetchClip = root.fetch.bind(root)) {
     const loaded = new Map();
@@ -109,7 +115,7 @@
     return {prepare,enable,disable,handles,noteFallback};
   }
 
-  const api={create};
+  const api={create,cueKey};
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   root.ChumaFlightAudio=api;
 })(globalThis);

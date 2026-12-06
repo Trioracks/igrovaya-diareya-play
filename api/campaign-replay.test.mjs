@@ -164,10 +164,10 @@ test("the public cutoff changes atomically while previous scores remain stored",
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM scores").get().n, 12);
 });
 
-function playChuma(shouldTap = () => true, checkpoint, finishAt = chuma.phases.at(-1).end) {
+function playChuma(shouldTap = () => true, checkpoint, finishAt = chuma.phases.at(-1).end, tapRules = false) {
   const opening = chumaOpening.createRun(chumaOpening.duration, { autoEntrance: true });
   opening.advance(chuma.phases[0].start);
-  const game = chuma.create(1, opening.state.score, { interactive: true, checkpoint });
+  const game = chuma.create(1, opening.state.score, { interactive: true, checkpoint, tapRules });
   const actions = [];
   for (let time = game.snapshot().time; time < finishAt; time += .01) {
     game.advance(time);
@@ -371,4 +371,12 @@ test("saves a partial third chapter or the verified final, with one continuous g
   const verified = await updated.json();
   assert.equal(verified.progress, 100);
   assert.equal(verified.score, chumaPointsSinceContinue + latest.frame().score + Math.floor(ride.duration * 10));
+  const timedChuma = playChuma(undefined, undefined, undefined, true);
+  assert.equal(timedChuma.proof.outcome, "complete");
+  const timed = await call({ ...finale, version: "runner-campaign-3", dungeon: 4, chapter2: [timedChuma.proof],
+    chapter3: [{ ...finale.chapter3[0], taps: latestTaps }] }, "?preview=1");
+  assert.equal(timed.status, 200);
+  const timedResult = await timed.json();
+  assert.equal(timedResult.level, 4);
+  assert.equal(timedResult.progress, 100);
 });

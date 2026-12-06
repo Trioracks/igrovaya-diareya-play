@@ -673,6 +673,55 @@
     });
   }
 
+  function fireballImage() {
+    return picture("sewer-fireball",24,24,ctx=>{
+      for (let y=0;y<24;y++) for (let x=0;x<24;x++) {
+        const radius=Math.hypot(x-11.5,y-11.5)+(noise(x+y*24)-.5)*3;
+        if (radius>11.5) continue;
+        ctx.fillStyle=radius<3.6 ? "#fff1c0" : radius<6.2 ? "#ffb05a"
+          : radius<8 ? "#ff5838" : radius<9.5 ? "#dc252f" : "#8e1730";
+        ctx.fillRect(x,y,1,1);
+      }
+    });
+  }
+
+  function sewerAmbush(s,camera,subjects) {
+    const time=s.musicTime;
+    const {launch,impact,end}=globalThis.ChumaKobaCues.sewerFireball;
+    if (time<launch || time>=end) return;
+    const dodge=s.chapter.sewerDodge;
+    if (dodge) {
+      const stepTime=Math.min(.155,Math.max(.038,impact-time+s.tapAge));
+      const shift=smooth(s.tapAge/stepTime)*(1-smooth((time-impact-.055)/(end-impact-.055)));
+      camera.x-=.59*shift;
+      camera.y-=.11*shift;
+      camera.roll-=.113*shift;
+    }
+    const origin={x:demon.x-.12,y:water+1.19,z:demon.z-.32};
+    const contact={x:entry.x+.10,y:eye-.11,z:entry.z+.27};
+    const image=fireballImage();
+    if (time < impact || dodge) {
+      const travel=(time-launch)/(impact-launch);
+      for (let i=4;i>=0;i--) {
+        const age=travel-i*.049;
+        if (age<0) continue;
+        const at=join(origin,contact,age);
+        const size=.49*(1-i*.17)*(.94+.09*Math.sin(time*71+i));
+        sprite(subjects,image,at.x+Math.sin(time*23+i)*i*.021,at.y-size/2,at.z,size,size,{shade:1.75});
+      }
+    } else {
+      const age=(time-impact)/.14;
+      if (age>=1) return;
+      for (let i=0;i<8;i++) {
+        const angle=i*2.39996;
+        const radius=.07+age*(.13+.14*noise(i));
+        const size=.12*(1-age);
+        sprite(subjects,image,contact.x+Math.cos(angle)*radius,contact.y+Math.sin(angle)*radius,
+          contact.z+.27,size,size,{shade:1.63});
+      }
+    }
+  }
+
   function impactStain() {
     return picture("spider-impact",48,42,ctx=>{
       for (let i=0;i<110;i++) {
@@ -959,5 +1008,5 @@
     return result;
   }
 
-  globalThis.ChumaKobaTunnels={scene,staticLayer,collisionBoxes,prepare,entry,exit,opening,shaft,ready};
+  globalThis.ChumaKobaTunnels={scene,sewerAmbush,staticLayer,collisionBoxes,prepare,entry,exit,opening,shaft,ready};
 })();

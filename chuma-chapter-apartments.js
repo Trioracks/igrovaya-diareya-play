@@ -858,14 +858,31 @@
         camera.y+=.045*shake;
         camera.pitch+=.035*shake;
       }
+      if (chapter.wallCover !== undefined) {
+        const age = Math.max(0, p - chapter.wallCoverProgress);
+        const reaction = ease(age / .10) * (1 - ease((age - .14) / .31));
+        if (chapter.wallCover) {
+          camera.y -= .21 * reaction;
+          camera.z -= .23 * reaction;
+        } else {
+          look(camera, { x: 129.5, y: floor + 1.24, z: kitchenNorth }, .52 * reaction);
+          camera.roll += .078 * reaction;
+        }
+      }
     } else if (id==="A601D") {
       camera=path([[0,danger],[.21,cameraPoint(130.18,7.89,-.69,-.042)],
         [.47,cameraPoint(130.93,7.76,-1.03,-.05)],[.68,cameraPoint(131.82,7.76,-1.19,-.03)],
         [.85,cameraPoint(133.29,8.04,-1.09,-.042)],[1,retreat]],p);
       if (chapter.kitchenFiring) camera.roll=.04*Math.sin(p*27)*Math.sin(Math.PI*p);
-      screenBlood=.13*Math.sin(Math.PI*p);
+      screenBlood=chapter.wallCover === true ? 0 : .13*Math.sin(Math.PI*p);
     } else if (id==="A601E") {
       camera=path([[0,retreat],[.43,firingPoint],[.73,firingPoint],[1,breachFront]],p);
+      if (chapter.extinguisherCover) {
+        const age = Math.max(0, p - chapter.extinguisherCoverProgress);
+        const stepBack = ease(age / .14) * (1 - ease((p - .55) / .42));
+        camera.x = mix(camera.x, retreat.x, .44 * stepBack);
+        camera.z = mix(camera.z, retreat.z, .44 * stepBack);
+      }
       aim={...extinguisher,y:extinguisher.y-.25,width:.23,height:.35};
       look(camera,{...extinguisher,y:extinguisher.y-.04},ease(p/.37)*(1-ease((p-.73)/.27))*.97);
       const age = flagAge(s,"kitchenWallBroken");
@@ -873,7 +890,7 @@
         const impulse= Math.sin(age*31)*(1-age/.57)**2;
         camera.pitch+=impulse*.093;
         camera.roll+=impulse*.108;
-        screenBlood=.13*(1-age/.57);
+        screenBlood=(chapter.extinguisherCover ? .025 : .13)*(1-age/.57);
       }
     } else if (id==="A601F") {
       camera=path([[0,breachFront],[.46,cameraPoint(132.28,12.25,-1.56,-.11)],[1,kitchenEntry]],p);
@@ -899,6 +916,11 @@
     }
     camera.dusk = id==="F06_HALL" ? .72 : id==="A601A" ? mix(.72,.91,ease(p/.60)) : .91;
     const world=geometry(s,sprites,art);
+    if (id === "A601C" && chapter.wallCover === false && p - chapter.wallCoverProgress < .105) {
+      const from = { x: 129.5, y: floor + 1.21, z: kitchenNorth - .04 };
+      const stop = { x: camera.x - .10, y: camera.y - .16, z: camera.z + .45 };
+      tracer(world.boxes, from, stop, .035, 1.50);
+    }
     const city=globalThis.ChumaChapterBoss?.exterior?.(s.time ?? 0);
     if (city) {
       world.boxes.push(...city.boxes);

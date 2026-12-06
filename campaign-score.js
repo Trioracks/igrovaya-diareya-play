@@ -9,6 +9,26 @@
     return kind === "coin" ? 100 : base + (precise ? 10 : 0);
   }
 
+  function tapGate(cooldown, quiet = 0) {
+    let until = -Infinity;
+    let missedAt = -Infinity;
+    return {
+      press(at, valid) {
+        if (at + 1e-8 < until) {
+          until = Math.max(until, at + quiet);
+          return "locked";
+        }
+        if (valid) return "hit";
+        missedAt = at;
+        until = at + cooldown;
+        return "miss";
+      },
+      feedback(at) {
+        return { age: at - missedAt, remaining: Math.max(0, until - at) };
+      },
+    };
+  }
+
   function total(chapters) {
     let score = 0;
     for (const chapter of chapters) {
@@ -46,7 +66,8 @@
     return level === 4 && progress === 100 ? "Полное прохождение" : prefix + level + " (" + progress + "%)";
   }
 
-  const score = { version: "runner-campaign-2", time, action, total, best, details, formatDuration, formatFinish };
+  const score = { version: "runner-campaign-3", previousVersion: "runner-campaign-2",
+    time, action, tapGate, total, best, details, formatDuration, formatFinish };
   if (typeof module !== "undefined" && module.exports) module.exports = score;
   root.CampaignScore = score;
 })(globalThis);

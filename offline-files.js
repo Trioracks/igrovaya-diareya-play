@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "e76e00b072e2b443",
+  "version": "913d17cd9d5ef62b",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -275,8 +275,10 @@ self.OFFLINE_BUNDLE = {
     "./assets/chuma-sfx-heli-wall.wav",
     "./assets/chuma-sfx-howl.wav",
     "./assets/chuma-sfx-jump.wav",
+    "./assets/chuma-sfx-kamikaze-scream.wav",
     "./assets/chuma-sfx-monster-death.wav",
     "./assets/chuma-sfx-pickup.wav",
+    "./assets/chuma-sfx-rifle-kamikaze.wav",
     "./assets/chuma-sfx-rifle.wav",
     "./assets/chuma-sfx-rope.wav",
     "./assets/chuma-sfx-rotary-heavy.wav",

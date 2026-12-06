@@ -245,6 +245,14 @@
     }
     if (frame.promptId && (state === 'running' || state === 'review')) drawHand(frame);
     drawTapConfirmation(frame);
+    if (frame.tapFaultAge < .20 && boxing) {
+      ctx.save();
+      ctx.globalAlpha = 1 - frame.tapFaultAge / .20;
+      ctx.fillStyle = '#d94247';
+      ctx.fillRect(162, 162, 3, 35);
+      ctx.fillRect(219, 162, 3, 35);
+      ctx.restore();
+    }
     const desaturation=Math.round((injury?.grayscale ?? 0)*32)/32;
     if (desaturation>0) {
       ctx.save();
@@ -371,10 +379,10 @@
   }
 
   function createLaunchRun(nextMode, checkpoint, breach) {
-    if (!breach) return Level3Core.createRun(chart, { mode: nextMode, checkpoint, campaignScoring: true });
+    if (!breach) return Level3Core.createRun(chart, { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true });
     const wall = chart.events.find(cue => cue.breach);
     const previewChart = { ...chart, events: chart.events.filter(cue => cue.start >= wall.start) };
-    const launch = Level3Core.createRun(previewChart, { mode: nextMode, checkpoint, campaignScoring: true });
+    const launch = Level3Core.createRun(previewChart, { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true });
     if (nextMode === 'play') launch.tap(wall.inputStart + .02);
     launch.advance(chart.moments.wallLaunch - .025);
     launch.takeSignals();
@@ -458,10 +466,7 @@
   function tap() {
     if (state !== 'running') return;
     const before = run.frame();
-    const displayed = before.event;
-    const cutoff = displayed?.action === 'box' && displayed.id === before.promptId && displayed.id === stage.dataset.prompt
-      ? displayed.inputEnd ?? displayed.end : chart.duration;
-    const time = Math.max(before.time, Math.min(timeFromTrack(performance.now()), cutoff, chart.duration));
+    const time = Math.max(before.time, Math.min(timeFromTrack(performance.now()), chart.duration));
     if (campaignFlow && mode === 'play') scoreTaps.push(time);
     if (!run.tap(time)) return;
     const frame = run.frame();

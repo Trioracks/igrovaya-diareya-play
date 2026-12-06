@@ -13,6 +13,7 @@
     launch:78.63,hit:79.10,touchdown:79.58,board:79.71,farSide:80.79,
     drainRocket:80.80,drainBlast:81.02,drainStage:81.16,drainJump:81.51,drainLand:82.46,
   });
+  const sewerFireball=Object.freeze({launch:84.58,impact:85.20,end:85.46});
   // Authored scene time and its corresponding cue in the original recording.
   // Camera, actions, and sounds share this clock across the whole route.
   const offsets=[
@@ -91,7 +92,8 @@
       [street.drainRocket,"rocket"],[80.92,"koba-run"],[street.drainBlast,"manhole-blast",{manholeOpen:true}],
     ]),
     stage("S04",street.drainStage,85.47,[
-      [street.drainJump,"jump",{sewerEntered:true},"В люк"],[street.drainLand,"sewer-land"],[85.11,"sewer-demon"],
+      [street.drainJump,"jump",{sewerEntered:true},"В люк"],[street.drainLand,"sewer-land"],
+      [sewerFireball.launch,"sewer-fireball"],[85.11,"sewer-demon"],
     ]),
     stage("S05",85.47,90.87,[
       [85.73,"spider-drop"],[86.17,"spider-strike",{sewerDemonDead:true}],
@@ -135,7 +137,7 @@
     bladeHitAt:79.89, hatchHitAt:81.67, pursuitHitAt:92,
     rifleHitAt:94.40, riflePickAt:94.86, spiderHitAt:97.31, wolfHitAt:111.44,
   });
-  const api={highFive,handover,start,end,toStory,toMusic,phases,cockpit,street,branches};
+  const api={highFive,handover,start,end,toStory,toMusic,phases,cockpit,street,branches,sewerFireball};
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   root.ChumaKobaCues=api;
 })(typeof globalThis==="undefined" ? window : globalThis);

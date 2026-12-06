@@ -189,7 +189,7 @@
     { file: "chuma-sfx-bolt.wav", gain: .48 },
     { file: "chuma-sfx-rope.wav", gain: .39 },
     { file: "chuma-sfx-crawl.wav", gain: .37 },
-    { file: "chuma-sfx-howl.wav", gain: .40 },
+    { file: "chuma-sfx-kamikaze-scream.wav", gain: .57 },
     { file: "chuma-sfx-fall.wav", gain: .45 },
     { file: "chuma-sfx-blast.wav", gain: .61 },
     { file: "chuma-sfx-shotgun.wav", gain: .62 },
@@ -201,6 +201,7 @@
     { file: "chuma-sfx-heli-wall.wav", gain: .48 },
     { file: "chuma-sfx-rotary-reload.wav", gain: .63 },
     { file: "chuma-sfx-blood-wash.wav", gain: .61 },
+    { file: "chuma-sfx-rifle-kamikaze.wav", gain: .65 },
   ].map(cue => {
     const sound = new Audio();
     sound.crossOrigin = "anonymous";
@@ -260,15 +261,16 @@
     "lift-strain":10, jump:19, "stair-blast":20,
     "shotgun-threat":39,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
     step:26,run:27,"koba-step":26,"koba-run":27,"koba-wind":28,"rocket-pass":28,"cockpit-impact":29,
-    "crowbar-pickup":30,"rifle-pickup":30,"crowbar-hit":31,rifle:32,"rifle-bolt":33,
+    "crowbar-pickup":30,"rifle-pickup":30,"crowbar-hit":31,"crowbar-air":28,rifle:32,"rifle-bolt":33,
     "rope-drop":34,"rope-grab":34,"koba-point":34,"koba-look":28,"spider-drop":35,"big-spider":35,
-    "sewer-demon":17,"kamikaze-scream":36,"koba-land":37,"sewer-land":37,"blade-step":37,
+    "sewer-demon":17,"sewer-fireball":28,"kamikaze-scream":36,"koba-land":37,"sewer-land":37,"blade-step":37,
     "street-crater":38,"manhole-blast":38,"chain-blast":38,"spider-strike":37,"door603-impact":24,
-    "heli-metal":44,"heli-wall":45,"heli-window":29,"rotary-reload":46,"blood-wash":47,"tap-confirm":1 };
+    "heli-metal":44,"heli-wall":45,"heli-window":29,"rotary-reload":46,"blood-wash":47,"tap-confirm":1,"rifle-kamikaze":48 };
+  const { cueKey } = window.ChumaFlightAudio;
   const flightScale=run.timeline[4].start/level.prologue.landAt;
   const flightCues=music.phases.filter(phase=>phase.id>="S08").flatMap(phase=>
     phase.marks.filter(([, ,sound])=>sound!=="rotor").map(([at, ,sound])=>{
-      const key=sound==="shoot" ? "rifle" : sound;
+      const key=cueKey(phase.id,sound,"rifle");
       const changesWithInput=phase.id==="S09" && (sound==="shoot" || sound==="spider-strike");
       return {key,at:music.toMusic(at)*flightScale,media:trackCues[sounds[key]],
         canSchedule:changesWithInput ? ()=>!interactive : undefined};
@@ -306,7 +308,7 @@
     const musicTime=cueMusicTime(time);
     for (const event of source.takeEvents()) {
       if (perfect && event.type==="door603-impact") pendingShots.push(event);
-      if (perfect && event.type==="shoot" && !["rocket","rifle"].includes(event.weapon)) {
+      if (perfect && event.type==="shoot" && (event.stray || !["rocket","rifle"].includes(event.weapon))) {
         const recent=time-event.time<=.20;
         pendingShots.push({...event,markOnly:!recent});
         if (recent) {
@@ -314,7 +316,7 @@
           lastFreeShot = event.hit ? 0 : event.serial;
         }
       }
-      const key = event.type === "shoot" && ["shotgun","rocket","rotary","rifle"].includes(event.weapon) ? event.weapon : event.type;
+      const key=cueKey(event.id,event.type,event.weapon);
       const openingSound = perfect || event.time < level.openingDuration;
       const index = openingSound && key === "shoot" ? 7 : openingSound && key === "reload" ? 8 : sounds[key];
       const channel = trackCues[index];
@@ -712,14 +714,15 @@
     view.draw(camera,subjects,boxes,true,scene.staticLayers);
     ctx.clearRect(0,0,width,height);
     if (!reducedMotion.matches) window.ChumaDefeat.paintHitGlitch(ctx,world,s.damageAge);
-    const rotaryPrompt = s.rotaryPrompt && !scene.external;
+    const rotaryPrompt = s.rotaryPrompt && !s.tacticalTap && !scene.external;
     const showing = interactive && stage.dataset.state === "running" && !scene.external && (s.pending || rotaryPrompt);
     tapHint.hidden = !showing;
-    if (!rotaryPrompt && rotaryControl !== null) stopRotary();
+    if (!s.rotaryPrompt && rotaryControl !== null) stopRotary();
     if (showing) {
-      const label = rotaryPrompt ? "Держи TAP" : "TAP";
+      const label = rotaryPrompt ? "Держи TAP" : s.reloadReady ? "TAP · Перезарядка" : "TAP";
       if (tapLabel.textContent !== label) tapLabel.textContent = label;
-      tapHint.dataset.action = "";
+      tapHint.setAttribute("aria-label", s.tacticalTap ? s.label : label);
+      tapHint.dataset.action = s.reloadReady ? "reload" : "";
       tapHint.dataset.status = "";
       tapHint.dataset.window = rotaryPrompt ? "hold" : "tap";
       if (rotaryPrompt) tapHint.dataset.holding = String(s.rotaryHeld);
@@ -735,6 +738,14 @@
       const portrait=s.hero==="koba" ? window.ChumaChapterBoss.portrait() : art.portrait(s.hero);
       opening.drawPerfectHud(ctx,s,crosshair,portrait);
       if (!s.failed) drawBossMeter(s.chapter);
+    }
+    if (s.tapFaultAge < .20 && !s.failed) {
+      ctx.save();
+      ctx.globalAlpha = 1 - s.tapFaultAge / .20;
+      ctx.fillStyle = "#e35e57";
+      ctx.fillRect(width / 2 - 25, height / 2 - 10, 2, 20);
+      ctx.fillRect(width / 2 + 23, height / 2 - 10, 2, 20);
+      ctx.restore();
     }
     if (defeat) {
       window.ChumaDefeat.paintBlood(ctx,defeat.age,defeat.motion.landAt);
@@ -887,7 +898,7 @@
       telemetry: kind => campaignFrame?.campaignTelemetry?.(kind),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=breach-impact";
+    dungeon.src = "level3/index.html?v=tap-timing";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {
@@ -999,7 +1010,7 @@
       run.advance(Math.min(time, storyStart));
       if (run.state.entrancePressedAt !== null && time >= storyStart) {
         soundEvents();
-        perfect = window.ChumaPerfect.create(scale, run.state.score, {interactive});
+        perfect = window.ChumaPerfect.create(scale, run.state.score, {interactive, tapRules:true});
         shotHistory = window.ChumaPerfect.create(scale);
       }
     }
@@ -1127,7 +1138,7 @@
 
   function act(repeat = false, reloadRequested = false) {
     if (stage.dataset.state !== "running" || (perfect && !interactive)) return false;
-    let time = inputHold ? routeTime() : perfect ? music.toStory(songTime())
+    let time = inputHold ? routeTime() : perfect ? Math.max(rotaryInputTime(), perfect.snapshot().time)
       : track.currentTime < run.timeline[4].start ? track.currentTime : songTime();
     const before = perfect?.snapshot();
     if (campaignFlow && !perfect) {
@@ -1207,7 +1218,8 @@
   }
 
   function startRotary(control) {
-    if (rotaryControl !== null || stage.dataset.state !== "running" || !perfect?.snapshot().rotaryPrompt) return false;
+    const state = perfect?.snapshot();
+    if (rotaryControl !== null || stage.dataset.state !== "running" || !state?.rotaryPrompt || state.tacticalTap) return false;
     const time = Math.max(rotaryInputTime(), perfect.snapshot().time);
     scoreAction(2, time);
     if (!perfect.setRotaryHeld(true,time)) return false;
@@ -1377,7 +1389,7 @@
 
   function seedStory(at,scale=1,checkpoint) {
     shotEffects.reset();
-    perfect = window.ChumaPerfect.create(scale,0,{interactive,checkpoint});
+    perfect = window.ChumaPerfect.create(scale,0,{interactive,checkpoint,tapRules:true});
     shotHistory = window.ChumaPerfect.create(scale);
     perfect.advance(at,{assist:interactive});
     for (const event of perfect.takeEvents()) {

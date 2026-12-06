@@ -103,7 +103,7 @@
     const {boxes,subjects} = globalThis.ChumaChapterApartments.geometry(geometryState,sprites,art);
     const helicopter=hover(id,p);
     const facadeImpact=chapter.missileImpactProgress ?? .43;
-    const death=chapter.helicopterDeathProgress ?? .47;
+    const death=chapter.helicopterDeathProgress ?? (chapter.rpgAim === false ? .65 : .47);
     const fiveContact=chapter.highFiveProgress ?? .72;
     const caught=chapter.rpgCatchProgress ?? .63;
     const mount=airframePoint(helicopter,time,126,54);
@@ -131,10 +131,12 @@
         break;
       }
       case "B04": {
-        const recoil=chapter.missileHitFacade ? ease((p-facadeImpact)/.48) : 0;
+        const dodge = chapter.facadeCover ? .48 * ease((p - chapter.facadeCoverProgress) / .23) : 0;
+        const recoil=Math.max(dodge,chapter.missileHitFacade ? ease((p-facadeImpact)/.48) : 0);
         const wave=chapter.missileHitFacade ? Math.max(0,p-facadeImpact) : 0;
         camera=worldCamera(eye(kitchenFire,corridor,recoil),mix(54,63,recoil),recoil*(1-recoil)*4);
-        const blast=chapter.missileHitFacade ? (1-ease(wave/.52))*ease(wave/.055) : 0;
+        const blast=chapter.missileHitFacade
+          ? (1-ease(wave/.52))*ease(wave/.055)*(chapter.facadeCover ? .35 : 1) : 0;
         camera.y-=.50*blast;
         camera.pitch+=.26*blast*Math.cos(wave*17);
         camera.roll=.12*blast*Math.sin(wave*22);
@@ -168,7 +170,9 @@
         const turn=ease(p/.31)*(1-ease((p-.56)/.18));
         const jump=ease((p-.15)/.36);
         const enter=chapter.apartment603Open ? ease((p-doorKick)/(1-doorKick)) : 0;
-        const route={x:mix(132.03,132.14,sprint),y:17.21+Math.sin(jump*Math.PI)*.34,
+        const sidestep = chapter.corridorCover
+          ? ease((p - chapter.corridorCoverProgress) / .17) * (1 - ease((p - .58) / .35)) : 0;
+        const route={x:mix(132.03,132.14,sprint)+.27*sidestep,y:17.21+Math.sin(jump*Math.PI)*.34-.18*sidestep,
           z:mix(12.33,15.5,sprint),yaw:west+turn*1.54,pitch:-.15*Math.sin(jump*Math.PI)};
         camera=worldCamera(eye(route,kobaEntry,enter),mix(61,56,sprint),.85*(1-sprint));
         if (p>.55) look(camera,chapter.apartment603Open ? {x:koba.x,y:17.04,z:koba.z} : door603,
@@ -200,16 +204,17 @@
       }
       case "B09": {
         const impactAge=chapter.helicopterDead ? Math.max(0,p-death) : 0;
-        const recoil=pulse(p,.20,.10)*.09;
+        const launch=chapter.rpgFireProgress ?? (chapter.rpgAim === false ? .32 : .19);
+        const recoil=pulse(p,launch+.01,.10)*.09;
         camera=worldCamera({...finalFire,x:finalFire.x+recoil},54-recoil*18);
         look(camera,helicopter,1-ease((impactAge-.10)/.51)*.20);
         camera.roll=Math.sin(impactAge*34)*.036*pulse(impactAge,0,.26)-recoil*.35;
         addKoba(subjects,art,camera,0);
         aim=chapter.helicopterDead ? null : aimAt(helicopter,1.8,.85);
-        if (p>.19 && !chapter.helicopterDead) {
+        if (p>launch && !chapter.helicopterDead) {
           const muzzle=globalThis.ChumaChapterWeapons.launcherMuzzle(s,camera);
           const tip=screenOffset(camera,screenCenter(camera,1.17),muzzle.x-192,muzzle.y-108);
-          const flight=(p-.19)/(death-.19);
+          const flight=(p-launch)/(death-launch);
           rocket(subjects,tip,helicopter,flight,mix(.16,.54,ease(flight/.13)),true);
         }
         break;
@@ -267,6 +272,20 @@
       if (incoming>.025) {
         spark(subjects,mount,.89*incoming,time);
         returnFire(boxes,subjects,mount,target,time,incoming,id,p);
+      }
+      if (id === "B06" && chapter.corridorCover === false) {
+        const age = p - chapter.corridorCoverProgress;
+        const opening = screenOffset(camera, screenCenter(camera, .84), 98, -19);
+        const inside = screenCenter(camera, .38);
+        for (const [delay, offset] of [[0, -13], [.025, 9]]) {
+          const travel = (age - delay) / .072;
+          if (travel <= 0 || travel >= 1.26) continue;
+          const hit = screenOffset(camera, inside, offset, 7);
+          const tail = point(opening, hit, clamp(travel - .60));
+          const head = point(opening, hit, clamp(travel));
+          tracer(subjects, tail, head, .026);
+        }
+        spark(subjects, opening, .16 * pulse(age, .041, .082), time);
       }
       airframeImpacts(subjects,s.airframeTrail ?? [],time);
       counterStrikes(boxes,subjects,s.counterTrail ?? [],camera,time);

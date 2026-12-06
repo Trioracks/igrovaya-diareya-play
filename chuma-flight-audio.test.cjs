@@ -1,6 +1,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {create} = require("./chuma-flight-audio.js");
+const {create,cueKey} = require("./chuma-flight-audio.js");
+
+test("the sampled explosion is the rifle report only in the headless runners' scene", () => {
+  assert.equal(cueKey("S08", "shoot", "rifle"), "rifle-kamikaze");
+  assert.equal(cueKey("S07", "shoot", "rifle"), "rifle");
+  assert.equal(cueKey("S09", "shoot", "rifle"), "rifle");
+  assert.equal(cueKey("S08", "chain-blast"), "chain-blast");
+  assert.equal(cueKey("S08", "kamikaze-scream"), "kamikaze-scream");
+  assert.equal(cueKey("B09", "shoot", "rocket"), "rocket");
+  assert.equal(cueKey("A601B", "shoot", "shotgun"), "shotgun");
+  assert.equal(cueKey("demonFight", "shoot", "pistol"), "shoot");
+});
 
 test("the flight clock preserves played cues and cancels future effects", async () => {
   const track = Object.assign(new EventTarget(), {

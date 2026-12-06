@@ -1220,6 +1220,21 @@ test('the previous route preserves the wall input window for old score replays',
   assert.equal(watch.frame().results.wall,'success');
 });
 
+test('MF Guk recovers after an early tap and can still use the end of the window', () => {
+  require('../campaign-score.js');
+  const chart = require('./chart.js');
+  const first = chart.events.find(event => event.id === 'bulldog-kick-2');
+  const counter = chart.events.find(event => event.id === 'bulldog-2');
+  const run = createRun(chart, { checkpoint: { section: 'intro' }, tapRules: true });
+  assert.ok(run.tap(69.19));
+  assert.ok(run.tap(70));
+  assert.equal(run.tap(first.start - .27), false);
+  assert.equal(run.frame().gukHP, 100);
+  assert.equal(run.tap(first.start + .05), false);
+  assert.equal(run.tap(first.inputEnd - .007), true);
+  assert.equal(run.tap(counter.start + .035), true);
+});
+
 test('the flower stops the runner and the camera while the track advances, then ejects him toward the chase', () => {
   const { moments, swampBloomPose } = require('./chart.js');
   const { flowerJump, flowerCross, flowerFlip, flowerLand } = moments;

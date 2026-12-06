@@ -112,6 +112,17 @@ test("an ordinary wall chip stays in world space and starts at the shot time", (
   close(mark.z,2);
 });
 
+test("a mistimed shotgun blast leaves a cluster of distinct pellet marks", () => {
+  const wall={...tracked(-2,4),y:-1,h:4,decal:undefined};
+  const blast=effects();
+  blast.shot(camera,null,[wall],{...shot,weapon:"shotgun",stray:true,hit:false});
+  const marks=draw(blast,[],4);
+  assert.ok(marks.length>=6);
+  assert.ok(Math.max(...marks.map(mark=>mark.x))-Math.min(...marks.map(mark=>mark.x))>.14);
+  assert.ok(new Set(marks.map(mark=>`${mark.x},${mark.y}`)).size===marks.length);
+  assert.ok(marks.every(mark=>mark.width<.105));
+});
+
 test("replaying a mark skips the shell while an ordinary shot still ejects one", () => {
   const system=effects();
   const ctx={canvas:{width:384,height:216},fillRect(){ this.count++; },count:0};

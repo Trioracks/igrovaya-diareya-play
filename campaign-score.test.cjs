@@ -4,6 +4,15 @@ require("./campaign-score.js");
 require("./game-core.js");
 require("./level.js");
 
+test("a missed tap locks briefly and only continued spam extends the lock", () => {
+  const gate = globalThis.CampaignScore.tapGate(.4, .25);
+  assert.equal(gate.press(5, false), "miss");
+  assert.equal(gate.press(5.35, true), "locked");
+  assert.equal(gate.press(5.60, true), "hit");
+  assert.equal(gate.press(5.61, true), "hit");
+  assert.ok(gate.feedback(5.70).age > .69);
+});
+
 test("the first level advances the score by one point per tenth of a second after spawn", () => {
   const { RunnerCore, FirstLevel } = globalThis;
   const run = RunnerCore.createRun(FirstLevel.makeLevel(), { startTime: 0.13, campaignScoring: true });

@@ -30,6 +30,7 @@
   function createRun(chart, options = {}) {
     const { sections, events, duration } = chart;
     const pursuitBreach = events.find(event => event.pursuitBurst && event.breach);
+    const tapGate = options.tapRules && root.CampaignScore.tapGate(.5);
     const mode = options.mode === 'watch' ? 'watch' : 'play';
     const opening = sections.findIndex(section => section.id === options.checkpoint?.section);
     let sectionIndex = Math.max(0, opening);
@@ -257,7 +258,9 @@
       }
       advance(sample, false);
       const event = prompt();
-      if (event) {
+      const blocked = tapGate && BOXING.has(section.id) && phase === 'running' && gukHP > 0 &&
+        tapGate.press(time, Boolean(event)) !== "hit";
+      if (event && !blocked) {
         inputs[event.id] = time;
         queuedSignals.push({ type: 'tap', event, at: time });
       }
@@ -279,7 +282,7 @@
         jump = { at: time, rise, descent, from, turn, landAt, finish: Math.floor(turn + .5) + 1 };
         if (!event) queuedSignals.push({ type: 'jump', at: time });
       }
-      return Boolean(event);
+      return Boolean(event && !blocked);
     }
 
     function frame() {
@@ -294,6 +297,7 @@
         event, current: event, events: activity, outcome, last, results, inputs, collected, hearts, score: totalScore(), gukHP, opponentHP,
         recovery: time < (recovery?.protectedUntil ?? -Infinity) ? recovery : null,
         knockout, jumpPower: jumpPower(), jumpRotation: jumpRotation(), jumpAt: jump?.at, promptId: activePrompt?.id ?? null,
+        tapFaultAge: tapGate ? tapGate.feedback(time).age : Infinity,
       };
     }
 
