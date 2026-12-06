@@ -12,6 +12,7 @@ const secondLevelEvents = new Set(["stage2_start", "stage2_death", "stage2_conti
 const thirdLevelEvents = new Set(["stage3_start", "stage3_death", "stage3_continue", "stage3_exit", "stage3_clear", "campaign_clear"]);
 const fourthLevelEvents = new Set(["stage4_start", "stage4_continue", "stage4_death", "stage4_exit", "stage4_clear"]);
 const stageDetail = /^stage([2-4])_(zone|damage|fall)$/;
+const stageTap = /^stage([1-4])_tap$/;
 const runResult = /^stage([1-4])_result$/;
 const eventKey = /^[\w.-]{1,80}$/;
 const testCohort = /^[a-z0-9][a-z0-9-]{0,23}$/;
@@ -60,6 +61,7 @@ function validEvent(event) {
     return Boolean(event.zone) && ["completed", "game_over", "exit"].includes(event.cause) &&
       integer(event.value, 0, 10_000_000);
   }
+  if (stageTap.test(event.kind)) return Boolean(event.zone && event.cause) && integer(event.value, 0, 2);
   if (event.kind === "test_run" || event.kind === "visit") {
     return event.at === 0 && event.value === null &&
       (event.kind === "visit" && event.cause === null || typeof event.cause === "string" && testCohort.test(event.cause));
@@ -206,7 +208,7 @@ async function route(request, env, reply) {
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id, seq) DO NOTHING",
   );
   await env.DB.batch(body.events.map(event => {
-    const level = Number((runResult.exec(event.kind) ?? stageDetail.exec(event.kind))?.[1] ??
+    const level = Number((runResult.exec(event.kind) ?? stageDetail.exec(event.kind) ?? stageTap.exec(event.kind))?.[1] ??
       (fourthLevelEvents.has(event.kind) ? 4 : thirdLevelEvents.has(event.kind) ? 3 : secondLevelEvents.has(event.kind) ? 2
         : ["visit", "test_run"].includes(event.kind) ? 0 : 1));
     const zone = event.zone ?? (level === 1 ? globalThis.FirstLevel.stageAt(event.at / 1000) : ["menu", "", "chuma", "dungeon", "ride"][level]);

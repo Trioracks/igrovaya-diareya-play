@@ -188,10 +188,12 @@
     let jumpGravity = GRAVITY;
     let standingOn = null;
     let respawnOn = null;
+    let fallGap = null;
     let lastLifeCutAt = Infinity;
     let dropStartY = null;
     const gapAt = time => chart.gaps?.find(gap => time >= (gap.openAt ?? gap.start) && time >= gap.start && time < gap.end);
     const scoredGaps = chart.gaps?.filter(gap => gap.kind === "pumpkinCut" || gap.kind === "fracture") ?? [];
+    const ordinaryGaps = chart.gaps?.filter(gap => gap.id && !scoredGaps.includes(gap)) ?? [];
 
     function footing(time) {
       const { bridge } = chart;
@@ -473,6 +475,8 @@
         Object.assign(state, { y: streetHeight(chart.terrain, state.time), vy: 0, surface: "street" });
       }
       const gap = gapAt(state.time);
+      if (gap) fallGap = gap;
+      else if (state.surface) fallGap = null;
       if (state.surface === "deck" && state.time > standingOn.end) state.surface = null;
       if (state.surface === "street") {
         if (gap) state.surface = null;
@@ -513,7 +517,8 @@
         Object.assign(state, { streak: 0, damageAt: state.time });
         state.misses++;
         scheduleRecovery(.56);
-        events.push({ kind: "fall", lifeLost: true, time: state.time });
+        events.push({ kind: "fall", lifeLost: true, object: fallGap, time: state.time });
+        fallGap = null;
       }
     }
 
@@ -559,7 +564,12 @@
             state.surface = null;
           }
           updateMotion(dt);
-          if (state.recoverAt === Infinity && state.lives > 0) updateObjects();
+          if (state.recoverAt === Infinity && state.lives > 0) {
+            if (state.y <= footing(state.time) + TOLERANCE) for (const gap of ordinaryGaps) {
+              if (previous < gap.end && state.time >= gap.end) events.push({ kind:"tap-clear", object:gap, time:state.time });
+            }
+            updateObjects();
+          }
         }
         updateJungle(previous);
         updatePigRide(previous);

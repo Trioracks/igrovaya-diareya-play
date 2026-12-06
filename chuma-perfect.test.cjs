@@ -20,7 +20,25 @@ test("the six tactical taps each prevent a 25 HP hit", () => {
     const state = game.snapshot();
     assert.equal(state.health, pressed ? 100 : 75, cue.id);
     assert.equal(state.chapter[cue.tactic], pressed, cue.id);
+    const outcome = game.takeEvents().find(event=>event.type==="tap-window");
+    assert.deepEqual([outcome.id,outcome.cause,outcome.value],[cue.id,cue.tactic,Number(pressed)]);
   }
+});
+
+test("the individual sewer TAP records when it was missed during the cooldown", () => {
+  const cue=tacticalWindows.find(cue=>cue.id==="S04");
+  const game=create(1,0,{interactive:true,tapRules:true});
+  game.advance(cue.open-.06,{assist:true});
+  game.takeEvents();
+  assert.ok(game.tap(cue.open-.05));
+  assert.equal(game.tap(cue.open+.02),false);
+  game.advance(cue.at+.005);
+  const events=game.takeEvents();
+  const miss=events.find(event=>event.type==="tap-window");
+  const hit=events.find(event=>event.damage>0);
+  assert.equal(miss.value,2);
+  assert.equal(miss.cause,"sewerDodge");
+  assert.equal(hit.cause,miss.cause);
 });
 
 test("the sewer fireball comes after the turn and the crab still attacks the demon", () => {
@@ -211,8 +229,11 @@ test("the foyer demon bursts and yields the card after both shots are missed", (
   assert.equal(game.snapshot().foyerDemonBurst,true);
   game.advance(phases.find(phase=>phase.id==="enterLift").start);
   assert.equal(game.snapshot().liftUnlocked,true);
-  assert.deepEqual(game.takeEvents().filter(event=>event.id==="demonFight").map(event=>event.type),
+  const events = game.takeEvents().filter(event=>event.id==="demonFight");
+  assert.deepEqual(events.filter(event=>event.type!=="tap-window").map(event=>event.type),
     ["demon-strike","foyer-hurt","demon-burst","foyer-hurt"]);
+  assert.deepEqual(events.filter(event=>event.type==="tap-window").map(event=>[event.cause,event.value]),
+    [["demonFight.shoot.1",0],["demonFight.shoot.2",0]]);
 });
 
 for (const [id,dead,passed,shotCount] of [

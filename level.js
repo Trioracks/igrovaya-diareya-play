@@ -216,11 +216,11 @@
     [collapse.start, 159], [collapse.landing, 175], [foundry.city - .01, 175], [foundry.city, 180], [ending.start - .01, 180], [ending.start, GROUND],
   ];
   const gaps = [
-    { start: 7.01, end: 9.16, kind: "worksite" },
-    { start: 14.51, end: 18.55, kind: "detour" },
-    { start: 43.88, end: 44.14, kind: "castle" },
-    { start: 45.14, end: 45.39, kind: "castle" },
-    { start: bridge.gapStart, end: bridge.exit, kind: "bridge" },
+    { id: "worksite-gap", start: 7.01, end: 9.16, kind: "worksite" },
+    { id: "detour-gap", start: 14.51, end: 18.55, kind: "detour" },
+    { id: "castle-gap-1", start: 43.88, end: 44.14, kind: "castle" },
+    { id: "castle-gap-2", start: 45.14, end: 45.39, kind: "castle" },
+    { id: "bridge-gap", start: bridge.gapStart, end: bridge.exit, kind: "bridge" },
     ...foundry.roadBombs.map(bomb => bomb.gap),
     ending.fracture,
   ];

@@ -102,6 +102,8 @@
   }
 
   let recordedHits = 0;
+  let kickOffered = false;
+  let kickRecorded = false;
   const rideZone = time => time < 3.68 ? 'street' : time < 6.06 ? 'potholes'
     : time < 9.36 ? 'chain' : time < 11.18 ? 'duel' : 'traffic';
 
@@ -248,7 +250,13 @@
     const motion = draw(time, wall / 1000);
     if (campaignFlow) {
       campaignEvent('stage4_zone',time);
+      if (motion.cue?.id === 'kick') kickOffered = true;
+      if (kickOffered && !kickRecorded && time > kick.closes) {
+        campaignEvent('stage4_tap',kick.closes,'kick',0);
+        kickRecorded = true;
+      }
       for (const hit of motion.hits.slice(recordedHits)) {
+        campaignEvent('stage4_tap',hit.contact,hit.id,0);
         campaignEvent(hit.kind === 'pothole' ? 'stage4_fall' : 'stage4_damage',hit.contact,hit.id,1);
       }
       recordedHits = motion.hits.length;
@@ -341,6 +349,8 @@
       shownTime = 0;
       ride = createRide();
       recordedHits = 0;
+      kickOffered = false;
+      kickRecorded = false;
       scoreTaps = [];
       attemptRecorded = false;
       showScore(0);
@@ -374,8 +384,16 @@
     campaignFlow.end('Итог забега');
   });
   function tap() {
-    if (state !== 'running' || !ride.tap(shownTime)) return;
-    if (campaignFlow) scoreTaps.push(shownTime);
+    if (state !== 'running') return;
+    const cue = campaignFlow ? ride.at(shownTime).cue : null;
+    if (!ride.tap(shownTime)) return;
+    if (campaignFlow) {
+      scoreTaps.push(shownTime);
+      if (cue) {
+        campaignEvent('stage4_tap',shownTime,cue.id,1);
+        if (cue.id === 'kick') kickRecorded = true;
+      }
+    }
     rhythmButton.hidden = true;
   }
   function primaryTap(event) {

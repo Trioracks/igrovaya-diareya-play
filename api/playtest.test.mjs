@@ -36,7 +36,10 @@ test("accepts detailed campaign events and automatic scores with repeat-safe del
   assert.equal((await send(runId,[event(9,"stage4_damage",4500,"potholes","pothole-1",101)])).status,400);
   assert.equal((await send(runId,[event(9,"stage2_result",4500,"S04","sewerDodge",34)])).status,400);
   assert.equal((await send(runId,[event(9,"stage3_damage",68900,"doberman","doberman-3",25),
-    event(10,"stage4_fall",12300,"traffic","traffic-1",1)])).status,201);
+    event(10,"stage4_fall",12300,"traffic","traffic-1",1),
+    event(11,"stage2_tap",85200,"S04","sewerDodge",2),
+    event(12,"stage1_tap",54160,"bridge","bridge-gap",0)])).status,201);
+  assert.equal((await send(runId,[event(13,"stage2_tap",85200,"S04",null,2)])).status,400);
   assert.equal((await worker.fetch(new Request(origin + "/api/events"), env)).status,404);
 
   const report = readFileSync(new URL("./playtest-report.sql",import.meta.url),"utf8");
@@ -44,4 +47,5 @@ test("accepts detailed campaign events and automatic scores with repeat-safe del
   assert.ok(rows.some(row=>row.metric==="runs_started" && row.cohort==="qa-tester" && row.count===1));
   assert.ok(rows.some(row=>row.metric==="average_score" && row.value===27750));
   assert.ok(rows.some(row=>row.metric==="deaths" && row.section==="S04" && row.cause==="sewerDodge" && row.count===1));
+  assert.ok(rows.some(row=>row.metric==="tap_cooldown" && row.cause==="sewerDodge" && row.count===1));
 });

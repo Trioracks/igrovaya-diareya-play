@@ -31,6 +31,7 @@
     const { sections, events, duration } = chart;
     const pursuitBreach = events.find(event => event.pursuitBurst && event.breach);
     const tapGate = options.tapRules && root.CampaignScore.tapGate(.5);
+    const blockedWindows = new Set();
     const mode = options.mode === 'watch' ? 'watch' : 'play';
     const opening = sections.findIndex(section => section.id === options.checkpoint?.section);
     let sectionIndex = Math.max(0, opening);
@@ -87,6 +88,9 @@
       if (result === 'skipped') return;
       last = { event, result, at: time };
       const signal = { type: 'exchange', ...last };
+      if (!event.optional && !event.punishFailed && event.action !== 'run-under') {
+        signal.tapResult = inputs[event.id] !== undefined || result === 'success' ? 1 : blockedWindows.has(event.id) ? 2 : 0;
+      }
       queuedSignals.push(signal);
 
       if (event.action === 'box') {
@@ -269,6 +273,7 @@
       const event = prompt();
       const blocked = tapGate && BOXING.has(section.id) && phase === 'running' && gukHP > 0 &&
         tapGate.press(time, Boolean(event)) !== "hit";
+      if (event && blocked) blockedWindows.add(event.id);
       if (event && !blocked) {
         inputs[event.id] = time;
         queuedSignals.push({ type: 'tap', event, at: time });

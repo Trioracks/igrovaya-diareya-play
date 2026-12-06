@@ -312,6 +312,8 @@
     const cueMusicTime=at=>music.toMusic(at/scale)*scale;
     const musicTime=cueMusicTime(time);
     for (const event of source.takeEvents()) {
+      if (event.type === "tap-window") campaignEvent("stage2_tap", { time:cueMusicTime(event.time),
+        zone:event.id, cause:event.cause, value:event.value });
       if (event.damage > 0) campaignEvent("stage2_damage", { time:cueMusicTime(event.time),
         zone:event.id ?? "prologue", cause:event.cause, value:event.damage });
       if (perfect && event.type==="door603-impact") pendingShots.push(event);
@@ -905,7 +907,7 @@
       telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=playtest";
+    dungeon.src = "level3/index.html?v=playtest-taps";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

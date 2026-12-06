@@ -61,6 +61,8 @@
     const signals = run.takeSignals();
     campaignEvent('stage3_zone',frame);
     for (const signal of signals) {
+      if (signal.tapResult !== undefined) campaignEvent('stage3_tap',frame,
+        {time:signal.at,zone:signal.event.section,cause:signal.event.id,value:signal.tapResult});
       if (signal.damage > 0) campaignEvent(signal.fall ? 'stage3_fall' : 'stage3_damage',frame,
         {time:signal.at,zone:signal.event.section,cause:signal.event.id,value:signal.damage});
     }
@@ -360,7 +362,7 @@
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
-        setTimeout(() => location.replace('../level4/index.html?v=playtest'), 1700);
+        setTimeout(() => location.replace('../level4/index.html?v=playtest-taps'), 1700);
         return;
       }
       elements.replay.focus();

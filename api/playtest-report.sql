@@ -45,6 +45,12 @@ metrics AS (
   FROM observations WHERE kind IN ('continue','stage' || level || '_continue')
   GROUP BY version, cohort, level
   UNION ALL
+  SELECT version, cohort, level, zone,
+         CASE value WHEN 1 THEN 'tap_success' WHEN 2 THEN 'tap_cooldown' ELSE 'tap_missed' END,
+         cause, COUNT(*), ROUND(AVG(at_ms)), COUNT(DISTINCT run_id), NULL
+  FROM observations WHERE kind = 'stage' || level || '_tap'
+  GROUP BY version, cohort, level, zone, cause, value
+  UNION ALL
   SELECT o.version, o.cohort, o.level, o.zone,
          CASE WHEN o.kind IN ('death','stage' || o.level || '_death') THEN 'deaths'
               WHEN o.kind IN ('fall','stage' || o.level || '_fall') THEN 'falls' ELSE 'damage' END,

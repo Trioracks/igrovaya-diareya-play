@@ -341,6 +341,7 @@
       const timed = cue.close !== null && state.time >= cue.open && state.time < cue.close && !queued.has(cue.index);
       if (state.time < timeline[4].start) {
         if (!input || input !== promptAt(state.time)) return false;
+        events.push({type:"tap-window",id:"prologue",time:state.time,cause:"prologue."+input,value:1});
         if (input === "lift") {
           tryLift(state.time);
           return true;

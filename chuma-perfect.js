@@ -221,7 +221,7 @@
     F06A:{open:39.48,close:40.13,needed:goblinFights.F06A.shots},
   };
   const goblinWindows = Object.entries(goblinFights).flatMap(([id,fight])=>fight.windows.map(
-    ([open,beat,kind,close=beat-.035],index)=>Object.freeze({id,kind,index,at:koba.toStory(beat),
+    ([open,beat,kind,close=beat-.035],index)=>Object.freeze({id,kind,index,tapId:id+"."+kind+"."+(index+1),at:koba.toStory(beat),
       open:koba.toStory(open),close:koba.toStory(close),risk:true}),
   ));
   const controls = {
@@ -245,7 +245,7 @@
       const beat=koba.toMusic(cue);
       const at=impactOffset ? koba.toStory(beat+impactOffset) : cue;
       const close=beat-lead;
-      return Object.freeze({id:phase.id,label,risk:true,outcome,at,close:koba.toStory(close),
+      return Object.freeze({id:phase.id,label,risk:true,outcome,tapId:outcome ?? phase.id+"."+event+"."+(occurrence+1),at,close:koba.toStory(close),
         open:koba.toStory(close-.74)});
     },
   ))].sort((a,b)=>a.open-b.open));
@@ -264,9 +264,9 @@
     const phase = phases.find(entry => entry.id === id);
     const cue = fraction => phase.start + (phase.end - phase.start) * fraction;
     const close = koba.toMusic(cue(limit)) - .025;
-    return Object.freeze({ id, tactic, label, risk: true, at: cue(impact),
+    return Object.freeze({ id, tactic, tapId:tactic, label, risk: true, at: cue(impact),
       open: koba.toStory(close - width), close: koba.toStory(close) });
-  }), Object.freeze({id:"S04",tactic:"sewerDodge",label:"Уклониться от шара",risk:true,
+  }), Object.freeze({id:"S04",tactic:"sewerDodge",tapId:"sewerDodge",label:"Уклониться от шара",risk:true,
     at:koba.toStory(koba.sewerFireball.impact),open:koba.toStory(koba.sewerFireball.launch+.025),
     close:koba.toStory(koba.sewerFireball.impact-.025)}) ]);
   const rpgCue = tacticalWindows.find(cue=>cue.id==="B09");
@@ -313,6 +313,7 @@
     const current = () => phases[index];
     const progressAt = (phase,seconds) => (seconds - phase.start) / (phase.end - phase.start);
     const taps=new Set();
+    const blockedWindows=new Set();
     const finishedFights=new Set();
     const followups=[];
     const failed=()=>health===0;
@@ -602,6 +603,7 @@
 
     function resolveWindow(phase,mark,at) {
       const pressed=taps.has(mark.at);
+      if (!pressed) events.push({type:"tap-window",id:mark.id,time:at,cause:mark.tapId,value:blockedWindows.has(mark.at) ? 2 : 0});
       if (mark.tactic) {
         if (!pressed) {
           chapter[mark.tactic] = false;
@@ -626,25 +628,25 @@
         if (pressed) applyAction(phase);
         else {
           neighborStrikeAt=at;
-          takeDamage(at,25,"neighbor-strike");
+          takeDamage(at,25,mark.tapId);
         }
       }
       if (mark.kind==="dodge") {
         boarFireAt=at;
         emit("shotgun-threat",at);
-        if (!pressed) takeDamage(at,50,"boar-shotgun");
+        if (!pressed) takeDamage(at,50,mark.tapId);
       }
       if (pressed) return;
       missedCount++;
       if (!mark.kind) {
-        if (mark.risk) takeDamage(at);
+        if (mark.risk) takeDamage(at,25,mark.tapId);
         return;
       }
       if (mark.kind!=="shoot") return;
       if (phase.id==="F06A") {
         boarFireAt=at;
         emit("shotgun-threat",at);
-        takeDamage(at,health,"boar-shotgun");
+        takeDamage(at,health,mark.tapId);
         return;
       }
       demonAttackAt=at;
@@ -666,7 +668,7 @@
           }
         }
       }
-      takeDamage(at);
+      takeDamage(at,25,mark.tapId);
     }
 
     function advanceWindows(phase,to,branch,assist) {
@@ -772,7 +774,10 @@
       if (tapGate) {
         if (!mark && (rotaryAvailable() || time < pistolReloadUntil)) return false;
         const result = tapGate.press(koba.toMusic(time / scale), Boolean(mark));
-        if (result === "locked") return false;
+        if (result === "locked") {
+          if (mark?.tapId && mark.kind!=="reload") blockedWindows.add(mark.at);
+          return false;
+        }
         if (result === "miss") {
           const phase = current();
           const wallRound = weapon === "shotgun" && chapter.apt601Open && !chapter.kitchenWallBroken ? 1 : 0;
@@ -798,6 +803,7 @@
         return true;
       }
       taps.add(mark.at);
+      if (mark.tapId) events.push({type:"tap-window",id:mark.id,time,cause:mark.tapId,value:1});
       if (mark.tactic) {
         chapter[mark.tactic] = true;
         const target = phases.find(phase => phase.id === mark.id);

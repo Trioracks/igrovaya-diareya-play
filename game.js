@@ -200,7 +200,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=playtest";
+    frame.src = "chuma.html?v=playtest-taps";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

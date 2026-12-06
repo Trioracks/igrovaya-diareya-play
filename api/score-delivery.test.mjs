@@ -59,7 +59,7 @@ test("test cohort, fatal obstacle and game score remain in the offline queue und
   leaderboard.chapterEvent("stage2_zone", { time:84.6,zone:"S04" });
   leaderboard.chapterEvent("stage2_zone", { time:84.7,zone:"S04" });
   leaderboard.chapterEvent("stage2_damage", { time:85.20,zone:"S04",cause:"sewerDodge",value:25 });
-  leaderboard.chapterEvent("stage2_death", { time:85.20,zone:"S04" });
+  leaderboard.chapterEvent("stage2_death", { time:85.55,zone:"S05" });
   leaderboard.chapterAttempt(2, { end:85.20, outcome:"failed", actions:[] }, 1200);
   leaderboard.offer("Game Over", () => {});
   const batch = JSON.parse(storage["igrovaya.leaderboard.event.2"]);

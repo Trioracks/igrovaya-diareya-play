@@ -276,11 +276,11 @@
       if (chapter.zone === zone) return;
       chapter.zone = zone;
     }
-    if (action === "damage" || action === "fall") chapter.lastHit = cause;
-    if (action === "death") cause ??= chapter.lastHit ?? null;
+    if (action === "damage" || action === "fall") chapter.lastHit = { time, zone, cause };
     if (action === "clear" || action === "death" || action === "exit") {
       session.finish = { level, time, zone, attempt: chapter.attempt };
     }
+    if (action === "death" && chapter.lastHit) ({ time, zone, cause } = chapter.lastHit);
     record(kind, time, cause, value, zone, chapter.attempt);
   }
 
@@ -317,9 +317,14 @@
       record("zone", state.time);
     }
     for (const event of events) {
+      const obstacle = event.object?.id;
+      if (obstacle && (event.lifeLost || ["clear","punch","shot","tap-clear"].includes(event.kind))) {
+        record("stage1_tap",event.time,obstacle,event.lifeLost ? 0 : 1,window.FirstLevel.stageAt(event.time));
+      }
       if (!event.lifeLost) continue;
-      session.lastHit = event.object?.id ?? (event.kind === "fall" ? "gap" : null);
-      record(event.kind === "fall" ? "fall" : "damage", event.time, session.lastHit, 1);
+      const cause = obstacle ?? (event.kind === "fall" ? "gap" : null);
+      session.lastHit = { time:event.time,cause };
+      record(event.kind === "fall" ? "fall" : "damage", event.time, cause, 1);
     }
   }
 
@@ -334,7 +339,8 @@
     }
     session.scores[1] = state.score;
     session.finish = { level: 1, time: state.time, zone: window.FirstLevel.stageAt(state.time), attempt: session.attempt };
-    record(reason, state.time, reason === "death" ? session.lastHit : null);
+    const fatal = reason === "death" ? session.lastHit : null;
+    record(reason, fatal?.time ?? state.time, fatal?.cause);
   }
 
   function chapterAttempt(level, attempt, score) {
