@@ -24,6 +24,18 @@
     aspect-ratio: auto;
   }
 
+  html:not([data-game-fullscreen]) .game-shell {
+    display: grid;
+    place-items: center;
+    container-type: size;
+  }
+
+  html:not([data-game-fullscreen]) .game-shell > .game-viewport {
+    width: min(100%, calc(100cqh * 16 / 9));
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
   @media (orientation: portrait) {
     body {
       inset: auto;

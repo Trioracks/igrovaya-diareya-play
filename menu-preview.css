@@ -1,4 +1,4 @@
-.boot-menu[inert] :is(.opening-menu-options, #offline-status, .menu-status) {
+.boot-menu[inert] :is(.opening-menu-options, #offline-status, .menu-status, #restore-fullscreen) {
   visibility: hidden;
 }
 
@@ -68,4 +68,16 @@
   }
 
   .opening-menu-options > .opening-button { min-height: 44px; }
+
+  #restore-fullscreen {
+    position: absolute;
+    right: 4%;
+    bottom: 4%;
+    z-index: 1;
+    min-height: 44px;
+    border: 1px solid #a7e56b;
+    background: #10180e;
+    color: #d7f69a;
+    font: normal clamp(9px, 1.4cqw, 13px)/1.4 "Press Start 2P", ui-monospace, monospace;
+  }
 }

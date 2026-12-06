@@ -8,13 +8,13 @@
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
   <link rel="stylesheet" href="game-continue.css">
   <link rel="stylesheet" href="campaign-score.css">
-  <link rel="stylesheet" href="game-viewport.css?v=landscape">
-  <link rel="stylesheet" href="menu-preview.css?v=opening-menu">
+  <link rel="stylesheet" href="game-viewport.css?v=fullscreen-return">
+  <link rel="stylesheet" href="menu-preview.css?v=fullscreen-return">
   <script defer src="game-core.js?v=campaign-score-2"></script>
   <script defer src="campaign-score.js"></script>
   <script defer src="level.js?v=checkpoints"></script>
   <script defer src="ranked-run.js?v=campaign-score-2"></script>
-  <script defer src="offline-files.js?v=campaign-score-2"></script>
+  <script defer src="offline-files.js?v=fullscreen-return"></script>
   <script defer src="offline-client.js"></script>
   <script defer src="leaderboard-config.js"></script>
   <script defer src="leaderboard.js?v=campaign-score-2"></script>
@@ -38,11 +38,11 @@
   <script defer src="game-interlude.js?v=chapter-three"></script>
   <script defer src="game-opening.js?v=chapter-three"></script>
   <script defer src="game-tape-stop.js"></script>
-  <script defer src="game-viewport.js?v=landscape"></script>
+  <script defer src="game-viewport.js?v=fullscreen-return"></script>
   <script defer src="game.js?v=campaign-score-2"></script>
 </head>
 <body>
-  <main>
+  <main class="game-shell">
     <div class="screen game-viewport" id="screen" data-state="ready">
       <canvas id="world" width="384" height="216" aria-label="Игровое поле. Клик, тап или пробел — прыжок. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет автоматически."></canvas>
       <div class="hud" id="hud" hidden>
@@ -77,6 +77,7 @@
             <a class="opening-button" href="https://band.link/gIP9t" target="_blank" rel="noopener noreferrer">Релиз</a>
             <a class="opening-button" href="https://t.me/platagoblina" target="_blank" rel="noopener noreferrer">Телеграм</a>
           </nav>
+          <button id="restore-fullscreen" type="button" hidden>На весь экран</button>
           <p id="offline-status" role="status"></p>
           <p id="leaderboard-status" class="menu-status" role="status"></p>
         </section>
