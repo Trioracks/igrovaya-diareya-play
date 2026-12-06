@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "e777d5907611346e",
+  "version": "2c7765f9942f6f4c",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -338,7 +338,11 @@ self.OFFLINE_BUNDLE = {
     "./level3/assets/club-throw-cels.png",
     "./level3/assets/club-walk-cels.png",
     "./level3/assets/duel-efim-cels.png",
+    "./level3/assets/duel-efim-dazed-cels.png",
+    "./level3/assets/duel-finish-cels.png",
     "./level3/assets/duel-guk-cels.png",
+    "./level3/assets/duel-guk-laser-cels.png",
+    "./level3/assets/duel-guk-split-cels.png",
     "./level3/assets/dungeon-rap.mp3",
     "./level3/assets/materials.png",
     "./level3/assets/mf-guk-boxing.png",
@@ -374,6 +378,7 @@ self.OFFLINE_BUNDLE = {
     "./level3/boxing-view.js",
     "./level3/chart.js",
     "./level3/core.js",
+    "./level3/duel-voices.js",
     "./level3/game.js",
     "./level3/guard-sprites.js",
     "./level3/index.html",

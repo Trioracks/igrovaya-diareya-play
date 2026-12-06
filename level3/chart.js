@@ -100,19 +100,78 @@
     jump:82.28, land:82.62, rearArrival:83.83, dobermanArrival:84.88,
     tvImpact:.23, tvLanding:.45, tvBlast:.71, floorBreak:.84, exit:92.15, lip:92.49, drop:92.51,
   };
-  const duelIntro = { land:93.31, corners:93.96, count:[93.99,94.42,94.85], fight:95.28 };
+  const duelIntro = { land:93.31, round:93.48, corners:93.96, count:[93.99,94.42,94.85], fight:95.28 };
   const duelOpening = { castAt:96, kickLead:.27, kickLand:.23, stepPlants:[.235,.47], sweepLead:.19, sweepFall:.26, sweepLand:.32, homeAt:99.20 };
   const uppercut = { ...exchange('efim',2,99.81,100.27,100.72,null,'uppercut','uppercut'), missResult:'skipped' };
+  const pressure = [
+    { ...exchange('efim','parry',100.73,101.13,101.44,'jab',null,'duel-parry'), defenseOnly:true, damage:10 },
+    { ...exchange('efim','jab',101.59,101.99,102.30,null,'jab','duel-jab'), defenseOnly:true, missResult:'skipped' },
+    { ...exchange('efim','slip',102.45,102.85,103.16,'sweep',null,'duel-slip'), defenseOnly:true, damage:10 },
+    { ...exchange('efim','body-kick',103.31,103.71,104.02,null,'body','duel-body-kick'), missResult:'skipped', successDamage:5 },
+    { ...exchange('efim','high-evade',104.17,104.57,104.88,'air-kick',null,'duel-high-evade'), defenseOnly:true, damage:8 },
+  ];
   const eruptions = [105.41,106.27,107.13].map((hit,index)=>({
-    ...exchange('efim',`eruption-${index+1}`,hit-.46,hit,hit+.38,'eruption',index===2 ? 'air-kick' : null,
-      ['fire-retreat','fire-duck','fire-kick'][index]),
+    ...exchange('efim',`eruption-${index+1}`,hit-.46,hit,hit+.38,'eruption',index===2 ? 'shadow-kick' : null,
+      ['fire-retreat','fire-duck','fire-shadow-kick'][index]),
     defenseOnly:index<2, requiresSuccess:index ? `efim-eruption-${index}` : undefined, damage:18, successDamage:25, holdsForFinish:true,
   }));
   const punisher = { ...exchange('efim','punisher',107.68,107.99,108.47,'air-kick',null,'fire-punisher'),
     final:true, punishFailed:eruptions[2].id };
-  const duelVolley = { uppercut, eruptions, punisher, chargeAt:104.71 };
+  const shadowKickMotion = { lead:.24, wall:.54, rebound:.92, rise:1.55 };
+  const splitPunch = { ...exchange('efim','split-punch',eruptions[2].hit+shadowKickMotion.rise,109.28,109.61,null,'body','split-punch'),
+    requiresSuccess:eruptions[2].id, missResult:'skipped', damage:15 };
+  const spinKick = { ...exchange('efim','spin-kick',110.12,110.57,111.18,null,'heel','spin-kick'),
+    afterDefense:splitPunch.id, successDamage:100 };
+  const duelFinisher = { ...exchange('efim',4,112.36,113.56,113.71,'hook','uppercut','finish'), finishOnMissAfter:spinKick.id };
+  const laserCues = { start:duelFinisher.hit, notes:[113.56,113.99,114.42], reveal:114.56,
+    head:115.27, headBurst:115.91, body:116.76, bodyBurst:117.42, eyeLead:.22, boneOrigin:334,
+    bones:[
+      {kind:'spine',vx:-223,flight:.72,hop:.21,lift:57,depth:2,spin:-8,size:1.04},
+      {kind:'ribs',vx:-288,flight:.69,hop:.24,lift:62,depth:-6,spin:11,size:.91},
+      {kind:'ribs',vx:-150,flight:.51,hop:.19,lift:35,depth:3,spin:-10,size:.82},
+      {kind:'ribs',vx:-58,flight:.78,hop:.18,lift:80,depth:-11,spin:7,size:.94},
+      {kind:'long',vx:-339,flight:.75,hop:.23,lift:69,depth:4,spin:15,size:1.08},
+      {kind:'long',vx:-269,flight:.55,hop:.23,lift:44,depth:-3,spin:-12,size:.92},
+      {kind:'long',vx:-166,flight:.61,hop:.21,lift:48,depth:-8,spin:9,size:1.02},
+      {kind:'long',vx:46,flight:.77,hop:.22,lift:76,depth:1,spin:12,size:.86},
+      {kind:'long',vx:-44,flight:.64,hop:.26,lift:54,depth:5,spin:-9,size:1.13},
+      {kind:'joint',vx:-236,flight:.59,hop:.22,lift:46,depth:6,spin:16,size:.87},
+      {kind:'joint',vx:-100,flight:.48,hop:.21,lift:31,depth:-4,spin:-16,size:.92},
+      {kind:'joint',vx:31,flight:.54,hop:.17,lift:42,depth:-7,spin:8,size:.94},
+    ] };
+
+  function laserFatality(frame) {
+    return frame.results[spinKick.id]==='success' && frame.results[duelFinisher.id]==='success';
+  }
   const unit = value => Math.max(0, Math.min(1, value));
   const ease = value => { const p=unit(value); return p*p*(3-2*p); };
+  const fireVents = [217,170,121];
+  const juggleContacts = [
+    {x:fireVents[0],lift:0,arc:26},
+    {x:fireVents[1],lift:27,arc:42},
+    {x:fireVents[2],lift:62,arc:57},
+    {x:99,lift:40,arc:0},
+  ];
+  const juggleBeats = [...eruptions,punisher];
+
+  function duelJuggle(time,results,landAt) {
+    const firstMiss=eruptions.findIndex(cue=>results[cue.id]==='miss');
+    if (firstMiss<0 || time<eruptions[firstMiss].hit) return null;
+    const segment=juggleBeats.findLastIndex(cue=>time>=cue.hit);
+    const {x,lift,arc}=juggleContacts[segment];
+    const age=time-juggleBeats[segment].hit;
+    const next=juggleContacts[segment+1];
+    if (!next) {
+      const progress=unit(age/landAt);
+      return {x:x-44*(1-(1-progress)**2),lift:lift*(1-progress**2),segment,age,landed:progress===1};
+    }
+    const startLift=segment===firstMiss ? 0 : lift;
+    const progress=unit(age/(juggleBeats[segment+1].hit-juggleBeats[segment].hit));
+    return {x:x+(next.x-x)*progress,lift:startLift+(next.lift-startLift)*progress+arc*4*progress*(1-progress),segment,age,landed:false};
+  }
+
+  const duelVolley = { uppercut, pressure, eruptions, punisher, splitPunch, spinKick, duelFinisher, laserCues, laserFatality,
+    shadowKickMotion, chargeAt:104.82, ventLead:.25, punisherLead:.42, fireVents, juggle:duelJuggle };
   const clubWalks = [
     [82.64,83.06,112,132],
     [83.78,84.24,132,183],
@@ -241,9 +300,7 @@
     { ...exchange("efim", 1, 95.56, 96.41, 96.57, "fire", null, "skull-duck"), defenseOnly:true },
     { ...exchange("efim", "kick", 96.85, 97.27, 97.74, null, "air-kick", "jump-kick"), missResult:'skipped' },
     { ...exchange("efim", "sweep", 98.12, 98.56, 99.15, "sweep", null, "sweep-hop"), defenseOnly:true, damage:12 },
-    uppercut,...eruptions,punisher,
-    { ...exchange('efim','shadow-kick',111.39,111.85,112.18,null,'air-kick','shadow-kick'), missResult:'skipped', damage:15 },
-    exchange("efim", 4, 112.63, 113.56, 113.71, "hook", "uppercut", "finish")
+    uppercut,...pressure,...eruptions,punisher,splitPunch,spinKick,duelFinisher
   ];
 
   const boxingEvents = new Map(['bulldog','doberman','efim'].map(section=>

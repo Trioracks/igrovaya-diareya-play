@@ -40,14 +40,14 @@ test('campaign scoring resets checkpoint points, keeps health and scores active 
   assert.equal(boxing.frame().score, 0);
   assert.equal(boxing.frame().gukHP, 75);
   boxing.advance(41.25);
-  assert.equal(boxing.frame().score, 12);
+  assert.equal(boxing.frame().score, 10);
 
   const runner = createRun(chart, {
     checkpoint: { section: 'rot', score: 420, gukHP: 75 },
     campaignScoring: true,
   });
   hit(runner, runnerEvents[3]);
-  assert.equal(runner.frame().score, 128);
+  assert.equal(runner.frame().score, 120);
 });
 
 test('the dash and jump are independent windows', () => {
@@ -1610,7 +1610,28 @@ test('settled blood tracks resolved hits through the scene and drops misses of t
   assert.deepEqual(chart.boxingContacts(run.frame(),'doberman'),[]);
 });
 
-test('three separate taps answer the eruptions and the last one lands a jump kick', () => {
+test('five exchanges stay on the two-beat rhythm before the fire charge', () => {
+  const chart=require('./chart.js');
+  const {uppercut,pressure,eruptions}=chart.duelVolley;
+  const contacts=[uppercut,...pressure,eruptions[0]];
+  assert.equal(pressure.length,5);
+  assert.ok(contacts.slice(1).every((cue,i)=>Math.abs(cue.hit-contacts[i].hit-2*60/140)<.025 && cue.start>contacts[i].inputEnd));
+  for (const useTap of [true,false]) {
+    const run=createRun(chart,{checkpoint:{section:'efim',score:0,gukHP:100}});
+    for (const event of chart.events.filter(event=>event.section==='efim' && event.hit<=uppercut.hit)) hit(run,event);
+    for (const cue of pressure) {
+      run.advance(cue.start+.01);
+      assert.equal(run.frame().promptId,cue.id);
+      if (useTap) hit(run,cue);
+      run.advance(cue.hit+.02);
+      assert.equal(run.frame().results[cue.id],useTap ? 'success' : cue.missResult ?? 'miss');
+    }
+    assert.equal(run.frame().gukHP,useTap ? 100 : 72);
+    assert.equal(run.frame().opponentHP,useTap ? 45 : 50);
+  }
+});
+
+test('three separate taps answer the eruptions and the last one lands a grounded shadow kick', () => {
   const chart = require('./chart.js');
   const {uppercut,eruptions,punisher}=chart.duelVolley;
   const checkpoint={section:'efim',score:0,gukHP:100};
@@ -1620,19 +1641,21 @@ test('three separate taps answer the eruptions and the last one lands a jump kic
   const frame=run.frame();
   assert.equal(frame.results[uppercut.id],'success');
   assert.ok(eruptions.every(event=>frame.results[event.id]==='success'));
+  assert.equal(eruptions[2].counter,'shadow-kick');
   assert.equal(frame.results[punisher.id],'skipped');
   assert.equal(frame.gukHP,100);
-  assert.equal(frame.opponentHP,25);
+  assert.equal(frame.opponentHP,20);
   assert.equal(frame.knockout,null);
   assert.deepEqual(chart.boxingContacts(createRun(chart,{ checkpoint }).frame()),[]);
 });
 
 test('a missed charge or a later missed dodge leaves the rest of the eruption chain to Efim', () => {
   const chart=require('./chart.js');
-  const {uppercut,eruptions,punisher}=chart.duelVolley;
+  const {uppercut,pressure,eruptions,punisher}=chart.duelVolley;
   for(const missed of [0,1,2]) {
     const missedRun=createRun(chart,{checkpoint:{section:'efim',score:0,gukHP:30}});
     for (const cue of chart.events.filter(event=>event.section==='efim' && event.hit<uppercut.hit)) hit(missedRun,cue);
+    for (const cue of pressure) hit(missedRun,cue);
     for (const [index,cue] of eruptions.entries()) {
       if (index<missed) assert.equal(missedRun.tap(cue.start+.025),true);
       if (index>missed) assert.equal(missedRun.tap(cue.start+.025),false);
@@ -1646,6 +1669,89 @@ test('a missed charge or a later missed dodge leaves the rest of the eruption ch
     missedRun.advance(punisher.hit+.02);
     assert.equal(missedRun.frame().gukHP,0);
     assert.equal(missedRun.frame().knockout.event,punisher);
+  }
+});
+
+test('a missed eruption carries Guk through rising relaunches into a kick on descent', () => {
+  const {eruptions,punisher,juggle}=require('./chart.js').duelVolley;
+  for (const [firstMiss, first] of eruptions.entries()) {
+    const results=Object.fromEntries(eruptions.slice(0,firstMiss).map(cue=>[cue.id,'success']));
+    assert.equal(juggle(first.hit-.001,results,boxingDefeat.landAt),null);
+    results[first.id]='miss';
+    const sample=time=>juggle(time,results,boxingDefeat.landAt);
+    assert.equal(sample(first.hit).lift,0);
+    const beats=[...eruptions.slice(firstMiss),punisher];
+    const peaks=[];
+    for (const [index,cue] of beats.slice(0,-1).entries()) {
+      const next=beats[index+1];
+      const points=Array.from({length:39},(_,i)=>sample(cue.hit+(next.hit-cue.hit)*(i+1)/40));
+      assert.ok(points.every(point=>point.lift>0));
+      assert.ok(points.every((point,i)=>!i || point.x<points[i-1].x));
+      peaks.push(Math.max(...points.map(point=>point.lift)));
+      assert.ok(Math.abs(sample(next.hit-.001).lift-sample(next.hit+.001).lift)<2);
+      assert.ok(Math.abs(sample(next.hit-.001).x-sample(next.hit+.001).x)<1);
+    }
+    assert.ok(peaks.every((peak,index)=>!index || peak>peaks[index-1]));
+    const caught=sample(punisher.hit);
+    assert.ok(caught.lift>20);
+    assert.ok(caught.lift<sample(punisher.hit-.15).lift);
+    assert.ok(sample(punisher.hit+.24).lift>0);
+    assert.equal(sample(punisher.hit+boxingDefeat.landAt+.001).lift,0);
+  }
+});
+
+test('the split punch has a separate TAP after the kick and preserves the duel finisher', () => {
+  const chart=require('./chart.js');
+  const run=createRun(chart,{mode:'watch',checkpoint:{section:'efim',score:0,gukHP:100}});
+  const {splitPunch,eruptions,shadowKickMotion}=chart.duelVolley;
+  assert.equal(splitPunch.start,eruptions[2].hit+shadowKickMotion.rise);
+  assert.ok(splitPunch.hit-splitPunch.start<.70);
+  run.advance(splitPunch.hit+.02);
+  const punch=run.frame();
+  assert.equal(punch.results[splitPunch.id],'success');
+  assert.equal(punch.opponentHP,5);
+  assert.equal(punch.knockout,null);
+  run.advance(chart.duration);
+  assert.equal(run.frame().phase,'complete');
+  const missed=createRun(chart,{checkpoint:{section:'efim',score:0,gukHP:100}});
+  for (const event of chart.events.filter(event=>event.section==='efim' && event.hit<splitPunch.hit)) {
+    if (!event.punishFailed) hit(missed,event);
+  }
+  missed.advance(splitPunch.start-.001);
+  assert.notEqual(missed.frame().promptId,splitPunch.id);
+  missed.advance(splitPunch.start+.001);
+  assert.equal(missed.frame().promptId,splitPunch.id);
+  missed.advance(splitPunch.hit+.02);
+  assert.equal(missed.frame().results[splitPunch.id],'skipped');
+  assert.equal(missed.frame().opponentHP,20);
+});
+
+test('the laser fatality requires its own TAP after the landed spinning kick', () => {
+  const chart=require('./chart.js');
+  const {splitPunch,spinKick,duelFinisher,laserFatality,laserCues}=chart.duelVolley;
+  assert.ok(laserCues.head>=duelFinisher.hit+1);
+  assert.ok(laserCues.headBurst-laserCues.head>=.60);
+  assert.ok(Math.abs(laserCues.body-laserCues.headBurst-1)<.16);
+  assert.ok(laserCues.bodyBurst-laserCues.body>=.65);
+  assert.ok(laserCues.bones.every(bone=>laserCues.bodyBurst+bone.flight+bone.hop<chart.duration));
+  for (const outcome of ['fatality','timeout','regular']) {
+    const run=createRun(chart,{checkpoint:{section:'efim',score:0,gukHP:100}});
+    for (const event of chart.events.filter(event=>event.section==='efim' && event.hit<=splitPunch.hit)) {
+      if (!event.punishFailed) hit(run,event);
+    }
+    if (outcome!=='regular') hit(run,spinKick);
+    run.advance(duelFinisher.start+.01);
+    assert.equal(run.frame().promptId,duelFinisher.id);
+    assert.equal(run.frame().opponentHP,outcome==='regular' ? 5 : 0);
+    assert.equal(run.frame().knockout,null);
+    if (outcome!=='timeout') hit(run,duelFinisher);
+    run.advance(duelFinisher.hit+.02);
+    assert.equal(run.frame().results[duelFinisher.id],outcome==='timeout' ? 'miss' : 'success');
+    assert.equal(run.frame().knockout.winner,'guk');
+    assert.equal(laserFatality(run.frame()),outcome==='fatality');
+    run.advance(chart.duration);
+    assert.equal(run.frame().phase,'complete');
+    assert.equal(laserFatality(run.frame()),outcome==='fatality');
   }
 });
 
@@ -1688,4 +1794,24 @@ test('the forest sweep is independently dodgeable and its miss deals light damag
     assert.equal(run.frame().gukHP,jumped?75:63);
     assert.equal(run.frame().opponentHP,100);
   }
+});
+test('score adds ten per whole track second in the runner and in fights, plus action rewards', () => {
+  const chart = require('./chart.js');
+  const run = createRun(chart, { mode: 'watch' });
+  run.advance(.99);
+  assert.equal(run.frame().score, 0);
+  run.advance(1);
+  assert.equal(run.frame().score, 10);
+  run.advance(6);
+  assert.equal(run.frame().score, 60);
+  run.advance(6.7);
+  assert.equal(run.frame().score, 160);
+  const ring = chart.sections.find(section => section.id === 'bulldog');
+  run.advance(ring.start);
+  const entryScore = run.frame().score;
+  const retry = createRun(chart, { mode: 'watch', checkpoint: run.checkpoint });
+  retry.advance(70);
+  run.advance(70);
+  assert.equal(run.frame().score, entryScore + 10);
+  assert.equal(retry.frame().score, run.frame().score);
 });

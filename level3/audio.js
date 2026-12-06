@@ -93,6 +93,19 @@
     rubbleTap: [ ['noise',2230,650,.073,.29], ['noise',1600,468,.089,.21,.063], ['triangle',168,62,.12,.17] ],
     forestCount: [ ['triangle',321,288,.13,.47], ['square',643,608,.055,.17] ],
     forestRound: [ ['square',297,301,.13,.24], ['triangle',447,441,.19,.53,.105] ],
+    fatalityVoice: [ ['cry',68,49,.68,.57], ['cry',53,46,.45,.32,.12], ['triangle',82,43,.37,.54] ],
+    fatalityNote1: [ ['square',147,146,.22,.46], ['triangle',73,53,.28,.59] ],
+    fatalityNote2: [ ['square',110,109,.22,.42], ['triangle',63,44,.28,.57] ],
+    fatalityNote3: [ ['square',74,73,.28,.55], ['triangle',56,39,.33,.72], ['metal',230,179,.21,.23] ],
+    fatalityIgnite: [ ['square',310,810,.17,.23], ['metal',145,408,.18,.32] ],
+    fatalityBeam: [ ['square',920,1110,.68,.23], ['noise',3250,1690,.67,.23], ['triangle',158,258,.69,.32] ],
+    fatalityBodyBeam: [ ['square',730,599,.90,.25], ['noise',2770,1340,.88,.24], ['triangle',126,199,.91,.37] ],
+    fatalityHeadBurst: [ ['noise',7200,1420,.080,.94], ['triangle',151,43,.41,.89], ['metal',311,170,.13,.43,.020],
+      ['noise',3940,210,.43,.78,.012], ['noise',1160,280,.23,.32,.10] ],
+    fatalityBodyBurst: [ ['noise',5360,190,.58,.82], ['triangle',122,33,.52,.79], ['noise',3110,447,.24,.68,.054],
+      ['triangle',94,41,.37,.31,.16] ],
+    boneHit: [ ['metal',1820,1090,.061,.55], ['noise',3900,1210,.058,.52], ['triangle',380,174,.09,.38] ],
+    boneBounce: [ ['metal',1760,1140,.064,.49], ['noise',3480,1120,.069,.29,.020] ],
     efimCharge: [ ['square', 90, 233, .37, .26], ['triangle', 147, 355, .41, .40] ],
     gloveParry: [ ['noise', 2800, 690, .075, .58], ['triangle', 219, 120, .075, .42] ],
     boxJaw: [ ['noise', 3700, 1050, .057, .92], ['triangle', 187, 72, .092, .67] ],
@@ -147,13 +160,14 @@
 
     for (const [wave, from, to, duration, level, offset = 0] of parts) {
       const start = Math.round(offset * sampleRate);
+      const vocal=wave==='cry';
       const frames = Math.floor(duration * sampleRate);
       let phase = 0;
       let value = 0;
       for (let frame = 0; frame < frames; frame++) {
         const progress = frame / frames;
         const pitch=from+(to-from)*progress;
-        const vibrato=wave==='cry' ? Math.sin(frame/sampleRate*43)*13 : 0;
+        const vibrato=vocal ? Math.sin(frame/sampleRate*43)*13 : 0;
         phase = (phase + (pitch+vibrato) / sampleRate) % 1;
         if (wave === 'noise') {
           const hold = Math.max(2, Math.floor(sampleRate / Math.max(68,pitch)));
@@ -161,7 +175,7 @@
             random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
             value = (random >>> 27) / 16 - 1;
           }
-        } else if (wave==='cry') {
+        } else if (vocal) {
           if (frame%3===0) {
             const theta=phase*2*Math.PI;
             const ah=Math.sin(theta*3)*.51+Math.sin(theta*6)*.32+Math.sin(theta*8)*.16;
@@ -176,11 +190,88 @@
           }
         } else if (wave === 'square') value = phase < .32 ? 1 : -.77;
         else value = Math.round((1 - 4 * Math.abs(phase - .5)) * 14) / 14;
-        const envelope = Math.min(1, frame / (wave==='cry' ? 320 : 64)) * (1 - progress) ** (wave==='cry' ? .92 : 2);
+        const decay=(1-progress)**(vocal ? .92 : 2);
+        const envelope = Math.min(1, frame / (vocal ? 320 : 64)) * decay;
         samples[start + frame] += value * envelope * level;
       }
     }
     return clip;
+  }
+
+  function makeFatalityScream(context) {
+    const rate=24000;
+    const clip=context.createBuffer(1,Math.round(rate*.72),rate);
+    const samples=clip.getChannelData(0);
+    const tau=2*Math.PI;
+    let phase=0, seed=76501, breath=0;
+    for (let frame=0;frame<samples.length;frame+=4) {
+      const time=frame/rate;
+      const rise=1-Math.exp(-time/.023);
+      const pitch=215+220*rise-131*Math.min(1,time/.44)**1.35
+        +23*Math.sin(time*tau*27)+12*Math.sin(time*tau*61);
+      phase+=pitch*tau*4/rate;
+      const openVowel=750+330*rise-140*time;
+      const tongue=1390+220*Math.sin(time*8);
+      let voice=0;
+      for (let harmonic=1;harmonic<=11;harmonic++) {
+        const frequency=pitch*harmonic;
+        const mouth=.75/(1+((frequency-openVowel)/270)**2)
+          +.55/(1+((frequency-tongue)/340)**2)
+          +.38/(1+((frequency-2850)/600)**2);
+        voice+=Math.sin(phase*harmonic+harmonic*.54)*mouth/Math.sqrt(harmonic);
+      }
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const air=seed/2147483648-1;
+      breath+=(air-breath)*.42;
+      const rasp=(air-breath)*(.38+.20*Math.sin(phase));
+      const throat=voice*(.79+.24*Math.sin(phase*.5))+.24*Math.sin(phase*.5)+rasp;
+      const amplitude=Math.min(1,time/.007)*(1-.24*Math.max(0,time-.24)/.28);
+      const quantized=Math.round(Math.tanh(throat*1.95)*amplitude*23)/23;
+      samples.fill(quantized,frame,frame+4);
+    }
+    return clip;
+  }
+
+  function prepareDuelVoice(context,clip) {
+    const samples=clip.getChannelData(0);
+    let peak=0;
+    for (const sample of samples) peak=Math.max(peak,Math.abs(sample));
+    const threshold=peak*.065;
+    const block=Math.round(clip.sampleRate*.008);
+    let first=-1,last=0;
+    for (let index=0;index<samples.length;index+=block) {
+      let sum=0;
+      const end=Math.min(samples.length,index+block);
+      for (let frame=index;frame<end;frame++) sum+=samples[frame]**2;
+      if (Math.sqrt(sum/(end-index))<threshold) continue;
+      if (first===-1) first=index;
+      last=end;
+    }
+    if (first===-1 || peak===0) return clip;
+    const start=Math.max(0,first-Math.round(clip.sampleRate*.024));
+    const end=Math.min(samples.length,last+Math.round(clip.sampleRate*.050));
+    const voice=context.createBuffer(1,end-start,clip.sampleRate);
+    const output=voice.getChannelData(0);
+    const gain=.91/peak;
+    for (let index=0;index<output.length;index++) output[index]=samples[start+index]*gain;
+    return crushDuelClip(context,voice);
+  }
+
+  function crushDuelClip(context,clip) {
+    const heldRate=12500;
+    const levels=127;
+    const result=context.createBuffer(clip.numberOfChannels,clip.length,clip.sampleRate);
+    for (let channel=0;channel<clip.numberOfChannels;channel++) {
+      const source=clip.getChannelData(channel);
+      const crushed=result.getChannelData(channel);
+      for (let index=0;index<crushed.length;index++) {
+        const hold=Math.floor(index*heldRate/clip.sampleRate);
+        const read=Math.floor(hold*clip.sampleRate/heldRate);
+        const sample=Math.max(-1,Math.min(1,source[read]));
+        crushed[index]=Math.round(sample*levels)/levels;
+      }
+    }
+    return result;
   }
 
   function makeFireBed(context) {
@@ -207,6 +298,8 @@
     const openingKick=events.find(event=>event.response==='jump-kick');
     const openingSweep=events.find(event=>event.response==='sweep-hop');
     const clips = new Map();
+    const crushedDuelClips = new WeakMap();
+    let duelMix=false;
     const dodges = events.filter(event => event.quickDodge);
     const skulls=events.filter(event=>event.skull);
     const slabs=events.filter(event=>event.platform);
@@ -354,28 +447,49 @@
       }
       if (context.state !== 'running') await context.resume();
       if (!sharedEffects) {
-        sharedEffects = root.fetch('../assets/life-lost.wav').then(response => {
+        const defeat = root.fetch('../assets/life-lost.wav').then(response => {
           if (!response.ok) return null;
           return response.arrayBuffer();
         }).then(data => data ? context.decodeAudioData(data) : null).then(clip => {
           if (clip) clips.set('life-lost', clip);
         }).catch(() => undefined);
+        const announcers=Object.entries(root.Level3DuelVoices ?? {}).map(async ([name,encoded])=>{
+          try {
+            const bytes=Uint8Array.from(root.atob(encoded),character=>character.charCodeAt(0));
+            const clip=await context.decodeAudioData(bytes.buffer);
+            const voice=name==='fatalityBass' ? crushDuelClip(context,clip) : prepareDuelVoice(context,clip);
+            clips.set(name,voice);
+            crushedDuelClips.set(voice,voice);
+          } catch {
+            // A missing recording leaves the local effects available.
+          }
+        });
+        sharedEffects=Promise.all([defeat,...announcers]);
       }
       await sharedEffects;
     }
 
-    function play(name, level = 1) {
+    function play(name, level = 1, duration, pan=0) {
       const flowerAccent=name==='flowerSubmerge' || name==='flowerBurst';
       const sword=name?.startsWith('blade') && name!=='bladeReady';
-      const voiceLimit=flowerAccent ? 8 : name === 'courseTap' ? 6 : 5;
+      const voiceLimit=flowerAccent || name==='boneHit' || name==='boneBounce' ? 8 : name === 'courseTap' ? 6 : 5;
+      const scream=name==='fatalityScream';
       if (!context || context.state !== 'running' || (sword ? activeBlades>=8 : active>=voiceLimit)
-        || (!voices[name] && !clips.has(name))) return;
-      if (!clips.has(name)) clips.set(name, makeClip(context, voices[name]));
+        || (!scream && !voices[name] && !clips.has(name))) return;
+      if (!clips.has(name)) clips.set(name,scream ? makeFatalityScream(context) : makeClip(context,voices[name]));
       const source = context.createBufferSource();
       const gain = context.createGain();
-      source.buffer = clips.get(name);
+      const clip=clips.get(name);
+      if (duelMix && !crushedDuelClips.has(clip)) crushedDuelClips.set(clip,crushDuelClip(context,clip));
+      source.buffer = duelMix ? crushedDuelClips.get(clip) : clip;
       gain.gain.value = level;
-      source.connect(gain).connect(sword ? bladeBus : name === 'life-lost' ? output : effects);
+      const spatial=pan===0 ? undefined : context.createStereoPanner?.();
+      const destination=sword ? bladeBus : name==='life-lost' ? output : effects;
+      source.connect(gain);
+      if (spatial) {
+        spatial.pan.value=pan;
+        gain.connect(spatial).connect(destination);
+      } else gain.connect(destination);
       if (name === 'life-lost' || name === 'veilPlunge' || name==='guardBurnCry' || name==='guardHitCry') {
         const now = context.currentTime;
         const plunge=name==='veilPlunge';
@@ -395,10 +509,17 @@
       source.onended = () => {
         source.disconnect();
         gain.disconnect();
+        spatial?.disconnect();
         if (sword) activeBlades--;
         else active--;
       };
       source.start();
+      if (duration!==undefined) {
+        const end=context.currentTime+duration;
+        gain.gain.setValueAtTime(level,end-.006);
+        gain.gain.linearRampToValueAtTime(0,end);
+        source.stop(end);
+      }
     }
 
     function reset(time) {
@@ -408,6 +529,7 @@
       lastSection = '';
       soundedWindow = '';
       lastTime = time;
+      duelMix=false;
       if (music) {
         music.gain.cancelScheduledValues(context.currentTime);
         music.gain.setValueAtTime(.87, context.currentTime);
@@ -418,6 +540,50 @@
 
     function step(frame, signals) {
       const scene = frame.section.id;
+      duelMix=scene==='efim' || scene==='victory';
+      const {laserCues,laserFatality}=duelVolley;
+      const lasering=laserFatality(frame);
+      if (lasering) {
+        const crossed=at=>lastTime<at && frame.time>=at;
+        const hasBass=clips.has('fatalityBass');
+        if (crossed(laserCues.start)) {
+          if (hasBass) play('fatalityBass',.92);
+          else play('fatalityVoice',1.14);
+          if (context && music) {
+            const now=context.currentTime;
+            music.gain.cancelScheduledValues(now);
+            music.gain.setTargetAtTime(.57,now,.035);
+            music.gain.setTargetAtTime(.87,now+4.58,.22);
+          }
+        }
+        if (!hasBass) for (const [index,at] of laserCues.notes.entries()) {
+          if (crossed(at)) play('fatalityNote'+(index+1),.98);
+        }
+        if (crossed(laserCues.head-laserCues.eyeLead) || crossed(laserCues.body-laserCues.eyeLead)) play('fatalityIgnite',.84);
+        if (crossed(laserCues.head)) {
+          const duration=laserCues.headBurst-frame.time;
+          if (duration>.012) {
+            if (context && music) music.gain.setTargetAtTime(.32,context.currentTime,.012);
+            play('fatalityScream',clips.has('fatalityScream') ? 1.94 : 1.17,duration);
+            play('fatalityBeam',.57,duration);
+          }
+        }
+        if (crossed(laserCues.headBurst)) {
+          play('fatalityHeadBurst',1.54);
+          if (context && music) music.gain.setTargetAtTime(.57,context.currentTime+.065,.06);
+        }
+        if (crossed(laserCues.body)) {
+          const duration=laserCues.bodyBurst-frame.time;
+          if (duration>.012) play('fatalityBodyBeam',1.04,duration);
+        }
+        if (crossed(laserCues.bodyBurst)) play('fatalityBodyBurst',1.23);
+        for (const [index,bone] of laserCues.bones.entries()) {
+          const land=laserCues.bodyBurst+bone.flight;
+          const pan=Math.max(-.92,Math.min(.92,(laserCues.boneOrigin+bone.vx*bone.flight-192)/192));
+          if (crossed(land)) play('boneHit',bone.kind==='spine' ? 1.08 : .70+index%4*.11,undefined,pan);
+          if (crossed(land+bone.hop)) play('boneBounce',.57+index%3*.13,undefined,pan);
+        }
+      }
       if (scene==='doberman' && !bulldogVerdict(frame)) {
         const route=clubRoute(frame.time, frame.knockout?.winner==='guk');
         const stride=Math.floor(route.x/12);
@@ -438,13 +604,14 @@
       }
       if (scene==='efim') {
         if(lastTime<duelIntro.land && frame.time>=duelIntro.land) play('matDrop',.81);
+        if(lastTime<duelIntro.round && frame.time>=duelIntro.round) play('announcerRound',1.93);
         const roofFall=frame.section.start+.53;
         if(lastTime<roofFall && frame.time>=roofFall) play('rubbleTap',.72);
         if(lastTime<roofFall+.19 && frame.time>=roofFall+.19) play('rubbleTap',.55);
         for(const countAt of duelIntro.count) {
           if(lastTime<countAt && frame.time>=countAt) play('forestCount',.83);
         }
-        if(lastTime<duelIntro.fight && frame.time>=duelIntro.fight) play('forestRound',.93);
+        if(lastTime<duelIntro.fight && frame.time>=duelIntro.fight) play(clips.has('announcerFight') ? 'announcerFight' : 'forestRound',clips.has('announcerFight') ? 1.93 : .93);
         if (lastTime<duelOpening.castAt && frame.time>=duelOpening.castAt) play('skullCast',.88);
         const kickAt=openingKick.hit;
         const launchAt=Math.max(frame.inputs[openingKick.id] ?? (frame.mode==='watch' ? kickAt-.31 : Infinity),kickAt-duelOpening.kickLead);
@@ -466,16 +633,24 @@
           play(sweepResult==='success' ? 'runnerLand' : 'matDrop',.76);
         }
         if (!frame.knockout) {
-          const uppercut=duelVolley.uppercut;
-          const gathers=uppercut.hit+(frame.results[uppercut.id]==='success' ? .57 : .10);
-          if (lastTime<gathers && frame.time>=gathers) play('efimCharge',.53);
           if (lastTime<duelVolley.chargeAt && frame.time>=duelVolley.chargeAt) play('efimCharge',.86);
           for (const [index,eruption] of duelVolley.eruptions.entries()) {
-            const release=eruption.hit-.115;
-            if (lastTime<release && frame.time>=release) play('flameBurst',.60+index*.12);
+            const release=eruption.hit-duelVolley.ventLead;
+            if (lastTime<release && frame.time>=release) play('flameBurst',.82+index*.07);
           }
           const last=duelVolley.eruptions[2];
-          if (frame.results[last.id]==='miss' && lastTime<duelVolley.punisher.hit-.24 && frame.time>=duelVolley.punisher.hit-.24) play('jump',.84);
+          const punishJumpAt=duelVolley.punisher.hit-duelVolley.punisherLead;
+          if (frame.results[last.id]==='miss' && lastTime<punishJumpAt && frame.time>=punishJumpAt) play('jump',.84);
+          const rushAt=Math.max(frame.inputs[last.id] ?? (frame.mode==='watch' ? last.hit-.28 : Infinity),last.hit-duelVolley.shadowKickMotion.lead);
+          if (lastTime<rushAt && frame.time>=rushAt) play('dash',.79);
+          const wallAt=last.hit+duelVolley.shadowKickMotion.wall;
+          if (frame.results[last.id]==='success' && lastTime<wallAt && frame.time>=wallAt) play('matDrop',.94);
+          const {spinKick,duelFinisher}=duelVolley;
+          const spinAt=Math.max(frame.inputs[spinKick.id] ?? (frame.mode==='watch' && frame.results[spinKick.afterDefense]==='success' ? spinKick.hit-.28 : Infinity),spinKick.hit-.24);
+          if (lastTime<spinAt && frame.time>=spinAt) play('swing',.88);
+          if (frame.results[spinKick.id]==='success' && lastTime<duelFinisher.start && frame.time>=duelFinisher.start) {
+            play(clips.has('announcerFinish') ? 'announcerFinish' : 'forestRound',clips.has('announcerFinish') ? 1.93 : .96);
+          }
         }
       }
       setFireBed(scene==='fire' && !track.paused && frame.phase==='running' && frame.hearts>0);
@@ -484,7 +659,7 @@
         && bladeWindows.some(([from,to])=>frame.time>=from && frame.time<to));
       if (scene !== lastSection) {
         lastSection = scene;
-        play(entrySound[scene], .56);
+        if (scene!=='victory' || !lasering) play(entrySound[scene], .56);
       }
       const inRunner = !['intro', 'bulldog', 'doberman', 'efim', 'victory'].includes(scene);
       const entrance = scene === 'mine' && frame.time < moments.mineRunFull
@@ -645,14 +820,17 @@
           } else if (move.response==='sweep-hop') {
             play(signal.result==='success' ? 'ringDodge' : frame.knockout?.event===move ? 'ko' : 'boxBody',.81);
           } else if (isBoxing(move.section)) {
+            if (move===duelVolley.duelFinisher && lasering) continue;
+            if (signal.result==='miss' && frame.results[move.finishOnMissAfter]==='success') continue;
             const type = signal.result === 'miss' ? move.attack : move.counter;
-            if (signal.result === 'evaded' || (move.defenseOnly && signal.result === 'success')) play('swing', .88);
+            if (signal.result==='success' && (move.response==='duel-parry' || move.response==='duel-jab')) play('boxBody', .64);
+            else if (signal.result === 'evaded' || (move.defenseOnly && signal.result === 'success')) play('swing', .88);
             else if (move.response==='throw' && signal.result==='success') play('swing',.91);
             else if (frame.knockout?.event === move) play('ko', .94);
-            else if (type === 'body' || type === 'air-kick') play('boxBody', .94);
-            else if (type === 'uppercut') play('boxUpper',.91);
+            else if (type === 'body' || type === 'air-kick' || type === 'shadow-kick') play('boxBody', .94);
+            else if (type === 'uppercut' || type==='heel') play('boxUpper',.91);
             else play('hit', .94);
-            if (signal.result==='miss' || signal.result==='success' && !move.defenseOnly && move.response!=='throw') {
+            if (move.response!=='split-punch' && (signal.result==='miss' || signal.result==='success' && !move.defenseOnly && move.response!=='throw')) {
               play('wetImpact',frame.knockout?.event===move ? .86 : .43);
             }
           }

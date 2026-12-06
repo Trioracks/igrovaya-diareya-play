@@ -47,7 +47,7 @@
     loadArt("assets/bulldog-boxing.png", sheet => { boutSheets.bulldog = sheet; }),
     loadArt("assets/ring-referee-v2.png", sheet => { refereeArt = sheet; }),
     ...['guk','walk','rivet','doberman','throw','props','strikes'].map(id=>loadArt('assets/club-'+id+'-cels.png',sheet=>{ clubSheets[id]=sheet; })),
-    ...['guk','efim'].map(id=>loadArt('assets/duel-'+id+'-cels.png',sheet=>{ clubSheets['duel-'+id]=sheet; })),
+    ...['guk','efim','guk-split','finish','efim-dazed','guk-laser'].map(id=>loadArt('assets/duel-'+id+'-cels.png',sheet=>{ clubSheets['duel-'+id]=sheet; })),
     loadArt('assets/club-street.png',sheet=>{ clubFacade=sheet; clubWall=undefined; }),
   ]);
 
@@ -1455,7 +1455,7 @@
   const GUK_STREET_WALK=[1,0,2,4,5,6];
   const CLUB_PAIR={ width:200,height:124,foot:54,columns:2 };
 
-  function drawClubCel(ctx,id,cel,x,y,{facing=1,scale=1,ground=y,flat=false,hp=100}={}) {
+  function drawClubCel(ctx,id,cel,x,y,{facing=1,scale=1,ground=y,flat=false,hp=100,pitch=0}={}) {
     const sheet=clubSheets[id];
     if (!sheet) return;
     const {width,height,foot,columns}=id==='throw' ? CLUB_PAIR : CLUB_CEL;
@@ -1466,6 +1466,11 @@
     ctx.imageSmoothingEnabled=false;
     ctx.translate(Math.round(x),Math.round(y));
     ctx.scale(facing*scale,scale);
+    if (pitch) {
+      ctx.translate(0,-24);
+      ctx.rotate(pitch);
+      ctx.translate(0,24);
+    }
     ctx.drawImage(sheet,cel%columns*width,Math.floor(cel/columns)*height,width,height,-foot,-102,width,height);
     if (hp<=75 && id==='guk' && cel<=3) {
       const [cheekX,cheekY]=[[7,-71],[15,-70],[9,-72],[14,-70]][cel];
@@ -2599,18 +2604,32 @@
     for (const contact of window.Level3Chart.boxingContacts(frame,'efim')) {
       const landed=contact.result==='success';
       const {response}=contact.event;
-      if (response==='sweep-hop') continue;
-      const {eruptions,punisher}=window.Level3Chart.duelVolley;
+      if (response==='sweep-hop' || response==='split-punch') continue;
+      const {eruptions,punisher,fireVents,laserFatality}=window.Level3Chart.duelVolley;
+      if (response==='finish' && laserFatality(frame)) continue;
       const vent=eruptions.indexOf(contact.event);
-      const x=response==='skull-duck' ? FOREST_BOUT.gukX+11 : response==='jump-kick' ? FOREST_BOUT.efimX-13
-        : contact.event===punisher ? 105 : vent>=0 ? landed ? 260 : FIRE_VENTS[vent]
-        : response==='uppercut' ? 184 : landed ? 208 : 154;
+      const x=response==='duel-body-kick' ? 233
+        : response==='duel-parry' || response==='duel-slip' || response==='duel-high-evade' ? 184
+        : response==='skull-duck' ? FOREST_BOUT.gukX+11 : response==='jump-kick' ? FOREST_BOUT.efimX-13
+        : contact.event===punisher ? 99 : vent>=0 ? landed ? 260 : fireVents[vent]
+        : response==='uppercut' ? 184 : response==='spin-kick' ? DUEL_CORNER.efimX-13
+        : response==='finish' ? (landed ? DUEL_CORNER.efimX-14 : DUEL_CORNER.gukX+11) : landed ? 208 : 154;
+      if (response==='finish' && !landed && frame.results[contact.event.finishOnMissAfter]==='success') continue;
       settledBlood(ctx,x,194,contact,frame.time,landed ? 1 : -1);
     }
   }
 
-  const FOREST_BOUT = { floor:193, gukX:111, efimX:273, gukScale:1.13, efimScale:1.07, efimKnockback:42 };
-  const FIRE_VENTS = [217,170,121];
+  const FOREST_BOUT = { floor:193, gukX:111, efimX:273, gukScale:1.13, efimScale:1.07 };
+  const DUEL_CORNER = { gukX:273, efimX:324, efimDownX:342 };
+  const DAZED_EFIM_X = 334;
+  const EFIM_DAZE_DELAY = 1.30;
+  const EFIM_DAZE_LOOP = [1,0,0,1,2,2];
+
+  function efimDazedCel(time) {
+    const {spinKick}=window.Level3Chart.duelVolley;
+    const age=Math.max(0,time-spinKick.hit-EFIM_DAZE_DELAY);
+    return EFIM_DAZE_LOOP[Math.floor(age*15)%EFIM_DAZE_LOOP.length];
+  }
 
   function forestOpeningAction(frame) {
     const [skull,kick,sweep]=frame.events;
@@ -2692,12 +2711,7 @@
   function duelOpeningEffects(ctx,opening,time) {
     const {fireX,contactX,contactY,skullImpact,kickHit,kickAge,sweepImpact}=opening;
     if (fireX!==undefined) {
-      for (let i=0;i<7;i++) {
-        const x=fireX+7+i*4;
-        const y=contactY+3*Math.sin(time*38+i)+i%3-2;
-        box(ctx,i<2 ? '#f49048' : i<4 ? '#bb433a' : '#742540',x,y,4+i%2,3-i%2);
-      }
-      window.Level3RunnerSprites.fireSkull(ctx,fireX,contactY,.68,time,0);
+      duelSkull(ctx,fireX,contactY,time);
     }
     if (skullImpact!==undefined) {
       impactParticles(ctx,contactX,contactY,skullImpact,false,true,false);
@@ -2728,18 +2742,138 @@
     }
   }
 
+  const DUEL_SKULL_PIXELS = [
+    '.......1111111.........',
+    '.....11244433211.......',
+    '....1245554443321......',
+    '...124555544443221.....',
+    '..12455544444433221....',
+    '..14555444444333321....',
+    '.124554444433232221...',
+    '.145544444333223321...',
+    '.145544334433113321...',
+    '1244431113431123321...',
+    '1244411111342233321...',
+    '124431161134333321....',
+    '.1431111134433321.....',
+    '.143224443433221......',
+    '.13244343133321.......',
+    '..1243111243221.......',
+    '..124441134221........',
+    '...12444444221........',
+    '...1414141211.........',
+    '..12444444321.........',
+    '..12343433321.........',
+    '...112222211..........',
+    '.....11111............',
+  ];
+  const DUEL_SKULL_INK = ['','#2a181f','#68464a','#ad765d','#e3bc85','#fff2c4','#f27446'];
+  let duelSkullArt;
+
+  function duelSkull(ctx,x,y,time,angle=0) {
+    if (!duelSkullArt) {
+      duelSkullArt=document.createElement('canvas');
+      duelSkullArt.width=DUEL_SKULL_PIXELS[0].length;
+      duelSkullArt.height=DUEL_SKULL_PIXELS.length;
+      const ink=duelSkullArt.getContext('2d');
+      for (const [row,pixels] of DUEL_SKULL_PIXELS.entries()) {
+        for (const [col,pixel] of [...pixels].entries()) {
+          if (pixel!=='.') box(ink,DUEL_SKULL_INK[pixel],col,row,1,1);
+        }
+      }
+    }
+    const phase=Math.floor(time*24);
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.save();
+    ctx.rotate(angle);
+    for (let distance=-9;distance<45;distance+=2) {
+      const falloff=1-clamp((distance+5)/51);
+      const flutter=Math.sin(distance*.22-phase*.71);
+      const center=Math.round(flutter*(3-2*falloff));
+      const width=Math.max(1,Math.round((9+flutter*3)*falloff));
+      box(ctx,'#5b2635',distance,center-width-2,2,width*2+4);
+      box(ctx,'#b53833',distance,center-width,2,width*2);
+      if (width>2) box(ctx,'#ee6d39',distance,center-width+2,2,width*2-3);
+      if (width>4) box(ctx,'#ffd583',distance,center-2,2,width-1);
+    }
+    for (let i=0;i<9;i++) {
+      const drift=(phase*3+i*11)%42;
+      const side=i%2 ? -1 : 1;
+      box(ctx,i%3 ? '#e56b40' : '#ffcc75',9+drift,side*(7+drift*.14+i%3*3),i%3+1,1);
+    }
+    ctx.restore();
+    ctx.drawImage(duelSkullArt,-10,-12);
+    ctx.restore();
+  }
+
+  function duelPressure(frame,pose,pressed,upperHit) {
+    const {pressure,fireVents}=window.Level3Chart.duelVolley;
+    const {time,results}=frame;
+    const {gukX,efimX,floor}=FOREST_BOUT;
+    const enter=smooth((time-100.84)/.25);
+    const exit=smooth((time-(pressure.at(-1).hit+.15))/.31);
+    pose.gukX=mix(mix(gukX,174,enter),fireVents[0],exit);
+    pose.efimX=mix(mix(upperHit ? efimX : 197,232,enter),efimX,exit);
+    if (enter<1 || exit>0 && exit<1) {
+      const step=Math.floor((time-100.84)*13);
+      pose.gukSheet='walk';
+      pose.gukCel=GUK_STREET_WALK[step%GUK_STREET_WALK.length];
+      pose.efimCel=step%2;
+    }
+    for (const cue of pressure) {
+      const age=time-cue.hit;
+      if (age<-.25 || age>.29) continue;
+      const active=pressed(cue);
+      const reach=pulse(age,-.25,-.015,.29);
+      const contact=age>=-.058 && age<.11;
+      const result=results[cue.id];
+      if (!cue.attack) {
+        if (!active) continue;
+        const bodyKick=cue.response==='duel-body-kick';
+        pose.gukX+=(bodyKick ? 16 : 14)*reach;
+        pose.efimX+=bodyKick ? 8*pulse(age,0,.10,.27) : 15*reach;
+        pose.gukCel=contact ? bodyKick ? 3 : 4 : 0;
+        if (age>=0 && age<.19 && !bodyKick) pose.guardImpact=[232,floor-69,age];
+        if (result==='success' && bodyKick && age>=0 && age<.29) {
+          pose.efimCel=7;
+          pose.bodyKickContact=contact;
+          pose.impacts.push([233,floor-40,age,true]);
+        }
+      } else {
+        const parry=cue.response==='duel-parry';
+        const high=cue.response==='duel-high-evade';
+        pose.efimX-=15*reach;
+        pose.efimCel=contact || age>=.11 && age<.17 ? (parry ? 4 : high ? 6 : 5) : high && age<.19 ? 8 : 1;
+        if (high) pose.efimAir=35*pulse(age,-.23,-.025,.24);
+        if (active) {
+          pose.gukX-=(parry ? 4 : high ? 22 : 36)*reach;
+          pose.gukCel=parry && contact ? 4 : 2;
+          if (parry && age>=0 && age<.19) pose.guardImpact=[176,floor-70,age];
+        } else if (result==='miss' && age>=0) {
+          pose.gukX-=9*pulse(age,0,.09,.26);
+          pose.gukCel=parry || high ? 8 : 9;
+          if (age<.23) pose.impacts.push([184,floor-(high ? 76 : parry ? 61 : 18),age,false]);
+        }
+        if (Math.abs(age)<.15) pose.gukSheet='duel-guk';
+      }
+    }
+  }
+
   function duelVolleyAction(frame) {
-    const {uppercut,eruptions,punisher,chargeAt}=window.Level3Chart.duelVolley;
+    const {uppercut,eruptions,punisher,splitPunch,chargeAt,ventLead,punisherLead,fireVents,juggle,shadowKickMotion}=window.Level3Chart.duelVolley;
+    const {landAt}=window.Level3Core.boxingDefeat;
     const {time,results,inputs,mode}=frame;
-    if (time<99.20 || time>=110.20) return null;
-    const {gukX,efimX}=FOREST_BOUT;
+    if (time<99.20 || time>=110.20 || time>=splitPunch.start && results[eruptions[2].id]==='success') return null;
+    const {gukX,efimX,floor}=FOREST_BOUT;
     const pose={gukX,efimX,gukCel:0,efimCel:0,gukAir:0,efimAir:0,gukSheet:'duel-guk',impacts:[],vents:[]};
     const pressed=cue=>(inputs[cue.id] ?? (mode==='watch' ? cue.hit-.28 : Infinity))<=time;
     const upperAge=time-uppercut.hit;
     const upperHit=results[uppercut.id]==='success';
-    const gathering=upperAge>=(upperHit ? .57 : .10) && time<eruptions[0].hit-.12;
+    const firstVent=eruptions[0].hit-.38;
+    const gathering=time>=chargeAt && time<eruptions[0].hit-ventLead;
     const stepIn=smooth((time-99.20)/.64);
-    if (time<102.9) {
+    if (time<100.84) {
       pose.efimX=mix(efimX,197,stepIn);
       if (stepIn<1) pose.efimCel=Math.floor((time-99.2)*12)%2 ? 1 : 0;
       if (pressed(uppercut) && upperAge>-.24 && upperAge<.29) {
@@ -2752,41 +2886,31 @@
         pose.efimCel=upperAge<.085 ? 7 : upperAge<.49 ? 10 : upperAge<.57 ? 11 : 0;
         if (upperAge<.5) pose.impacts.push([184,111,upperAge,true]);
       }
-      const close=smooth((time-101.65)/1.25);
-      pose.gukX=mix(pose.gukX,FIRE_VENTS[0],close);
-      pose.efimX=mix(pose.efimX,efimX,close);
-      if (close>0 && close<1) {
-        pose.gukSheet='walk';
-        pose.gukCel=GUK_STREET_WALK[Math.floor((time-101.65)*13)%GUK_STREET_WALK.length];
-        if (!upperHit) pose.efimCel=Math.floor((time-101.65)*12)%2 ? 1 : 0;
-      }
-      if (gathering) {
-        pose.efimCel=3;
-        pose.charge=.32;
-      }
       return pose;
     }
 
-    pose.gukX=FIRE_VENTS[0];
+    if (time<firstVent) duelPressure(frame,pose,pressed,upperHit);
+    else pose.gukX=fireVents[0];
     if (gathering) {
       pose.efimCel=3;
-      pose.charge=.32+.68*smooth((time-chargeAt)/.49);
+      pose.charge=.32+.68*smooth((time-chargeAt)/.37);
     }
+    if (time<firstVent) return pose;
+    const airborne=juggle(time,results,landAt);
     for (const [index,cue] of eruptions.entries()) {
       const age=time-cue.hit;
-      if (age<-.31) continue;
-      const x=FIRE_VENTS[index];
+      if (age<-.38) continue;
+      const x=fireVents[index];
       const hit=results[cue.id]==='miss';
       const dodge=pressed(cue);
-      if (age<.54) pose.vents.push({x,age,index});
-      if (age<.19) pose.efimCel=age<-.14 ? 3 : 9;
+      const contact=juggle(cue.hit,results,landAt);
+      const reach=dodge ? 65 : (contact?.lift ?? 0)+(index===0 ? 52 : 39);
+      if (age<.54) pose.vents.push({x,age,reach,ventLead,duck:dodge && index===1,risingHit:hit,index});
+      if (age<.19) pose.efimCel=age<-ventLead ? 3 : 9;
       pose.gukX=x;
-      const after=FIRE_VENTS[index+1] ?? (hit ? 99 : 215);
+      const after=fireVents[index+1];
       if (hit) {
-        pose.gukX=mix(x,after,smooth(age/.38));
-        if (age<.27) pose.gukCel=index===2 && age>.11 ? 9 : 8;
-        pose.gukAir=(index===2 ? 19 : 10)*pulse(age,0,.12,.33);
-        if (age<.43) pose.impacts.push([x,142,age,false]);
+        if (age>=0 && age<.43) pose.impacts.push([x,floor-reach,age,false]);
       } else if (dodge) {
         if (index===0) {
           const retreat=smooth((age+.21)/.27);
@@ -2799,83 +2923,583 @@
           pose.gukX=mix(x,after,smooth((age-.05)/.33));
           if (age>=-.18 && age<.23) pose.gukCel=2;
         } else {
-          pose.gukX=mix(x,after,smooth((age+.30)/.30));
-          pose.gukAir=28*pulse(age,-.30,-.015,.24);
-          if (age>=-.30 && age<.24) pose.gukCel=age>=-.075 && age<.105 ? 6 : 7;
-          if (age>=.025 && age<.30) {
-            pose.efimCel=7;
-            pose.efimX+=13*pulse(age,.02,.14,.39);
+          const {lead,wall,rebound}=shadowKickMotion;
+          const pressAt=inputs[cue.id] ?? cue.hit-.28;
+          const launchAt=Math.max(pressAt,cue.hit-lead);
+          const travel=smooth((time-launchAt)/(cue.hit-launchAt));
+          const follow=smooth((age-.16)/(wall-.16));
+          pose.gukX=mix(mix(x,232,travel),DUEL_CORNER.gukX,follow);
+          if (travel>0 && age<.15) {
+            pose.gukCel=3;
+            pose.greenAge=age;
+          } else if (travel===0 || age<.18) {
+            pose.gukCel=2;
+          } else if (follow<1) {
+            pose.gukSheet='walk';
+            pose.gukCel=GUK_STREET_WALK[Math.floor(age*14)%6];
           }
-          if (results[cue.id]==='success' && age<.46) pose.impacts.push([260,132,age,true]);
+          if (results[cue.id]==='success') {
+            const flight=clamp(age/wall);
+            const bounce=clamp((age-wall)/(rebound-wall));
+            pose.efimX=mix(mix(efimX,350,1-(1-flight)**1.55),DUEL_CORNER.efimX,bounce);
+            pose.efimAir=age<wall ? 14*flight+34*Math.sin(Math.PI*flight) : 14*(1-bounce)+15*Math.sin(Math.PI*bounce);
+            pose.efimCel=age<.11 ? 7 : age<rebound ? 10 : age<1.17 ? 11 : 2;
+            if (age>=0 && age<.39) pose.impacts.push([efimX-13,floor-39,age,true]);
+            if (age>=wall && age<wall+.27) pose.wallAge=age-wall;
+          }
         }
       }
     }
 
-    const failed=results[eruptions[2].id]==='miss';
     const finishAge=time-punisher.hit;
-    if (failed && finishAge>=-.29) {
-      pose.gukX=99;
-      pose.efimX=mix(efimX,151,smooth((finishAge+.29)/.29));
-      pose.efimAir=28*pulse(finishAge,-.29,-.03,.22);
-      pose.efimCel=finishAge<-.11 ? 8 : finishAge<.17 ? 6 : 0;
-      if (finishAge>=0 && finishAge<.45) pose.impacts.push([105,130,finishAge,false]);
-    } else if (time>=108.8) {
-      const reset=smooth((time-108.8)/1.4);
-      pose.gukX=mix(pose.gukX,gukX,reset);
-      if (reset<1) {
-        pose.gukSheet='walk';
-        pose.gukCel=GUK_STREET_WALK[5-Math.min(5,Math.floor(reset*6))];
+    if (airborne) {
+      pose.juggle=true;
+      pose.gukX=airborne.x;
+      pose.gukAir=airborne.lift;
+      pose.gukCel=airborne.landed ? 11 : finishAge>=0 || airborne.age>.08 ? 10 : 8;
+      if (pose.gukCel===10) {
+        const next=juggle(time+.04,results,landAt);
+        pose.gukPitch=.23*clamp((next.lift-airborne.lift)/7,-1,1)*clamp(airborne.lift/24);
+      }
+      if (finishAge>=-punisherLead) {
+        const caught=juggle(punisher.hit,results,landAt);
+        const approach=smooth((finishAge+punisherLead)/punisherLead);
+        pose.efimX=mix(efimX,caught.x+47,approach)-15*smooth(finishAge/.34);
+        pose.efimAir=(caught.lift+3)*pulse(finishAge,-punisherLead,0,.35);
+        pose.efimCel=finishAge<-.12 ? 8 : finishAge<.15 ? 6 : finishAge<.35 ? 8 : 0;
+        if (finishAge>=0 && finishAge<.45) pose.impacts.push([caught.x+6,floor-caught.lift-39,finishAge,false]);
       }
     }
     return pose;
   }
 
-  function drawEruption(ctx,vent,time) {
-    const {age,index}=vent;
-    const x=vent.x+(index===1 ? 25 : 0);
+  function drawEruption(ctx,vent) {
+    const {x,age,reach,ventLead,risingHit,index}=vent;
     const {floor}=FOREST_BOUT;
-    const heat=pulse(age,-.31,-.07,.39);
-    const surge=pulse(age,-.18,.015,.42);
-    const height=72*surge;
+    const heat=pulse(age,-.38,-.105,.47);
+    const rise=1-(1-clamp((age+ventLead)/ventLead))**2;
+    const collapse=1-smooth((age-.05)/.33);
+    const height=(reach+3)*rise*collapse;
+    const phase=Math.floor((age+ventLead)*27)+index*7;
     ctx.save();
-    ctx.globalAlpha=heat;
-    oval(ctx,'#541d33aa',x,floor+1,19+heat*8,5+heat*3);
-    oval(ctx,'#e45538',x,floor-1,12+heat*5,3);
-    stroke(ctx,'#ffb355',[x-12,floor-2,x-4,floor-4,x+5,floor-5,x+13,floor-3],2);
+    ctx.globalAlpha=.66*heat;
+    oval(ctx,'#52303e',x,floor+1,26+heat*5,6);
+    oval(ctx,'#8e3d3b',x,floor+1,19+heat*6,4);
+    oval(ctx,'#d3653c',x,floor,12+heat*3,2);
+    stroke(ctx,'#f2ad65',[x-18,floor+1,x-10,floor-3,x-5,floor-2,x+1,floor-5,x+6,floor-1,x+13,floor-3,x+19,floor],1);
+    stroke(ctx,'#dfa560',[x-5,floor-2,x-8,floor+1,x-13,floor+2],1);
     ctx.restore();
-    if (!height) return;
-    shape(ctx,'#81263e',[x-13,floor,x-9,floor-height*.53,x-11,floor-height*.74,x-3,floor-height*.68,
-      x+1,floor-height,x+7,floor-height*.76,x+11,floor-height*.81,x+13,floor-height*.36,x+16,floor]);
-    shape(ctx,'#e54e33',[x-9,floor,x-7,floor-height*.65,x-3,floor-height*.53,x+3,floor-height*.92,
-      x+11,floor-height*.56,x+8,floor-height*.25,x+13,floor]);
-    shape(ctx,'#ffc45c',[x-6,floor,x-3,floor-height*.37,x+1,floor-height*.7,x+5,floor-height*.37,x+8,floor]);
-    for(let i=0;i<13;i++) {
-      const lift=(i*17%53)*surge;
-      box(ctx,i%3 ? '#ff8049' : '#ffe096',x+(i%2 ? 1 : -1)*(5+i*1.35)*heat,
-        floor-lift-heat*(3+i%3*3),2+i%3,2);
-    }
-    if (age>=-.12 && age<.39) {
-      const rise=smooth((age+.12)/(index===1 ? .105 : .15));
-      const side=index===1 ? 250*Math.max(0,age+.10) : 0;
-      const skullY=floor-80*rise-18*smooth(age/.38);
+    if (height>0) {
       ctx.save();
-      ctx.globalAlpha=1-smooth((age-.20)/.19);
-      window.Level3RunnerSprites.fireSkull(ctx,x-side,skullY,.65,time,index);
+      ctx.globalAlpha=.45+.55*collapse;
+      for (let h=0;h<height;h+=2) {
+        const ratio=h/height;
+        const curl=Math.sin(h*.17-phase*.67);
+        const offset=Math.round((curl*4+Math.sin(h*.10+phase*.41)*3)*Math.min(1,h/10));
+        const spread=Math.round((13+curl*4)*(1-ratio*.64)*(.55+.45*collapse));
+        const y=floor-h-2;
+        box(ctx,'#652e40',x+offset-spread-2,y,spread*2+5,2);
+        box(ctx,'#b74537',x+offset-spread,y,spread*2+1,2);
+        box(ctx,'#ed7740',x+offset-Math.round(spread*.68),y,spread+1,2);
+        if (spread>4) box(ctx,'#ffbf6a',x+offset-3+Math.round(curl*2),y,Math.round(spread*.64),2);
+        if (spread>8 && curl>-.35) box(ctx,'#ffe9a7',x+offset,y,2,2);
+      }
+      ctx.restore();
+    }
+    if (age>=-ventLead) {
+      const elapsed=age+ventLead;
+      for (let i=0;i<18;i++) {
+        const life=elapsed-(i%6)*.026;
+        if (life<0 || life>.36) continue;
+        const side=i%2 ? -1 : 1;
+        const lift=life*(76+i%7*17)-life*life*110;
+        const drift=x+side*(4+i%5*2+life*(24+i%4*11));
+        ctx.save();
+        ctx.globalAlpha=1-life/.36;
+        box(ctx,i%3 ? '#ee793e' : '#ffda89',drift,floor-lift-3,i%4===0 ? 2 : 1,i%3===0 ? 3 : 1);
+        ctx.restore();
+      }
+    }
+    if (risingHit && age>=0 && age<.19) {
+      const progress=smooth(age/.19);
+      ctx.save();
+      ctx.globalAlpha=1-progress;
+      const radius=7+22*progress;
+      stroke(ctx,'#ffb566',[x-radius,floor-reach+4,x-radius*.52,floor-reach-5-progress*8,
+        x+radius*.42,floor-reach-6-progress*8,x+radius,floor-reach+2],2);
+      stroke(ctx,'#e05248',[x-radius,floor-reach+5,x-radius*.63,floor-reach+10+progress*4,
+        x+radius*.64,floor-reach+9+progress*4,x+radius,floor-reach+3],2);
       ctx.restore();
     }
   }
 
+  function drawEruptionSkull(ctx,vent,time) {
+    const {x,age,reach,duck,ventLead,risingHit,index}=vent;
+    if (age<-ventLead || age>=(risingHit ? .12 : .33)) return;
+    const {floor}=FOREST_BOUT;
+    const rise=1-(1-clamp((age+ventLead)/ventLead))**2;
+    const drift=(index===0 ? 18 : 12)*rise-(duck ? 270*Math.max(0,age+.065) : 0);
+    const skullY=floor+5-(reach+5)*rise-15*smooth(age/.30);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0,0,W,floor);
+    ctx.clip();
+    ctx.globalAlpha=1-smooth(risingHit ? age/.12 : (age-.09)/.24);
+    duelSkull(ctx,x+drift,skullY,time,duck ? Math.PI/2*(1-smooth((age+.13)/.13)) : Math.PI/2);
+    ctx.restore();
+  }
+
+  let shadowKickArt;
+  function greenKickTrail(ctx,x,y,age,scale) {
+    const art=clubSheets['duel-guk'];
+    if (!art) return;
+    const {width,height,foot}=CLUB_CEL;
+    if (!shadowKickArt) {
+      shadowKickArt=document.createElement('canvas');
+      shadowKickArt.width=width;
+      shadowKickArt.height=height;
+      const ink=shadowKickArt.getContext('2d');
+      ink.drawImage(art,3*width,0,width,height,0,0,width,height);
+      ink.globalCompositeOperation='source-atop';
+      ink.fillStyle='#57ef65';
+      ink.fillRect(0,0,width,height);
+    }
+    const strength=pulse(age,-.20,-.02,.16);
+    ctx.save();
+    for(let i=3;i>=1;i--) {
+      ctx.globalAlpha=strength*(.60-i*.14);
+      ctx.drawImage(shadowKickArt,Math.round(x-foot*scale-i*14),Math.round(y-102*scale),
+        Math.round(width*scale),Math.round(height*scale));
+    }
+    ctx.restore();
+    if (age>=-.095 && age<.10) {
+      ctx.save();
+      ctx.globalAlpha=.52*strength;
+      shape(ctx,'#72ee6a',[x+19,y-40,x+32,y-34,x+48,y-35,x+52,y-43,x+58,y-43,x+57,y-31,x+45,y-28,x+30,y-29]);
+      stroke(ctx,'#c6f77f',[x+2,y-31,x+19,y-32,x+31,y-30,x+49,y-29],2);
+      ctx.restore();
+    }
+  }
+
+  function splitPunchAction(frame) {
+    const {splitPunch:cue}=window.Level3Chart.duelVolley;
+    const {time,inputs,mode,results}=frame;
+    const age=time-cue.hit;
+    if (time<cue.start || age>=.48 || results[cue.requiresSuccess]!=='success') return null;
+    const {gukX,efimX}=DUEL_CORNER;
+    const press=inputs[cue.id] ?? (mode==='watch' ? cue.hit-.30 : Infinity);
+    const dropAt=Math.max(press,cue.hit-.24);
+    const active=time>=dropAt && age<.28;
+    const struck=results[cue.id]==='success';
+    const advance=active ? 5*pulse(age,-.18,0,.26) : 0;
+    const doubledOver=struck && age>=.08;
+    return {gukX:gukX+advance,efimX:efimX+(struck ? 9*pulse(age,0,.10,.46) : 0),gukAir:0,
+      gukSheet:active ? 'duel-guk-split' : 'duel-guk',
+      gukCel:active ? age<-.048 ? 0 : age<.14 ? 1 : 2 : 0,
+      efimSheet:doubledOver ? 'duel-finish' : 'duel-efim',
+      efimCel:doubledOver ? 2 : struck && age>=0 ? 7 : 0,
+      impact:struck && age>=0 && age<.24 ? age : undefined};
+  }
+
+  function spinningKickAction(frame) {
+    const {splitPunch,spinKick:cue}=window.Level3Chart.duelVolley;
+    const {time,results,inputs,mode}=frame;
+    const age=time-cue.hit;
+    const struck=results[cue.id]==='success';
+    if (time<splitPunch.hit+.48 || results[splitPunch.id]!=='success' || !struck && age>=.30) return null;
+    const {gukX,efimX,efimDownX}=DUEL_CORNER;
+    const press=inputs[cue.id] ?? (mode==='watch' ? cue.hit-.28 : Infinity);
+    const turning=time>=Math.max(press,cue.hit-.24) && age<.19;
+    const pose={gukX:gukX-17*pulse(age,-.23,-.025,.34)*Number(turning || struck),gukAir:0,
+      gukCel:turning ? age<-.055 || age>=.095 ? 0 : 1 : 0,gukSheet:turning ? 'duel-finish' : 'duel-guk',
+      efimX,efimCel:2,efimSheet:'duel-finish',efimAir:0};
+    if (!struck) return pose;
+    if (age>=.055) {
+      const flight=clamp((age-.055)/.59);
+      const rise=smooth((age-.91)/(EFIM_DAZE_DELAY-.91));
+      const dazed=age>=EFIM_DAZE_DELAY;
+      pose.efimSheet=dazed ? 'duel-efim-dazed' : 'duel-efim';
+      pose.efimX=mix(mix(efimX,efimDownX,flight),DAZED_EFIM_X,rise);
+      pose.efimAir=29*Math.sin(Math.PI*flight);
+      pose.efimCel=dazed ? efimDazedCel(time) : age<.13 ? 7 : flight<1 ? 10 : age<.91 ? 11 : 2;
+    }
+    if (age>=0 && age<.26) pose.kickContact=age;
+    return pose;
+  }
+
+  function fatalityAction(frame) {
+    const {duelFinisher:cue}=window.Level3Chart.duelVolley;
+    const {time,results}=frame;
+    const age=time-cue.hit;
+    if (time<cue.start || results[cue.finishOnMissAfter]!=='success') return null;
+    const fall=clamp(age/.46);
+    return {age,gukSheet:'duel-guk',gukX:DUEL_CORNER.gukX,gukAir:0,gukCel:0,
+      efimX:mix(DAZED_EFIM_X,DUEL_CORNER.efimDownX,smooth(fall)),
+      efimSheet:age<0 ? 'duel-efim-dazed' : 'duel-efim',
+      efimCel:age<0 ? efimDazedCel(time) : fall<1 ? 10 : 11,efimAir:0};
+  }
+
+  let laserHeatSheet;
+
+  function laserCutSurface(ctx,x,y,radius) {
+    oval(ctx,'#561a2c',x,y,radius+1,3.8);
+    oval(ctx,'#be3343',x,y-.45,radius,2.7);
+    oval(ctx,'#f57868',x-1,y-.9,radius*.58,1.3);
+    oval(ctx,'#f9d5a5',x+.6,y-.7,Math.max(1.4,radius*.34),1.35);
+    box(ctx,'#7c3d43',x+.5,y,1,1);
+  }
+
+  function drawLaserVictimPiece(ctx,top,bottom,pivot,x,y,{angle=0,heat=0,bulge=0,cel=1}={}) {
+    const sheet=clubSheets['duel-efim-dazed'];
+    if (!sheet) return;
+    const {width,foot}=CLUB_CEL;
+    const {efimScale}=FOREST_BOUT;
+    const sx=cel*width;
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.rotate(angle);
+    ctx.scale(-efimScale*(1+bulge),efimScale*(1+bulge*.69));
+    ctx.drawImage(sheet,sx,top,width,bottom-top,-foot,top-pivot,width,bottom-top);
+    if (heat>0) {
+      if (!laserHeatSheet) {
+        laserHeatSheet=document.createElement('canvas');
+        laserHeatSheet.width=sheet.width;
+        laserHeatSheet.height=sheet.height;
+        const ink=laserHeatSheet.getContext('2d');
+        ink.drawImage(sheet,0,0);
+        ink.globalCompositeOperation='source-atop';
+        ink.fillStyle='#ff272dbf';
+        ink.fillRect(0,0,sheet.width,sheet.height);
+      }
+      ctx.globalAlpha=heat;
+      ctx.drawImage(laserHeatSheet,sx,top,width,bottom-top,-foot,top-pivot,width,bottom-top);
+    }
+    ctx.restore();
+  }
+
+  function drawEyeBeam(ctx,x,y,toX,toY,age,duration) {
+    if (age<0 || age>=duration) return;
+    const phase=Math.floor(age*36);
+    const path=[x,y];
+    for (let i=1;i<9;i++) {
+      const progress=i/9;
+      const flutter=Math.sin(i*1.72-phase*.9)*Math.sin(Math.PI*progress);
+      path.push(mix(x,toX,progress),mix(y,toY,progress)+Math.round(flutter*1.7));
+    }
+    path.push(toX,toY);
+    ctx.save();
+    ctx.globalAlpha=.74+(phase%3)*.10;
+    stroke(ctx,'#8a193f',path,8+(phase%2)*2);
+    stroke(ctx,'#f2373e',path,5);
+    stroke(ctx,'#fff0bb',path,2);
+    for (let i=0;i<6;i++) {
+      const p=((i*15+phase*9)%93+3)/100;
+      const offset=(i%2===0 ? -1 : 1)*(2+i%3);
+      box(ctx,i%2 ? '#ff8b67' : '#ffc28d',mix(x,toX,p),mix(y,toY,p)+offset,3,1);
+    }
+    box(ctx,'#fff7da',x-2,y-2,5,5);
+    box(ctx,'#ffb082',toX-1,toY-2,4,4);
+    ctx.restore();
+  }
+
+  const FATALITY_BLOOD_COLORS=['#8c1a34','#c42645','#eb3d52','#fb735e'];
+  const FATALITY_BARK=[
+    {x:31,y:130,width:12,height:42},
+    {x:103,y:133,width:5,height:26},
+    {x:303,y:135,width:6,height:25},
+    {x:369,y:106,width:13,height:46},
+  ];
+
+  function makeFatalitySpray(count,seed,body) {
+    const noise=rand(seed);
+    return Array.from({length:count},(_,index)=>{
+      const direction=index*2.39996;
+      const launch=noise();
+      const delay=noise()*(body ? .10 : .075);
+      const size=1+Math.floor(noise()*3)+(index%11===0 ? 2 : 0);
+      const color=FATALITY_BLOOD_COLORS[index%FATALITY_BLOOD_COLORS.length];
+      if (index%5===0) {
+        const bark=FATALITY_BARK[index/5%FATALITY_BARK.length];
+        const dx=(noise()-.5)*bark.width*2, dy=(noise()-.5)*bark.height*2;
+        const landX=bark.x+dx, landY=bark.y+dy;
+        const flight=.13+Math.abs(DAZED_EFIM_X-landX)/540+noise()*.23;
+        return {delay,flight,landX,landY,arc:12+launch*43,size,color,bark:true,drip:2+noise()*16};
+      }
+      const reach=index%6===0 ? W : 116+launch*190;
+      const landX=clamp(DAZED_EFIM_X+Math.cos(direction)*reach*noise(),2,W-3);
+      const landY=177+noise()*37;
+      const flight=.22+Math.abs(DAZED_EFIM_X-landX)/600+noise()*.46;
+      return {delay,flight,landX,landY,arc:9+launch*91,size,color,bark:false};
+    });
+  }
+
+  const FATALITY_HEAD_SPRAY=makeFatalitySpray(65*5,1907,false);
+  const FATALITY_BODY_SPRAY=makeFatalitySpray(52*5,7069,true);
+
+  function drawFatalityStains(ctx,spray,age) {
+    if (age<0) return;
+    for (const mark of spray) {
+      const settled=age-mark.delay-mark.flight;
+      if (settled<0) continue;
+      const {landX:x,landY:y,size,bark,drip}=mark;
+      if (bark) {
+        const run=drip*smooth(settled/.43);
+        box(ctx,'#541627',x-1,y-1,size+1,size+run);
+        box(ctx,'#93263c',x,y,size,Math.max(1,size*.55));
+        if (size>2) box(ctx,'#ac3a47',x+1,y+run,size-2,2);
+      } else {
+        box(ctx,'#581727',x-size,y,size*2+1,1+size*.7);
+        box(ctx,'#9b2940',x-size*.4,y,size*1.1,1);
+      }
+    }
+  }
+
+  function drawFatalityPools(ctx,age,pools) {
+    for (const [x,y,delay,width,depth] of pools) {
+      if (age<delay) continue;
+      const spread=.18+.82*smooth((age-delay)/.39);
+      const w=width*spread, h=depth*spread;
+      shape(ctx,'#491321',[x-w,y,x-w*.73,y-h*.51,x-w*.47,y-h*.42,x-w*.28,y-h,
+        x+w*.21,y-h*.68,x+w*.52,y-h*.75,x+w*.74,y-h*.24,x+w,y+h*.14,
+        x+w*.62,y+h*.68,x+w*.26,y+h*.54,x-w*.13,y+h,x-w*.60,y+h*.59]);
+      stroke(ctx,'#8e253b',[x-w*.77,y,x-w*.37,y-h*.33,x-w*.13,y-h*.61,x+w*.19,y-h*.36,x+w*.55,y-h*.45]);
+      box(ctx,'#b9444f',x-w*.22,y-h*.37,Math.max(1,w*.17),1);
+    }
+  }
+
+  const FATALITY_HEAD_POOLS=[
+    [331,192,.27,44,9],[287,197,.45,30,7],[367,205,.49,23,6],
+    [236,185,.56,22,6],[185,212,.72,25,5],[89,201,.88,17,5],
+  ];
+  const FATALITY_BODY_POOLS=[
+    [334,199,.24,50,12],[284,210,.43,35,7],[236,200,.48,37,8],
+    [181,190,.52,27,6],[128,207,.65,26,6],[64,194,.73,25,5],[21,209,.79,22,5],
+  ];
+
+  function drawLaserBurst(ctx,x,y,age,low,spray) {
+    if (age<0 || age>1.38) return;
+    const radius=(low ? 20 : 26)*pulse(age,-.01,.038,low ? .15 : .20);
+    if (radius>0) {
+      shape(ctx,'#a72b43',[x-2,y-radius*.82,x+radius*.26,y-3,x+radius,y-6,x+radius*.4,y+2,
+        x+radius*.62,y+radius*.78,x+1,y+radius*.37,x-radius*.68,y+radius*.69,x-radius*.34,y+1,x-radius,y-4,x-3,y-3]);
+      oval(ctx,'#ff674c',x,y,radius*.47,radius*.36);
+      oval(ctx,'#ffdfaa',x,y,radius*.20,radius*.17);
+    }
+    ctx.save();
+    if (!low && age<.18) {
+      const progress=smooth(age/.18);
+      const r=10+progress*36;
+      ctx.globalAlpha=1-progress;
+      stroke(ctx,'#ffae79',[x-r,y,x-r*.68,y-r*.59,x,y-r*.83,x+r*.66,y-r*.55,x+r,y,
+        x+r*.62,y+r*.50,x,y+r*.71,x-r*.64,y+r*.49,x-r,y],age<.068 ? 2 : 1);
+    }
+    ctx.globalAlpha=1;
+    for (const [index,drop] of spray.entries()) {
+      const progress=(age-drop.delay)/drop.flight;
+      if (progress<0 || progress>=1) continue;
+      const px=mix(x,drop.landX,progress);
+      const py=mix(y,drop.landY,progress)-4*drop.arc*progress*(1-progress);
+      if (index%5===0) {
+        const trail=Math.max(0,progress-.065);
+        stroke(ctx,drop.color,[mix(x,drop.landX,trail),mix(y,drop.landY,trail)-4*drop.arc*trail*(1-trail),px,py],
+          drop.size>3 ? 2 : 1);
+      }
+      box(ctx,drop.color,px,py,drop.size,drop.size*.73);
+      if (drop.size>3) box(ctx,'#ff8670',px,py,2,1);
+    }
+    ctx.restore();
+  }
+
+  function drawNeckFountain(ctx,x,y,age) {
+    if (age<0 || age>1.17) return;
+    const {floor}=FOREST_BOUT;
+    const flow=pulse(age,-.01,.095,.64);
+    if (flow>0) {
+      const height=(74+7*Math.sin(age*52))*flow;
+      shape(ctx,'#751830',[x-4,y,x-5,y-height*.37,x-1,y-height*.61,x-3,y-height*.88,x+1,y-height,x+4,y-height*.83,
+        x+2,y-height*.65,x+6,y-height*.34,x+4,y]);
+      stroke(ctx,'#cf344b',[x-1,y,x+1,y-height*.43,x-1,y-height*.72,x+1,y-height*.91],2);
+      stroke(ctx,'#f77d6e',[x+2,y-height*.29,x+3,y-height*.52,x+1,y-height*.74],1);
+      stroke(ctx,'#9c223c',[x-3,y,x-13*flow,y-height*.47,x-22*flow,y-height*.58,x-29*flow,y-height*.51],3);
+      stroke(ctx,'#d33a4b',[x+4,y,x+11*flow,y-height*.43,x+23*flow,y-height*.51,x+34*flow,y-height*.37],2);
+    }
+    const colors=['#8c2039','#ce304c','#ef4d60','#a72443'];
+    for (let i=0;i<54*5;i++) {
+      const t=age-i%43*.012;
+      if (t<0) continue;
+      const vx=(i%2===0 ? -1 : 1)*(15+(i*29)%158);
+      const launchY=y-i%6*2;
+      const vy=184+(i*37)%194;
+      const py=launchY-vy*t+410*t*t;
+      const px=x+vx*t;
+      if (py>=floor) continue;
+      if (t<.53 && i%4===0) stroke(ctx,colors[i%4],[px-vx*.023,py+4-(t*11),px,py],1);
+      box(ctx,colors[i%4],px,py,i%5===0 ? 3 : 2,i%5===0 ? 3 : 1+i%2);
+      if (i%7===0) box(ctx,'#f98b77',px,py,1,1);
+    }
+  }
+
+  function drawFatalityBones(ctx,cues,age,sourceY) {
+    if (age<0) return;
+    const {floor}=FOREST_BOUT;
+    for (const [index,bone] of cues.bones.entries()) {
+      const p=clamp(age/bone.flight);
+      const hop=clamp((age-bone.flight)/bone.hop);
+      const landed=Math.max(0,age-bone.flight-bone.hop);
+      const ground=floor+bone.depth;
+      const hopHeight=4*(7+index%4*3)*hop*(1-hop);
+      const lift=(ground-sourceY)*(1-p)+4*bone.lift*p*(1-p)+hopHeight;
+      const slide=bone.hop*.34*(1-(1-hop)**2);
+      const x=clamp(cues.boneOrigin+bone.vx*(Math.min(age,bone.flight)+slide),14,W-14);
+      const y=ground-lift;
+      const twitch=Math.sin(landed*(49+index%4*7))*Math.exp(-landed*12);
+      const angle=bone.spin*Math.min(age,bone.flight)+.72*smooth(hop)+.19*twitch;
+      if (p>.55) oval(ctx,'#211624b0',x,ground+2,11*bone.size,Math.max(1,2.4-lift*.04));
+      ctx.save();
+      ctx.translate(Math.round(x),Math.round(y-2));
+      ctx.rotate(angle);
+      ctx.scale(bone.size,bone.size);
+      if (bone.kind==='spine') {
+        stroke(ctx,'#4e2838',[-14,-1,-9,-3,-5,-2,0,0,6,2,13,1],7);
+        stroke(ctx,'#b48472',[-14,-2,-9,-4,-5,-3,0,-1,6,1,13,0],4);
+        for (let j=0;j<7;j++) {
+          const dy=j<3 ? -4 : j<5 ? -2 : 0;
+          box(ctx,j%2 ? '#f0d7b4' : '#ddad90',j*4-14,dy,3,4);
+          box(ctx,'#875045',j*4-13,dy+3,2,2);
+        }
+      } else if (bone.kind==='ribs') {
+        for (const offset of [-3,2]) {
+          const arc=[-10,2+offset,-8,-2+offset,-4,-5+offset,2,-6+offset,8,-3+offset,10,1+offset,6,4+offset];
+          stroke(ctx,'#59333e',arc,4);
+          stroke(ctx,'#d7ad8a',arc,2);
+          stroke(ctx,'#f4dbc3',[-7,-1+offset,-4,-4+offset,2,-5+offset,6,-3+offset],1);
+        }
+      } else if (bone.kind==='long') {
+        shape(ctx,'#56303d',[-13,-2,-11,-5,-7,-5,-4,-2,6,-2,9,-5,13,-4,14,0,12,4,8,4,6,1,-6,2,-9,5,-12,4]);
+        stroke(ctx,'#d3a68a',[-11,0,-8,-2,-4,-.5,6,-1,10,-3,12,-2],3);
+        stroke(ctx,'#ffe2bc',[-10,-2,-8,-3,-4,-1,6,-2,10,-3],1);
+        box(ctx,'#ba534e',9,1,3,2);
+      } else {
+        shape(ctx,'#5f3440',[-5,-2,-2,-5,2,-4,6,-1,4,3,0,5,-4,3]);
+        box(ctx,'#dab39b',-3,-3,6,5);
+        box(ctx,'#ffdebc',-2,-3,4,2);
+        box(ctx,'#ac4451',2,1,3,2);
+      }
+      ctx.restore();
+    }
+  }
+
+  function forestLaserFinish(ctx,frame,forestAge) {
+    const {laserCues:cues}=window.Level3Chart.duelVolley;
+    const {time}=frame;
+    const {floor,gukScale,efimScale}=FOREST_BOUT;
+    const age=time-cues.start;
+    const headAge=time-cues.head, bodyAge=time-cues.body;
+    const headBurstAge=time-cues.headBurst, bodyBurstAge=time-cues.bodyBurst;
+    const headHot=headAge>=0 && headBurstAge<0;
+    const bodyHot=bodyAge>=0 && bodyBurstAge<0;
+    const stagger=pulse(headBurstAge,0,.075,.41);
+    const efimX=DAZED_EFIM_X+6*stagger;
+    const neck=31;
+    const neckY=floor+(neck-102)*efimScale;
+    const chestY=floor-58;
+    const cutX=efimX-3;
+    forestBackdrop(ctx,forestAge);
+    forestDebris(ctx,forestAge);
+    forestGroundBlood(ctx,frame);
+    ctx.save();
+    ctx.globalAlpha=.26+.52*smooth(age/.073)+.055*pulse(headBurstAge,-.20,-.02,.16);
+    box(ctx,'#11081b',0,0,W,H);
+    ctx.restore();
+    drawFatalityPools(ctx,headBurstAge,FATALITY_HEAD_POOLS);
+    drawFatalityPools(ctx,bodyBurstAge,FATALITY_BODY_POOLS);
+    drawFatalityStains(ctx,FATALITY_HEAD_SPRAY,headBurstAge);
+    drawFatalityStains(ctx,FATALITY_BODY_SPRAY,bodyBurstAge);
+
+    const stepDuration=.55;
+    const x=mix(DUEL_CORNER.gukX,192,smooth(age/stepDuration));
+    const stepping=age<stepDuration;
+    const revealed=time>=cues.reveal;
+    const cel=stepping ? GUK_STREET_WALK[Math.floor(age*13)%6] : !revealed ? 0 : headHot ? 2 : bodyHot ? 3 : 1;
+    drawClubCel(ctx,stepping ? 'walk' : 'duel-guk-laser',cel,x,floor,{scale:gukScale,facing:stepping ? -1 : 1});
+
+    if (headAge<0) {
+      drawClubCel(ctx,'duel-efim-dazed',efimDazedCel(time),efimX,floor,{scale:efimScale,facing:-1});
+    } else if (headHot) {
+      const progress=clamp(headAge/(cues.headBurst-cues.head));
+      const heat=.23+.77*smooth(progress);
+      oval(ctx,'#95263c52',efimX,neckY-8,9+heat*8,6+heat*5);
+      oval(ctx,'#2013219c',efimX,floor+1,19,3);
+      drawLaserVictimPiece(ctx,neck,124,102,efimX,floor);
+      const swell=.31*smooth(progress)+.12*progress**5;
+      const bulge=swell+heat*.048*Math.sin(headAge*(46+progress*20));
+      drawLaserVictimPiece(ctx,0,neck,neck,efimX,neckY,{heat,bulge,cel:efimDazedCel(cues.head)});
+    } else if (bodyAge<0) {
+      oval(ctx,'#2013219c',efimX,floor+1,19,3);
+      drawLaserVictimPiece(ctx,neck,124,102,efimX,floor,{angle:.10*stagger});
+      laserCutSurface(ctx,cutX,neckY,5);
+      drawNeckFountain(ctx,cutX,neckY,headBurstAge);
+    } else if (bodyHot) {
+      const progress=clamp(bodyAge/(cues.bodyBurst-cues.body));
+      const heat=.20+.80*smooth(progress);
+      const bulge=heat*(.25+.17*smooth(progress)+.025*Math.sin(bodyAge*46));
+      oval(ctx,'#9b213b57',efimX,floor-43,17+heat*16,24+heat*16);
+      oval(ctx,'#2013219c',efimX,floor+1,19,3);
+      drawLaserVictimPiece(ctx,neck,124,102,efimX,floor,{heat,bulge});
+      const bulgedNeckY=floor+(neckY-floor)*(1+bulge*.69);
+      laserCutSurface(ctx,cutX,bulgedNeckY,5+3*bulge);
+      drawNeckFountain(ctx,cutX,bulgedNeckY,headBurstAge);
+    } else {
+      drawFatalityBones(ctx,cues,bodyBurstAge,chestY);
+    }
+    if (revealed) {
+      const eyeX=x+(67-CLUB_CEL.foot)*gukScale;
+      const eyeY=floor+([31,32,34][cel-1]-102)*gukScale;
+      const eyeCharge=pulse(headAge,-cues.eyeLead,0,.052)+pulse(bodyAge,-cues.eyeLead,0,.052);
+      if (eyeCharge>0) {
+        ctx.save();
+        ctx.globalAlpha=eyeCharge;
+        oval(ctx,'#93213e',eyeX,eyeY,4.5,3.8);
+        stroke(ctx,'#ff5349',[eyeX-5,eyeY,eyeX+6,eyeY],1);
+        box(ctx,'#fff0c1',eyeX-1,eyeY-1,3,3);
+        ctx.restore();
+      }
+      drawEyeBeam(ctx,eyeX,eyeY,DAZED_EFIM_X+1,neckY-8,headAge,cues.headBurst-cues.head);
+      drawEyeBeam(ctx,eyeX,eyeY,DAZED_EFIM_X, chestY,bodyAge,cues.bodyBurst-cues.body);
+    }
+    drawLaserBurst(ctx,DAZED_EFIM_X,neckY-7,headBurstAge,false,FATALITY_HEAD_SPRAY);
+    drawLaserBurst(ctx,DAZED_EFIM_X,chestY,bodyBurstAge,true,FATALITY_BODY_SPRAY);
+    if (bodyBurstAge>=0) lensBlood(ctx,bodyBurstAge+.025);
+    if (bodyBurstAge>=.32) title(ctx,'FATALITY',192,65,21,'#ff5b4e','#481427');
+  }
+
   function forestDuel(ctx,frame) {
     const {time,section,events,results,inputs}=frame;
-    const {duelIntro:{land,corners,count,fight},clubExit}=window.Level3Chart;
+    const {duelIntro:{land,round,corners,count,fight},duelVolley:{splitPunch,laserFatality},clubExit}=window.Level3Chart;
     const age=time-section.start;
-    const {floor,gukX:homeGukX,efimX:homeEfimX,gukScale,efimScale,efimKnockback}=FOREST_BOUT;
+    if (laserFatality(frame)) {
+      forestLaserFinish(ctx,frame,age);
+      return;
+    }
+    const {floor,gukScale,efimScale}=FOREST_BOUT;
+    const nearWall=time>=splitPunch.start && results[splitPunch.requiresSuccess]==='success';
+    const {gukX:homeGukX,efimX:homeEfimX}=nearWall ? DUEL_CORNER : FOREST_BOUT;
     forestBackdrop(ctx,age);
     forestDebris(ctx,age);
     forestGroundBlood(ctx,frame);
     const opening=forestOpeningAction(frame);
     const volley=duelVolleyAction(frame);
-    const scripted=opening ?? volley;
+    const split=splitPunchAction(frame);
+    const spin=spinningKickAction(frame);
+    const fatality=fatalityAction(frame);
+    const scripted=opening ?? volley ?? split ?? fatality ?? spin;
+    if (fatality?.age<0) {
+      const shade=.26*smooth((fatality.age+1.20)/.22);
+      ctx.save();
+      ctx.globalAlpha=shade;
+      box(ctx,'#11081b',0,0,W,H);
+      ctx.restore();
+    }
     const cue=!scripted && events.find(event=>event.response==='finish' && time>=event.start-.48 && time<event.hit+.72);
     const beat=cue ? time-cue.hit : -2;
     const accepted=cue && (inputs[cue.id] ?? (frame.mode==='watch' ? cue.hit-.32 : Infinity))<=time;
@@ -2891,8 +3515,8 @@
     const range=cue ? pulse(beat,-.49,-.045,.39) : 0;
     const tighten=accepted ? pulse(beat,-.15,-.012,.21) : 0;
     const impact=beat>=-.045 && beat<.105;
-    let gukX=mix(166,homeGukX,walk)+52*range+14*tighten-15*(1-fallProgress);
-    let efimX=mix(242,homeEfimX,walk)-46*range-8*tighten;
+    let gukX=mix(166,homeGukX,walk)+(nearWall ? 7 : 52)*range+(nearWall ? 4 : 14)*tighten-15*(1-fallProgress);
+    let efimX=mix(242,homeEfimX,walk)-(nearWall ? 7 : 46)*range-(nearWall ? 3 : 8)*tighten;
     let gukCel=floating>3 ? 7 : landing<.11 ? 2 : 0;
     let efimCel=!cue || beat<-.30 ? (walking && walkFrame%2===0 ? 1 : 0) : 6;
     let gukAir=floating;
@@ -2915,9 +3539,9 @@
       }
     }
     if (scripted) ({gukX,efimX,gukCel,efimCel,gukAir}=scripted);
+    if (scripted?.efimAir!==undefined) efimAir=scripted.efimAir;
     if (volley) {
-      efimAir=volley.efimAir;
-      for (const vent of volley.vents) drawEruption(ctx,vent,time);
+      for (const vent of volley.vents) drawEruption(ctx,vent);
       if (volley.charge) {
         ctx.save();
         ctx.globalAlpha=volley.charge;
@@ -2934,7 +3558,7 @@
       const left=knock.winner==='opponent';
       const landAt=left ? window.Level3Core.boxingDefeat.landAt : .43;
       const stage=downAge<.12 ? 0 : downAge<.26 ? 1 : downAge<landAt ? 2 : 3;
-      if (left) {
+      if (left && !volley?.juggle) {
         const swept=knock.event.response==='sweep-hop';
         const skullHit=knock.event.response==='skull-duck';
         gukCel=(swept ? [9,10,10,11] : [8,9,10,11])[stage];
@@ -2942,19 +3566,33 @@
         gukX=struck-39*smooth((downAge-.02)/(landAt-.02));
         gukAir=(swept ? 12 : 24)*pulse(downAge,.04,.18,landAt);
         efimCel=downAge<.12 ? swept ? 5 : skullHit ? 0 : 6 : 0;
-      } else {
+      } else if (!left && !fatality) {
         efimCel=[7,7,10,11][stage];
-        efimX+=efimKnockback*smooth(downAge/.40);
+        efimX=mix(efimX,DUEL_CORNER.efimDownX,smooth(downAge/.40));
         gukCel=downAge<.11 ? 5 : 0;
       }
     }
     const gukSheet=walking ? 'walk' : !knock && scripted ? scripted.gukSheet : 'duel-guk';
     const gukFrame=walking ? GUK_STREET_WALK[walkFrame%GUK_STREET_WALK.length] : gukCel;
-    if (knock && downAge>.38) bloodStain(ctx,knock.winner==='guk' ? efimX+18 : gukX-18,floor,17);
-    drawClubCel(ctx,gukSheet,gukFrame,gukX,floor-gukAir,
-      {ground:floor,scale:gukScale,facing:walking ? -1 : 1,flat:gukCel===11});
-    drawClubCel(ctx,'duel-efim',efimCel,efimX,floor-efimAir,
+    const splitContact=split?.impact!==undefined && gukSheet==='duel-guk-split' && gukCel===1;
+    const showGukContact=splitContact || volley?.bodyKickContact;
+    const drawEfim=()=>drawClubCel(ctx,scripted?.efimSheet ?? 'duel-efim',efimCel,efimX,floor-efimAir,
       {ground:floor,scale:efimScale,facing:walking ? 1 : -1,flat:efimCel===11});
+    if (knock && downAge>.38 && !fatality) bloodStain(ctx,knock.winner==='guk' ? efimX+18 : gukX-18,floor,17);
+    if (showGukContact) drawEfim();
+    if (volley?.greenAge!==undefined && gukCel===3) {
+      ctx.save();
+      ctx.translate(gukX,floor);
+      ctx.transform(1,0,.25,1,0,0);
+      greenKickTrail(ctx,0,0,volley.greenAge,gukScale);
+      drawClubCel(ctx,gukSheet,gukFrame,0,0,{scale:gukScale});
+      ctx.restore();
+    } else {
+      drawClubCel(ctx,gukSheet,gukFrame,gukX,floor-gukAir,
+        {ground:floor,scale:gukScale,facing:walking ? -1 : 1,flat:gukCel===11,pitch:volley?.gukPitch});
+    }
+    if (!showGukContact) drawEfim();
+    if (volley) for (const vent of volley.vents) drawEruptionSkull(ctx,vent,time);
     if (landing>=0 && landing<.28) {
       ctx.globalAlpha=1-landing/.28;
       for (let i=0;i<9;i++) {
@@ -2964,9 +3602,40 @@
       ctx.globalAlpha=1;
     }
     if (opening) duelOpeningEffects(ctx,opening,time);
+    if (split?.impact!==undefined) {
+      const t=split.impact;
+      ctx.save();
+      ctx.globalAlpha=1-smooth(t/.24);
+      for (let i=0;i<6;i++) {
+        const angle=(i-2.5)*.62;
+        const distance=2+t*(35+i*4);
+        box(ctx,i%2 ? '#f49a53' : '#ffe3a3',homeEfimX-1+distance*Math.cos(angle),floor-45+distance*Math.sin(angle),2,2);
+      }
+      ctx.restore();
+    }
+    if (volley?.wallAge!==undefined) {
+      const t=volley.wallAge;
+      impactParticles(ctx,364,floor-35,t,true,false,false);
+      for (let i=0;i<8;i++) box(ctx,i%2 ? '#7a706b' : '#b29882',367-(10+i*8)*t,floor-32+(i%4-2)*28*t+110*t*t,2+i%2,2);
+    }
     if (volley) for (const [x,y,when,outgoing] of volley.impacts) {
       impactParticles(ctx,x,y,when,outgoing,false,false);
       bloodBurst(ctx,x,y,when,outgoing ? 1 : -1,Boolean(knock));
+    }
+    if (volley?.guardImpact) {
+      const [x,y,when]=volley.guardImpact;
+      ctx.save();
+      ctx.globalAlpha=1-smooth(when/.19);
+      for (let i=0;i<5;i++) {
+        const angle=i*1.25+.3;
+        const reach=2+when*(32+i*4);
+        box(ctx,i%2 ? '#f49a53' : '#ffe3a3',x+Math.cos(angle)*reach,y+Math.sin(angle)*reach,2,2);
+      }
+      ctx.restore();
+    }
+    if (spin?.kickContact!==undefined) {
+      impactParticles(ctx,311,floor-72,spin.kickContact,true,false,false);
+      bloodBurst(ctx,311,floor-72,spin.kickContact,1);
     }
     if (cue && result==='miss') {
       const x=gukX+10, y=122;
@@ -2977,7 +3646,7 @@
       if (beat<.27) impactParticles(ctx,x,y,beat,true,cue.final,false);
       bloodBurst(ctx,x,y,beat,1,cue.final);
     }
-    if (time>=land+.17 && time<fight) {
+    if (time>=round && time<fight) {
       const step=count.findLastIndex(at=>time>=at);
       const counting=step>=0;
       title(ctx,'РАУНД 1',192,counting ? 55 : 65,16,'#efd59e','#513343');
@@ -2987,6 +3656,7 @@
       }
     }
     if (time>=fight && time<fight+.28) title(ctx,'БОЙ!',192,76,23,'#ffd479','#732d44');
+    if (fatality?.age<0) title(ctx,'FINISH HIM!',192,65,21,'#ff453b','#481427');
     if (knock) finishMark(ctx,downAge);
     lensBlood(ctx,clubExit(time).blast);
   }
@@ -3070,14 +3740,19 @@
   function victory(ctx, frame) {
     const age=frame.time-frame.section.start;
     const forestAge=frame.time-window.Level3Chart.sections.find(section=>section.id==='efim').start;
-    const {floor,gukX,efimX,gukScale,efimScale,efimKnockback}=FOREST_BOUT;
+    if (window.Level3Chart.duelVolley.laserFatality(frame)) {
+      forestLaserFinish(ctx,frame,forestAge);
+      return;
+    }
+    const {floor,gukScale,efimScale}=FOREST_BOUT;
     forestBackdrop(ctx,forestAge);
     forestDebris(ctx,forestAge);
     forestGroundBlood(ctx,frame);
-    bloodStain(ctx,efimX+efimKnockback+18,floor,17);
-    drawClubCel(ctx,'duel-efim',11,efimX+efimKnockback,floor,{scale:efimScale,facing:-1,flat:true});
+    const {duelFinisher}=window.Level3Chart.duelVolley;
+    if (frame.results[duelFinisher.id]==='success') bloodStain(ctx,DUEL_CORNER.efimDownX+18,floor,17);
+    drawClubCel(ctx,'duel-efim',11,DUEL_CORNER.efimDownX,floor,{scale:efimScale,facing:-1,flat:true});
     const arrival=smooth(age/.70);
-    const winnerX=mix(gukX,172,arrival);
+    const winnerX=mix(DUEL_CORNER.gukX,172,arrival);
     const front=age>=.65;
     const trunks=171;
     ctx.save();
@@ -3088,7 +3763,7 @@
       ctx.clip();
     }
     const cel=age<.10 || front ? 0 : GUK_STREET_WALK[Math.floor(age*13)%GUK_STREET_WALK.length];
-    drawClubCel(ctx,age<.10 || front ? 'duel-guk' : 'walk',cel,winnerX,floor,{scale:gukScale});
+    drawClubCel(ctx,age<.10 || front ? 'duel-guk' : 'walk',cel,winnerX,floor,{scale:gukScale,facing:front ? 1 : -1});
     ctx.restore();
     awardArm(ctx,winnerX,arrival,smooth((age-.70)/.54),{showWinner:front,scale:.63,ground:floor,winnerBottom:trunks});
     const gold = ["#d99a4e", "#f9cd73", "#ffedb5"];

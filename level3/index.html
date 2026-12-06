@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100b0b">
   <title>Dungeon Rap · Игровая Диарея</title>
-  <link rel="stylesheet" href="level3.css">
+  <link rel="stylesheet" href="level3.css?v=dungeon-finale">
   <link rel="stylesheet" href="../campaign-score.css">
   <link rel="preload" as="image" href="assets/materials.png">
   <link rel="preload" as="image" href="assets/runner-goblin.png">
@@ -20,7 +20,8 @@
   <script defer src="runner-world.js"></script>
   <script defer src="blast-sprite.js?v=breach-impact"></script>
   <script defer src="runner-view.js?v=breach-impact"></script>
-  <script defer src="boxing-view.js"></script>
+  <script defer src="boxing-view.js?v=dungeon-finale"></script>
+  <script defer src="duel-voices.js"></script>
   <script defer src="audio.js?v=breach-impact"></script>
   <script defer src="game.js?v=breach-impact"></script>
 </head>
@@ -44,6 +45,12 @@
         <p id="error" role="alert" hidden></p>
       </div>
     </section>
+    <section class="veil stage-title" id="stage-title" aria-label="Уровень 3. Dungeon Rap" hidden>
+      <div class="stage-lettering">
+        <p>Уровень 3</p>
+        <h2>Dungeon Rap</h2>
+      </div>
+    </section>
     <section class="veil" id="pause-panel" aria-labelledby="pause-title" hidden>
       <div class="panel overlay-card">
         <h2 id="pause-title">Пауза</h2>
@@ -63,8 +70,11 @@
       </div>
     </section>
     <section class="veil result" id="result-panel" aria-labelledby="result-title" hidden>
-      <div class="panel overlay-card">
-        <h2 id="result-title">Уровень пройден!</h2>
+      <div class="stage-lettering stage-complete" role="status">
+        <h2 id="result-title" lang="en">Stage Complete</h2>
+        <p>Уровень пройден!</p>
+      </div>
+      <div class="panel result-actions" id="result-actions">
         <p class="result-line">SCORE <output id="result-score">0000</output></p>
         <button type="button" id="replay">Ещё раз</button>
         <a href="../index.html">Главное меню</a>

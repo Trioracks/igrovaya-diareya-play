@@ -437,7 +437,7 @@
     let proposal;
     if (session?.attempts.length) {
       const { runId, attempts, chapter2, chapter3, chapter4 } = session;
-      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 3, attempts, chapter2, chapter3, chapter4 } };
+      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 4, attempts, chapter2, chapter3, chapter4 } };
     }
     openBoard(heading, complete, proposal);
   }

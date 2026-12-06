@@ -6,14 +6,17 @@ import "../chuma-koba-cues.js";
 import "../chuma-level.js";
 import "../chuma-perfect.js";
 import { legacyDungeon } from "./legacy-dungeon/model.mjs";
+import { legacyEfim } from "./legacy-dungeon/efim-v3.mjs";
 import "../level3/core.js";
 import "../level3/chart.js";
 import "../level4/ride.js";
 
 const { RankedRun, ChumaLevel, ChumaPerfect, ChumaKobaCues, Level3Core, Level3Chart, Level4Ride, CampaignScore } = globalThis;
+const previousEvents = [...Level3Chart.events.filter(event => event.section !== "efim"), ...legacyEfim];
 const previousDungeonChart = {
-  ...Level3Chart, events: Level3Chart.events.map(event => event.pursuitBurst ? Level3Chart.previousWall : event),
+  ...Level3Chart, events: previousEvents.map(event => event.pursuitBurst ? Level3Chart.previousWall : event),
 };
+const singleJumpDungeonChart = { ...Level3Chart, events: previousEvents };
 const chumaStart = ChumaPerfect.phases[0].start;
 const chumaEnd = ChumaPerfect.phases.at(-1).end;
 const chumaOutro = ChumaKobaCues.toMusic(ChumaKobaCues.phases.at(-1).start);
@@ -158,9 +161,9 @@ export function replayChapter2(attempts, campaignScoring = false) {
     campaignScoring, [0, ChumaKobaCues.highFive, ChumaKobaCues.end]);
 }
 
-function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes) {
+function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes, dungeon) {
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
-  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring });
+  const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4 });
   const start = run.frame().time;
   let lastTime = start;
   for (const tap of taps) {
@@ -183,13 +186,15 @@ function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, 
 
 export function replayChapter3(attempts, dungeon = 1, campaignScoring = false) {
   const { core, chart } = dungeon === 1 ? legacyDungeon
-    : { core: Level3Core, chart: dungeon === 2 ? previousDungeonChart : Level3Chart };
+    : { core: Level3Core, chart: dungeon === 2 ? previousDungeonChart
+      : dungeon === 3 ? singleJumpDungeonChart : Level3Chart };
   const cutscenes = chart.sections.filter(section => section.id === "intro" || section.id === "victory")
     .map(({ start, end }) => [start, end]);
   const intro = chart.sections.find(section => section.id === "intro");
-  if (dungeon === 3 && intro) cutscenes.push([chart.moments.wallBreak, intro.start]);
+  if (dungeon >= 3 && intro) cutscenes.push([chart.moments.wallBreak, intro.start]);
+  if (dungeon >= 4) cutscenes.push([0, 2.50]);
   return replayAttempts(attempts, chart.duration,
-    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, campaignScoring, cutscenes),
+    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, campaignScoring, cutscenes, dungeon),
     campaignScoring, intro ? [0, intro.start, chart.duration] : [0, chart.duration]);
 }
 

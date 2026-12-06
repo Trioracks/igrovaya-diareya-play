@@ -145,7 +145,7 @@ async function route(request, env, reply) {
     const preview = searchParams.get("preview") === "1";
     const name = typeof body.name === "string" ? body.name.normalize("NFC").trim() : "";
     if ((!preview && !/^[\p{L}\p{N}_-]{1,8}$/u.test(name)) || "score" in body ||
-        (campaign ? body.dungeon !== 2 && body.dungeon !== 3 : body.dungeon !== undefined && body.dungeon !== 2) ||
+        (campaign ? ![2, 3, 4].includes(body.dungeon) : body.dungeon !== undefined && body.dungeon !== 2) ||
         !Array.isArray(body.attempts) || body.attempts.length < 1 || body.attempts.length > 4 ||
         !body.attempts.every(validAttempt)) return reply(400, { error: "Invalid result" });
     const first = replayChapter1(body.attempts, campaign);

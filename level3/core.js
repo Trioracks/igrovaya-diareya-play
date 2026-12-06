@@ -61,9 +61,14 @@
     let queuedSignals = [];
 
     function totalScore() {
-      if (campaignScoring) return bonusScore + root.CampaignScore.time(time - startTime);
-      const travelled = Math.max(0, Math.min(introStart, time) - startTime);
-      return bonusScore + Math.floor(travelled * 12 + TIME_EPSILON);
+      if (options.legacyScoring) {
+        if (campaignScoring) return bonusScore + root.CampaignScore.time(time - startTime);
+        const travelled = Math.max(0, Math.min(introStart, time) - startTime);
+        return bonusScore + Math.floor(travelled * 12 + TIME_EPSILON);
+      }
+      const seconds = campaignScoring ? Math.floor(time - startTime + TIME_EPSILON)
+        : Math.floor(time + TIME_EPSILON) - Math.floor(startTime + TIME_EPSILON);
+      return bonusScore + seconds * 10;
     }
 
     function heal(reward) {
@@ -85,7 +90,7 @@
       if (event.action === 'box') {
         if (result === 'evaded') return;
         if (event.final) {
-          const won = result === 'success' && gukHP > 0;
+          const won = gukHP > 0 && (result === 'success' || event.finishOnMissAfter && results[event.finishOnMissAfter] === 'success');
           if (won) opponentHP = 0;
           else gukHP = 0;
           knockout = { winner: won ? 'guk' : 'opponent', event, at: time };

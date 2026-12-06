@@ -20,9 +20,13 @@
     slip: 'УКЛОН', parry: 'ОТБИВ', pull: 'ОТХОД', duck: 'НЫРОК', strike: 'УДАР',
     rush: 'УДАР', hop: 'ПРЫЖОК', throw: 'БРОСОК', prop: 'УКЛОН', combo: 'КОМБО', finish: 'УДАР',
     'skull-duck': 'ПРИСЕД', 'jump-kick': 'УДАР НОГОЙ', 'sweep-hop': 'ПРЫЖОК',
-    uppercut: 'АППЕРКОТ', 'fire-retreat': 'ШАГ НАЗАД', 'fire-duck': 'УКЛОН', 'fire-kick': 'УДАР НОГОЙ',
+    uppercut: 'АППЕРКОТ', 'fire-retreat': 'ШАГ НАЗАД', 'fire-duck': 'УКЛОН', 'fire-shadow-kick': 'РЫВОК НОГОЙ',
+    'split-punch': 'УДАР ИЗ ШПАГАТА', 'spin-kick': 'УДАР С РАЗВОРОТА',
+    'duel-parry': 'ОТБИВ', 'duel-jab': 'ДЖЕБ', 'duel-slip': 'ОТШАГ',
+    'duel-body-kick': 'УДАР В КОРПУС', 'duel-high-evade': 'НЫРОК',
   };
   const OPPONENTS = { bulldog: 'БУЛЬДОГ', doberman: 'ДОБЕРМАН', efim: 'ЕФИМ' };
+  const TITLE_END = 2.50;
   const panels = ['launch-panel', 'pause-panel', 'defeat-panel', 'result-panel'];
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
   const points = score => `${campaignFlow?.score?.(3, score) ?? score}`.padStart(4, '0');
@@ -66,7 +70,8 @@
     for (const id of panels) elements[id].hidden = id !== active;
     elements.pause.hidden = state !== 'running';
     elements.tap.hidden = true;
-    scoreValue.parentElement.hidden = !['running', 'paused', 'loss-transition', 'defeated', 'review'].includes(state);
+    scoreValue.parentElement.hidden = !['running', 'paused', 'loss-transition', 'defeated', 'review', 'complete'].includes(state);
+    if (state !== 'running') elements['stage-title'].hidden = true;
   }
 
   function showScore(score) {
@@ -141,7 +146,8 @@
     ctx.fillStyle = flame ? (pulse ? '#a7382f' : '#7b262f') : (pulse ? '#784d25' : '#654126');
     ctx.fillRect(173, 160, 38, 40);
     pixelIcon(hand, 176, 161, 2, [null, '#231510', '#fff0bd', '#e5b16b']);
-    const action = frame.event?.breach ? 'ПРОЛОМ' : BOX_ACTIONS[frame.event?.response];
+    const fatality = frame.event?.finishOnMissAfter && frame.results[frame.event.finishOnMissAfter] === 'success';
+    const action = fatality ? 'ФАТАЛИТИ' : frame.event?.breach ? 'ПРОЛОМ' : BOX_ACTIONS[frame.event?.response];
     if (action) {
       ctx.fillStyle = '#321c0e';
       ctx.fillRect(136, 200, 112, 12);
@@ -253,7 +259,11 @@
 
   function showFrame(frame) {
     paint(frame);
+    const showTitle = (state === 'running' || state === 'review') && frame.time < TITLE_END;
+    elements['stage-title'].hidden = !showTitle;
+    if (showTitle) elements['stage-title'].style.opacity = Math.min(1, (TITLE_END - frame.time) / .31);
     showScore(frame.score);
+    stage.dataset.score = frame.score;
     stage.dataset.scene = frame.section.id;
     stage.dataset.time = frame.time.toFixed(3);
     stage.dataset.hearts = frame.hearts;
@@ -326,15 +336,15 @@
   function finish(frame) {
     if (frame.phase === 'complete') {
       track.pause();
+      elements['result-score'].value = points(frame.score);
+      panel('complete');
       if (campaignFlow && mode === 'play') {
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear');
-        panel('transition');
-        location.replace('../level4/index.html?v=campaign-score-2');
+        elements['result-actions'].hidden = true;
+        setTimeout(() => location.replace('../level4/index.html?v=campaign-score-2'), 1700);
         return;
       }
-      elements['result-score'].value = points(frame.score);
-      panel('complete');
       elements.replay.focus();
     } else {
       recordAttempt('failed', frame);

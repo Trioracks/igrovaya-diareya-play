@@ -241,11 +241,11 @@ test("replays dungeon checkpoints with the original health and cumulative score"
   assert.equal(replayChapter3([{ end, outcome: "exit", taps: [end, 0] }]), null);
 });
 
-test("replays the current dungeon chart with its own inputs and timing", async () => {
+test("replays the previous dungeon chart with its own inputs and timing", async () => {
   const { replayChapter3 } = await import("./campaign-replay.mjs");
   const updatedChart = require("../level3/chart.js");
   const updatedCore = require("../level3/core.js");
-  const run = updatedCore.createRun(updatedChart, { mode: "play" });
+  const run = updatedCore.createRun(updatedChart, { mode: "play", legacyScoring: true });
   const taps = updatedChart.events.filter(event => event.section === "mine" && event.action !== "run-under")
     .map(event => (event.inputStart ?? event.start) + .035);
   for (const tap of taps) run.tap(tap);
@@ -274,10 +274,7 @@ test("replays the current dungeon's late boxing defeat with the current engine",
   assert.equal(knockout.winner, "opponent");
   assert.ok(end > 107);
   const attempt = [{ end, taps, outcome: "failed" }];
-  assert.deepEqual(replayChapter3(attempt, 3), { score, cleared: false });
-  const wallTap = run.frame().inputs.wall;
-  const previousTaps = taps.map(tap => tap === wallTap ? currentChart.previousWall.hit - .16 : tap);
-  assert.deepEqual(replayChapter3([{ ...attempt[0], taps: previousTaps }], 2), { score, cleared: false });
+  assert.deepEqual(replayChapter3(attempt, 4), { score, cleared: false });
 });
 
 test("saves a partial third chapter or the verified final, with one continuous gameplay timer", async () => {
@@ -319,7 +316,11 @@ test("saves a partial third chapter or the verified final, with one continuous g
   assert.equal(partial.progress, 1);
 
   const { Level3Core, Level3Chart, Level4Ride: ride } = globalThis;
-  const dungeon = Level3Core.createRun(Level3Chart, { mode: "play", campaignScoring: true });
+  const { legacyEfim } = await import("./legacy-dungeon/efim-v3.mjs");
+  const legacyChart = { ...Level3Chart, events: [
+    ...Level3Chart.events.filter(event => event.section !== "efim"), ...legacyEfim,
+  ] };
+  const dungeon = Level3Core.createRun(legacyChart, { mode: "play", campaignScoring: true, legacyScoring: true });
   const taps = [];
   for (let time = 0; time < Level3Chart.duration; time += .01) {
     dungeon.advance(time);
@@ -353,4 +354,21 @@ test("saves a partial third chapter or the verified final, with one continuous g
   const previous = await oldChart.json();
   assert.equal(previous.score, complete.score);
   assert.ok(Math.abs(previous.durationMs - complete.durationMs - (intro.start - Level3Chart.moments.wallBreak) * 1000) <= 1);
+
+  const latest = Level3Core.createRun(Level3Chart, { mode: "play", campaignScoring: true });
+  const latestTaps = [];
+  for (let time = 0; time < Level3Chart.duration; time += .01) {
+    latest.advance(time);
+    if (latest.frame().promptId && latest.frame().promptId !== "efim-4" && latest.tap(time)) latestTaps.push(time);
+  }
+  latest.advance(Level3Chart.duration);
+  assert.equal(latest.frame().phase, "complete");
+  assert.equal(latest.frame().results["efim-4"], "miss");
+  const updated = await call({ ...finale, dungeon: 4, chapter3: [
+    { ...finale.chapter3[0], taps: latestTaps },
+  ] }, "?preview=1");
+  assert.equal(updated.status, 200);
+  const verified = await updated.json();
+  assert.equal(verified.progress, 100);
+  assert.equal(verified.score, chumaPointsSinceContinue + latest.frame().score + Math.floor(ride.duration * 10));
 });
