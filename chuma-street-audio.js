@@ -99,12 +99,13 @@
       voice.buffer = voice.clip.trimLoop ? activeToneLoop(decoder, decoded) : decoded;
     }
 
-    async function prepare() {
+    async function prepare({ openingOnly = false } = {}) {
       if (root.location.protocol === "file:") return;
       const OfflineContext = root.OfflineAudioContext || root.webkitOfflineAudioContext;
       if (!OfflineContext) return;
       const decoder = new OfflineContext(1, 1, 44100);
-      await Promise.all(voices.map(voice => loadVoice(voice, decoder)));
+      const required = openingOnly ? voices.filter(voice => voice.name !== "rotor") : voices;
+      await Promise.all(required.map(voice => loadVoice(voice, decoder)));
     }
 
     function buildGraph(voice) {

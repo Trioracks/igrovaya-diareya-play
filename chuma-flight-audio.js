@@ -77,16 +77,21 @@
     });
     track.addEventListener("ratechange",reposition);
 
-    async function prepare(output) {
+    async function prepare(output, waitForMedia) {
       if (mixer || !output) return;
       mixer = output;
-      const urls = new Set(cues.map(({media})=>media.src));
-      await Promise.all([...urls].map(async url=>{
+      const clips = new Set(cues.map(({ media }) => media));
+      const urls = new Set();
+      await Promise.all([...clips].map(async media => {
         try {
-          const response=await fetchClip(url);
+          await waitForMedia?.(media);
+          const url = media.src;
+          if (!url || urls.has(url)) return;
+          urls.add(url);
+          const response = await fetchClip(url);
           if (!response.ok) return;
-          const buffer=await mixer.context.decodeAudioData(await response.arrayBuffer());
-          loaded.set(url,buffer);
+          const buffer = await mixer.context.decodeAudioData(await response.arrayBuffer());
+          loaded.set(url, buffer);
           schedule();
         } catch { /* The media element remains available when a clip cannot be decoded. */ }
       }));

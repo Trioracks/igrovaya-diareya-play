@@ -52,6 +52,7 @@
   const songClock = RunnerCore.createSongClock();
   const {boxingDamage,boxingDefeatFor}=Level3Core;
   const audio = Level3Audio.create(track, chart, campaign);
+  void audio.prepareEffects();
   const tapeStop = GameTapeStop?.create(track, { reverseSource: null });
   if (tapeStop) window.addEventListener("pagehide", tapeStop.cancel);
   const cutscene=elements['chapter-four-interlude'];

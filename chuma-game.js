@@ -166,6 +166,13 @@
 
   const doors = map.targets.flatMap((target, index) => target?.door ? [{ index, box: target.door }] : []);
   const masterVolume=.76;
+  const openingCueFiles = new Set([
+    "hit.wav", "select.wav", "hurt.wav", "bridge-crack.wav", "road-break.wav", "police-blast.wav", "life-lost.wav",
+    "chuma-opening-taxi.wav", "chuma-opening-latch.wav", "chuma-opening-burst.wav", "chuma-lift-locked.wav",
+    "opening-select.wav", "chuma-demon-death.wav",
+    "chuma-pistol-retro.wav", "chuma-pistol-reload-retro.wav", "chuma-pistol-empty.wav",
+  ]);
+  const openingCues = new Set();
   const trackCues = [
     { file: "hit.wav", gain: .23 },
     { file: "select.wav", gain: .19 },
@@ -224,6 +231,7 @@
     const sound = window.GameAssets.audio("assets/" + cue.file);
     sound.crossOrigin = "anonymous";
     sound.volume = cue.gain*masterVolume;
+    if (openingCueFiles.has(cue.file)) openingCues.add(sound);
     return sound;
   });
   let mixer;
@@ -258,7 +266,7 @@
       }
     }
     if (mixer) interlude.prepare(mixer.context);
-    mixer?.context.resume().then(() => flightAudio.prepare(mixer)).catch(() => {});
+    mixer?.context.resume().then(() => flightAudio.prepare(mixer, window.GameAssets.loadAudio)).catch(() => {});
     streetAudio.resume(mixer);
   }
   if (reviewing) window.ChumaReviewAudio=() => {
@@ -379,6 +387,10 @@
   }
 
   function playCue(channel) {
+    if (!channel.src && !channel.srcObject) {
+      void window.GameAssets.loadAudio(channel).catch(() => {});
+      return;
+    }
     channel.currentTime=0;
     channel.play().catch(()=>{});
   }
@@ -969,7 +981,7 @@
       flow: campaignFlow,
       preloadGetaway,
     };
-    dungeon.src = "level3/index.html?v=interlude-preload";
+    dungeon.src = "level3/index.html?v=chapter-preload";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {
@@ -1497,6 +1509,7 @@
     });
     stage.append(picker,capture,show);
   }
+  const startupCues = inspectPhase ? trackCues : [...openingCues];
   const graphics = {
     "chuma-art": art.ready,
     "chuma-opening": opening.ready,
@@ -1505,7 +1518,10 @@
     "chuma-koba-street": window.ChumaKobaStreet.ready,
     "chuma-koba-tunnels": window.ChumaKobaTunnels.ready,
     "chuma-koba-flight": window.ChumaKobaFlight.ready,
-    "chuma-audio": Promise.all([streetAudio.prepare(), ...trackCues.map(window.GameAssets.loadAudio)]),
+    "chuma-audio": Promise.all([
+      streetAudio.prepare({ openingOnly: !inspectPhase }),
+      ...startupCues.map(sound => window.GameAssets.loadAudio(sound)),
+    ]),
   };
   levelLoad.run(Object.entries(graphics).map(([moduleName, ready]) => async () => {
     try { await ready; }
@@ -1521,6 +1537,11 @@
   }).then(async () => {
     stopProgress();
     loadingStatus.textContent = "Загрузка уровня…";
+    if (!inspectPhase) {
+      for (const sound of trackCues) {
+        if (!openingCues.has(sound)) void window.GameAssets.loadAudio(sound).catch(() => {});
+      }
+    }
     if (!campaignFrame) return;
     try {
       await campaignFrame.campaignStart;

@@ -75,3 +75,26 @@ test("the flight clock preserves played cues and cancels future effects", async 
   assert.equal(sources.length, 4);
   assert.equal(flight.handles("chain-blast", 102.6), true);
 });
+
+test("a slow media element does not delay decoding a ready flight cue", async () => {
+  const track = Object.assign(new EventTarget(), { paused: true });
+  const fast = {src: "ready.wav"};
+  const slow = {src: ""};
+  const pending = Promise.withResolvers();
+  const fetched = [];
+  const flight = create(track, [
+    {key: "fast", at: 90, media: fast},
+    {key: "slow", at: 92, media: slow},
+  ], async (url) => {
+    fetched.push(url);
+    return {ok: true, arrayBuffer: async () => new ArrayBuffer(8)};
+  });
+  const context = { async decodeAudioData(data) { return data; } };
+  const preparation = flight.prepare({context, input: {}}, media => media === slow ? pending.promise : undefined);
+  await new Promise(setImmediate);
+  assert.deepEqual(fetched, ["ready.wav"]);
+  slow.src = "late.wav";
+  pending.resolve();
+  await preparation;
+  assert.deepEqual(fetched, ["ready.wav", "late.wav"]);
+});

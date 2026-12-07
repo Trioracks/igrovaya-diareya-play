@@ -457,32 +457,37 @@
         output.connect(context.destination);
       }
       if (context.state !== 'running') await context.resume();
-      if (!sharedEffects) {
-        const loadEffect=(name,path,processed=false)=>root.fetch(path).then(response => {
-          if (!response.ok) return null;
-          return response.arrayBuffer();
-        }).then(data => data ? context.decodeAudioData(data) : null).then(clip => {
-          if (!clip) return;
-          clips.set(name,clip);
-          if (processed) crushedDuelClips.set(clip,clip);
-        }).catch(() => undefined);
-        const defeat=loadEffect('life-lost','../assets/life-lost.wav');
-        const laugh=loadEffect('drainLaugh','assets/duel-efim-laugh.wav',true);
-        const slime=loadEffect('drainMelt','assets/duel-efim-slime.wav',true);
-        const announcers=Object.entries(root.Level3DuelVoices ?? {}).map(async ([name,encoded])=>{
-          try {
-            const bytes=Uint8Array.from(root.atob(encoded),character=>character.charCodeAt(0));
-            const clip=await context.decodeAudioData(bytes.buffer);
-            const voice=name==='fatalityBass' ? crushDuelClip(context,clip) : prepareDuelVoice(context,clip);
-            clips.set(name,voice);
-            crushedDuelClips.set(voice,voice);
-          } catch {
-            // A missing recording leaves the local effects available.
-          }
-        });
-        sharedEffects=Promise.all([defeat,laugh,slime,...announcers]);
-      }
-      await sharedEffects;
+      void prepareEffects();
+    }
+
+    function prepareEffects() {
+      if (sharedEffects) return sharedEffects;
+      const decoder = context ?? campaign?.context;
+      if (!decoder) return;
+      const loadEffect=(name,path,processed=false)=>root.fetch(path).then(response => {
+        if (!response.ok) return null;
+        return response.arrayBuffer();
+      }).then(data => data ? decoder.decodeAudioData(data) : null).then(clip => {
+        if (!clip) return;
+        clips.set(name,clip);
+        if (processed) crushedDuelClips.set(clip,clip);
+      }).catch(() => undefined);
+      const defeat=loadEffect('life-lost','../assets/life-lost.wav');
+      const laugh=loadEffect('drainLaugh','assets/duel-efim-laugh.wav',true);
+      const slime=loadEffect('drainMelt','assets/duel-efim-slime.wav',true);
+      const announcers=Object.entries(root.Level3DuelVoices ?? {}).map(async ([name,encoded])=>{
+        try {
+          const bytes=Uint8Array.from(root.atob(encoded),character=>character.charCodeAt(0));
+          const clip=await decoder.decodeAudioData(bytes.buffer);
+          const voice=name==='fatalityBass' ? crushDuelClip(decoder,clip) : prepareDuelVoice(decoder,clip);
+          clips.set(name,voice);
+          crushedDuelClips.set(voice,voice);
+        } catch {
+          // A missing recording leaves the local effects available.
+        }
+      });
+      sharedEffects=Promise.all([defeat,laugh,slime,...announcers]);
+      return sharedEffects;
     }
 
     function play(name, level = 1, duration, pan=0) {
@@ -897,7 +902,7 @@
       return capture.stream.getAudioTracks()[0];
     }
 
-    return { unlock, play, reset, step, getCaptureTrack };
+    return { unlock, prepareEffects, play, reset, step, getCaptureTrack };
   }
 
   function modePerformsTap(frame) {
