@@ -192,7 +192,8 @@
         skip.hidden = !shot.canSkip;
       }
 
-      const voice = shot.line ? shot.speaker + ' ' + shot.line : '';
+      const speakerPrefix = shot.speaker ? shot.speaker + ' ' : '';
+      const voice = !shot.line || shot.line.startsWith(speakerPrefix) ? shot.line ?? '' : speakerPrefix + shot.line;
       if (activeLine !== voice) {
         activeLine = voice;
         lastVoice = -1;

@@ -652,7 +652,8 @@
         style.setProperty('--bike-focus', (.82 * push).toFixed(3));
       } else if (style.getPropertyValue('--bike-focus')) style.removeProperty('--bike-focus');
     }
-    const showCue = motion.prompt && (state === 'running' || state === 'preview');
+    // Keep the old overtaking cue in the ride model so saved scores can still replay.
+    const showCue = motion.prompt && motion.cue.kind !== 'street-pass' && (state === 'running' || state === 'preview');
     const escape = motion.departure.escape;
     const escapeVisible = !motion.getaway && (escape?.active || (escape?.tripAge != null && !escape.caught));
     const { restart } = finale ?? {};
@@ -704,38 +705,11 @@
     }
     if (!rhythmButton.hidden) {
       rhythmButton.dataset.cue = motion.cue.id;
-      const jump = isJump(motion.cue);
-      const burst = motion.cue.kind === 'patrol-ram';
-      const shock = motion.cue.kind === 'police-shock';
-      const ram = motion.cue.kind === 'rear-ram';
-      const snatch = motion.cue.kind === 'police-snatch';
-      const charge = motion.cue.kind === 'plant-charge';
-      const call = motion.cue.kind === 'call-car';
-      const thrown = motion.cue.kind === 'rival-debris';
-      const shot = motion.cue.kind === 'rear-shot';
-      const car = motion.cue.kind === 'oncoming-car';
-      const brake = motion.cue.kind === 'rival-brake';
-      const directionLane = motion.promptLane < 0 ? 'left' : 'right';
-      const lane = jump ? 'jump' : burst || shock || snatch || charge || call ? 'boost' : directionLane;
+      const boost = ['patrol-ram', 'police-shock', 'police-snatch', 'plant-charge', 'call-car'].includes(motion.cue.kind);
+      const direction = motion.promptLane < 0 ? 'left' : 'right';
+      const lane = isJump(motion.cue) ? 'jump' : boost ? 'boost' : direction;
       if (rhythmButton.dataset.lane !== lane) rhythmButton.dataset.lane = lane;
-      const direction = motion.promptLane < 0 ? 'влево' : 'вправо';
-      const action = motion.cue.kind === 'kick' ? 'удара ' : 'ухода ';
-      const label = jump ? (motion.cue.kind === 'spill-jump' ? 'Прыжок через разлив' : 'Сальто через шлагбаум')
-        : burst ? 'Рывок вперёд от бокового тарана' : shock ? 'Пригнуться от шокера'
-        : snatch ? 'Тап или Tab, чтобы перехватить шокер'
-        : charge ? 'Тап или Tab, чтобы сблизиться с соперником'
-        : call ? 'Тап или Tab, чтобы вызвать встречную машину'
-        : shot ? 'Выстрел соперника. Уклониться ' + direction
-        : car ? 'Встречная машина. Уклониться ' + direction
-        : motion.cue.kind === 'street-ramp' ? 'Трамплин. Перестроиться ' + direction
-        : motion.cue.kind === 'street-pass' ? 'Макаревич перекрыл полосу. Обойти ' + direction
-        : motion.cue.kind === 'street-strafe' ? 'Истребитель. Уйти с простреливаемой полосы ' + direction
-        : motion.cue.kind === 'street-dynamite' ? 'Взрыв на полосе. Уклониться ' + direction
-        : motion.cue.kind === 'street-slab' ? 'Плита перегородила полосу. Уклониться ' + direction
-        : brake ? 'Соперник тормозит. Уклониться ' + direction
-        : thrown ? 'Бросок соперника. Уклониться ' + direction
-        : ram ? `Таран ${motion.promptLane < 0 ? 'справа' : 'слева'}. Уклониться ${direction}`
-        : 'Тап для ' + action + direction;
+      const label = { left: 'Влево', right: 'Вправо', jump: 'Прыжок', boost: 'Тап' }[lane];
       if (rhythmButton.getAttribute('aria-label') !== label) rhythmButton.setAttribute('aria-label', label);
     }
     const kmh = motion.kmh;
@@ -1166,7 +1140,7 @@
           if (!event.repeat) tap();
           return;
         }
-        const bikeCue = getaway && cue;
+        const bikeCue = getaway && cue && cue.kind !== 'street-pass';
         const openSteering = ['metro', 'ascent', 'surface'].includes(getaway?.finale?.phase);
         if (!barrierLocked && !isJump(cue) && !woodland.driftLocked && !bikeCue && !openSteering) return;
         event.preventDefault();
