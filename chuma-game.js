@@ -51,12 +51,9 @@
   const localTrack = document.querySelector("#track");
   // Keep the campaign's already activated media element and the fullscreen document.
   const track = campaignFrame ? campaignFrame.ownerDocument.getElementById("song") : localTrack;
-  track.preload = "auto";
-  if (track.srcObject) track.srcObject = null;
-  track.src = new URL(localTrack.dataset.src, location.href);
   const trackEvents = new AbortController();
   const viewport = campaignFrame ? window.parent.GameViewport : window.GameViewport;
-  const tapeStop = window.GameTapeStop.create(track,{reverseSource:"assets/chuma-track-reverse.wav"});
+  let tapeStop;
   const launch = document.querySelector("#launch");
   const watch = document.querySelector("#watch");
   const pauseButton = document.querySelector("#pause");
@@ -307,7 +304,7 @@
   for (const [at,playMode] of [[liveBlast,true],[watchBlast,false]]) {
     flightCues.push({key:boarCue,at:music.toMusic(at)*flightScale,media:boarVoice,canSchedule:()=>interactive===playMode});
   }
-  const flightAudio=window.ChumaFlightAudio.create(track,flightCues);
+  let flightAudio;
   const impactVoices=new Set([boarVoice,trackCues[sounds["heli-metal"]],trackCues[sounds["heli-wall"]]]);
   const voicePriority=voice=>voice.volume+(impactVoices.has(voice) ? 1 : 0);
   const minX = Math.min(...map.regions.map(region => region.x));
@@ -1441,10 +1438,6 @@
   });
   window.addEventListener("blur",stopTrigger);
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-  const trackListener = { signal: trackEvents.signal };
-  track.addEventListener("waiting", () => { waiting = true; }, trackListener);
-  track.addEventListener("playing", () => { waiting = false; }, trackListener);
-  track.addEventListener("ended", finish, trackListener);
   function inspectionTime() {
     const fraction = Math.min(.999, Math.max(0,Number(search.get("at") ?? .5) || 0));
     return inspectPhase.start+(inspectPhase.end-inspectPhase.start)*fraction;
@@ -1509,7 +1502,25 @@
     });
     stage.append(picker,capture,show);
   }
-  const startupCues = inspectPhase ? trackCues : [...openingCues];
+  function prepareMedia() {
+    track.preload = "auto";
+    if (track.srcObject) track.srcObject = null;
+    track.src = new URL(localTrack.dataset.src, location.href);
+    tapeStop = window.GameTapeStop.create(track, { reverseSource: "assets/chuma-track-reverse.wav" });
+    flightAudio = window.ChumaFlightAudio.create(track, flightCues);
+    const listeners = { signal: trackEvents.signal };
+    track.addEventListener("waiting", () => { waiting = true; }, listeners);
+    track.addEventListener("playing", () => { waiting = false; }, listeners);
+    track.addEventListener("ended", finish, listeners);
+    const startupCues = inspectPhase ? trackCues : [...openingCues];
+    return Promise.all([
+      streetAudio.prepare({ openingOnly: !inspectPhase }),
+      ...startupCues.map(sound => window.GameAssets.loadAudio(sound)),
+    ]);
+  }
+
+  // The hidden frame can fetch graphics while level one still owns the song.
+  const campaignMedia = campaignFrame?.campaignMedia;
   const graphics = {
     "chuma-art": art.ready,
     "chuma-opening": opening.ready,
@@ -1518,10 +1529,7 @@
     "chuma-koba-street": window.ChumaKobaStreet.ready,
     "chuma-koba-tunnels": window.ChumaKobaTunnels.ready,
     "chuma-koba-flight": window.ChumaKobaFlight.ready,
-    "chuma-audio": Promise.all([
-      streetAudio.prepare({ openingOnly: !inspectPhase }),
-      ...startupCues.map(sound => window.GameAssets.loadAudio(sound)),
-    ]),
+    "chuma-audio": campaignMedia ? campaignMedia.then(prepareMedia) : prepareMedia(),
   };
   levelLoad.run(Object.entries(graphics).map(([moduleName, ready]) => async () => {
     try { await ready; }

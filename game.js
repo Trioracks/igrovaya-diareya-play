@@ -79,7 +79,7 @@
   let lifeAward = null;
   const maxContinues = 3;
   let continues = maxContinues;
-  let campaignAudio;
+  let campaignAudio, chumaPreparation;
   const continueButton = ui["run-continue"];
   const exitButton = ui["run-exit"];
   const defeatMenu = window.GameContinue.create(ui["game-over"]);
@@ -170,6 +170,7 @@
     if (phase !== "running") return;
     cancelAnimationFrame(frameId);
     if (run.state.lives === 0 || run.state.phase === "lost") {
+      discardChuma();
       leaderboard.finishAttempt(run.state, "death");
       if (continues === 0) leaderboard.record("game_over", run.state.time);
       void showLoss();
@@ -181,15 +182,17 @@
     if (cleared) {
       startChuma();
     } else {
+      discardChuma();
       void showLoss();
     }
   }
 
-  function startChuma() {
-    songEvents.abort();
+  function prepareChuma() {
+    if (chumaPreparation) return chumaPreparation;
     const frame = ui["chuma-campaign"];
-    let startChapter;
+    let startChapter, releaseMedia;
     frame.campaignStart = new Promise(resolve => { startChapter = resolve; });
+    frame.campaignMedia = new Promise(resolve => { releaseMedia = resolve; });
     const load = frame.campaignLoad = window.GameLevelLoading.create();
     frame.campaignAudio = campaignAudio;
     frame.campaignTelemetry = (kind, data) => leaderboard.chapterEvent(kind, data);
@@ -219,7 +222,17 @@
       if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
     }
     frame.addEventListener("load", frameLoaded);
-    frame.src = "chuma.html?v=chapter-preload";
+    frame.src = "chuma.html?v=finish-preload";
+    chumaPreparation = { load, startChapter, releaseMedia, frameLoaded };
+    return chumaPreparation;
+  }
+
+  function startChuma() {
+    songEvents.abort();
+    if (chumaPreparation && !chumaPreparation.load.pending) discardChuma();
+    const frame = ui["chuma-campaign"];
+    const { load, startChapter, releaseMedia } = prepareChuma();
+    releaseMedia();
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
@@ -234,10 +247,20 @@
     focus.focus({ preventScroll: true });
   }
 
-  function restoreRunnerTrack() {
+  function discardChuma() {
+    if (!chumaPreparation) return;
     const frame = ui["chuma-campaign"];
+    frame.removeEventListener("load", chumaPreparation.frameLoaded);
+    chumaPreparation = null;
     frame.hidden = true;
     frame.removeAttribute("src");
+    delete frame.campaignLoad;
+    delete frame.campaignMedia;
+    delete frame.campaignStart;
+  }
+
+  function restoreRunnerTrack() {
+    discardChuma();
     const next = song.cloneNode(false);
     next.src = runnerTrack;
     song.replaceWith(next);
@@ -252,6 +275,7 @@
     tapeStop.cancel();
     song.pause();
     if (phase === "chuma") restoreRunnerTrack();
+    else discardChuma();
     displayPhase("records");
     leaderboard.offer(heading, returnToMenu);
   }
@@ -275,6 +299,7 @@
       }
       const sound = eventSounds[event.kind];
       if (sound && age <= .65 && !(sound === "life-lost" && run.state.lives === 0)) effect(sound);
+      if (event.kind === "finish-contact") prepareChuma();
     }
   }
 
@@ -508,6 +533,7 @@
   async function startRun() {
     if (busy || !view) return;
     busy = true;
+    discardChuma();
     tapeStop.cancel();
     stopSceneSounds();
     if (phase !== "level-title") effect("select");
@@ -704,6 +730,7 @@
     song.addEventListener("error", () => {
       if (phase !== "running" && phase !== "paused") return;
       cancelAnimationFrame(frameId);
+      discardChuma();
       opening.enterMenu();
       showError("Файл песни не открылся.");
     }, options);
