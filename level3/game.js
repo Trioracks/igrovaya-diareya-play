@@ -177,7 +177,7 @@
   }
 
   function showTapHint(frame) {
-    return Boolean(frame.promptId && frame.promptId !== 'chase-ignition');
+    return Boolean(frame.promptId && frame.section.id !== 'chase');
   }
 
   function drawHand(frame) {
