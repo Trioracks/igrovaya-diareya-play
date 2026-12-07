@@ -932,6 +932,27 @@
     return perfect ? perfect.snapshot().held : run.waitingForKey();
   }
 
+  function preloadGetaway() {
+    const frame = document.createElement("iframe");
+    frame.className = dungeon.className;
+    frame.id = "getaway-campaign";
+    frame.title = "Уровень 4 — Белых стен";
+    frame.allow = dungeon.allow;
+    frame.hidden = true;
+    let launch;
+    const start = new Promise(resolve => { launch = resolve; });
+    const { mode, context, trackSource, telemetry, flow } = dungeon.campaign;
+    frame.campaign = { mode, context, trackSource, telemetry, flow, track, start };
+    frame.src = "level4/index.html?v=interlude-preload";
+    dungeon.after(frame);
+    return () => {
+      frame.hidden = false;
+      dungeon.remove();
+      frame.focus({ preventScroll: true });
+      launch();
+    };
+  }
+
   function startDungeonInterlude() {
     setStatus("interlude");
     trackEvents.abort();
@@ -946,8 +967,9 @@
       context: mixer?.context ?? campaignFrame?.campaignAudio, trackSource: mixer?.trackSource,
       telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
+      preloadGetaway,
     };
-    dungeon.src = "level3/index.html?v=level-loading";
+    dungeon.src = "level3/index.html?v=interlude-preload";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

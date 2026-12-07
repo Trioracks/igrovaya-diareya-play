@@ -9,10 +9,8 @@
   const campaign = window.frameElement?.campaign;
   const track = campaign?.track ?? localTrack;
   const trackSource = new URL(localTrack.dataset.src, location.href).href;
-  if (!campaign?.track) {
-    track.preload = 'auto';
-    track.src = trackSource;
-  }
+  localTrack.preload = campaign?.track ? 'metadata' : 'auto';
+  localTrack.src = trackSource;
   const crashHit = document.querySelector('#crash-hit');
   const crashMetal = document.querySelector('#crash-metal');
   const railClank = document.querySelector('#metro-rail-clank');
@@ -1093,7 +1091,6 @@
     button.addEventListener('click', event => { if (event.detail === 0) tap(lane, venue.clubPair.id); });
   }
   canvas.addEventListener('pointerdown', primaryTap);
-  track.addEventListener('pause', hushEngine);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRide(); });
 
   window.addEventListener('keydown', event => {
@@ -1163,6 +1160,8 @@
     window.Level4Club.prepare();
     if (openingAt) prepareOpening(ride);
   }).then(async () => {
+    loading.hidden = true;
+    if (still === null && campaign?.start) await campaign.start;
     setState(still !== null ? 'preview' : 'ready');
     const taps = new Set((review.get('taps') ?? '').split(','));
     if (review.get('tap') === '1' || taps.has('car')) ride.tap(contact - .24);
@@ -1202,9 +1201,8 @@
       }
     }
     draw(Number.isFinite(time) ? Math.max(time, 0) : 0);
-    loading.hidden = true;
     if (still === null) {
-      if (campaign?.start) await campaign.start;
+      track.addEventListener('pause', hushEngine);
       await start();
     }
   }).catch(loadError => {

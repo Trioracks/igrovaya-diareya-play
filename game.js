@@ -219,7 +219,7 @@
       if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
     }
     frame.addEventListener("load", frameLoaded);
-    frame.src = "chuma.html?v=level-loading";
+    frame.src = "chuma.html?v=interlude-preload";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

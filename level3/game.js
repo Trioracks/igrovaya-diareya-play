@@ -14,8 +14,11 @@
   const fireJumps = !campaignFlow || campaignFlow.fireJumps === true;
   const track = campaign?.track ?? elements.track;
   const trackSource = new URL(elements.track.dataset.src, location.href).href;
-  if (campaign) document.documentElement.dataset.campaign = 'true';
-  else track.src = trackSource;
+  if (campaign) {
+    document.documentElement.dataset.campaign = 'true';
+    elements.track.preload = 'metadata';
+  }
+  elements.track.src = trackSource;
   const query = new URLSearchParams(location.search);
   const review = query.get('review') === '1';
   const previewInterlude = !campaign && review && query.get('interlude') === '1';
@@ -429,7 +432,10 @@
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
-        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=level-loading')), 1700);
+        setTimeout(() => {
+          const next = campaign.preloadGetaway?.() ?? (() => location.replace('../level4/index.html?v=interlude-preload'));
+          startChapterFourInterlude(frame, next);
+        }, 1700);
         return;
       }
       elements.replay.focus();
