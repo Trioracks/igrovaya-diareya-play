@@ -282,6 +282,7 @@
           event.damage = state.health.goblin > 0 ? 20 : 0;
           event.cause = "foyer-strike";
           state.health.goblin = Math.max(0, state.health.goblin - 1);
+          event.healthAfter = state.health.goblin * 20;
           state.damageAt = at;
           state.foyerDamageAt = at;
           event.type = "foyer-hurt";
@@ -325,7 +326,7 @@
             state.health[cue.hero] = Math.max(0, state.health[cue.hero] - damage);
             state.damageAt = at;
             events.push({ type: "damage", time: at, id:cue.id, cause:cue.id ?? cue.kind,
-              damage:(previous - state.health[cue.hero]) * 20 });
+              damage:(previous - state.health[cue.hero]) * 20, healthAfter:state.health[cue.hero] * 20 });
           }
         }
         if (cue.kind === "boss") state.bossHp = Math.max(0, state.bossHp - (hit ? 2 : 1));

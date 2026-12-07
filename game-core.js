@@ -275,7 +275,7 @@
         if (object.id === "football-slide" && chart.football) lastLifeCutAt = chart.football.end;
         if (chart.foundry && state.time >= chart.foundry.start && state.time < chart.foundry.end) lastLifeCutAt = chart.foundry.end;
       }
-      events.push({ kind: "bump", lifeLost: true, object, time: state.time });
+      events.push({ kind: "bump", lifeLost: true, object, time: state.time, healthAfter: state.lives });
     }
 
     function updateObstacle(object, distance, y) {
@@ -519,7 +519,7 @@
         Object.assign(state, { streak: 0, damageAt: state.time });
         state.misses++;
         scheduleRecovery(.56);
-        events.push({ kind: "fall", lifeLost: true, object: fallGap, time: state.time });
+        events.push({ kind: "fall", lifeLost: true, object: fallGap, time: state.time, healthAfter: state.lives });
         fallGap = null;
       }
     }

@@ -99,7 +99,7 @@
       queuedSignals.push({ type: 'reward', reward, at: time });
     }
 
-    function resolve(event, result) {
+    function resolve(event, result, fallDetail) {
       if (event.action === 'box' && knockout) return;
       const checkerStep = checkerJumps && event.platform;
       const fireStep = fireJumps && event.skull;
@@ -114,7 +114,7 @@
       last = { event, result, at: time };
       const signal = { type: 'exchange', ...last };
       if (!event.optional && !event.punishFailed && event.action !== 'run-under') {
-        const accepted = result === 'success' || !fireStep && inputs[event.id] !== undefined;
+        const accepted = result === 'success' || !checkerStep && !fireStep && inputs[event.id] !== undefined;
         signal.tapResult = accepted ? 1 : blockedWindows.has(event.id) ? 2 : 0;
       }
       queuedSignals.push(signal);
@@ -130,6 +130,7 @@
           else {
             signal.damage = gukHP;
             gukHP = 0;
+            signal.healthAfter = gukHP;
             if (drained) opponentHP = 18;
           }
           knockout = { winner: won ? 'guk' : 'opponent', event, at: time };
@@ -145,6 +146,7 @@
           const previous = gukHP;
           gukHP = Math.max(event.holdsForFinish ? 1 : 0, gukHP - (event.damage ?? 25));
           signal.damage = previous - gukHP;
+          signal.healthAfter = gukHP;
           if (gukHP === 0) knockout = { winner: 'opponent', event, at: time };
         }
         return;
@@ -163,6 +165,8 @@
         const breachStopped = options.stopOnMissedBreach && event === pursuitBreach;
         hearts = breachStopped ? 0 : Math.max(0, hearts - (event.damage ?? 1));
         signal.damage = previous - hearts;
+        signal.healthAfter = hearts;
+        signal.detail = fallDetail;
         signal.fall = Boolean(event.recoverFor || event.platform || event.skull);
         const lift = jumpPower(time);
         jump = null;
@@ -277,7 +281,7 @@
         if (nextAt === runnerLossAt) phase = 'defeated';
         else if (nextAt === resolution.at) {
           eventIndex += 1;
-          resolve(event, resolution.result);
+          resolve(event, resolution.result, resolution.fall);
         } else if (nextAt === pickupAt) {
           const { id, reward } = pickup.event;
           pickup = null;

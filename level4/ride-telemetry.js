@@ -29,8 +29,8 @@
     let seen = new Set();
     let pending = [];
 
-    function emit(kind, time, section, cause = null, value = null) {
-      send('stage4_' + kind, { time, zone: section, cause, value });
+    function emit(kind, time, section, cause = null, value = null, healthAfter) {
+      send('stage4_' + kind, { time, zone: section, cause, value, ...(healthAfter != null && {healthAfter}) });
     }
 
     function begin(time, continued, section = 'winter-street') {
@@ -44,7 +44,7 @@
       emit(continued ? 'continue' : 'start', time, section);
     }
 
-    function encounter(hazard, cleared, damage = 0, section = zone) {
+    function encounter(hazard, cleared, damage = 0, section = zone, healthAfter) {
       const { telemetryId: id = hazard.id, contact, kind } = hazard;
       if (!active || !Number.isFinite(contact) || contact < opening) return;
       const key = id;
@@ -54,7 +54,7 @@
       }
       if (damage > 0 && !seen.has('damage:' + key)) {
         seen.add('damage:' + key);
-        pending.push([fallKinds.has(kind) ? 'fall' : 'damage', contact, section, id, damage]);
+        pending.push([fallKinds.has(kind) ? 'fall' : 'damage', contact, section, id, damage, healthAfter]);
       }
     }
 
@@ -88,7 +88,7 @@
       active = false;
       if (outcome === 'completed') {
         emit('clear', time, zone);
-        send('campaign_clear', { time: 0, cause: null, value: null });
+        emit('campaign_clear', time, zone);
       }
       if (outcome === 'exit' && !lastFailure) emit('exit', time, zone);
       emit('result', time, zone, outcome, score);

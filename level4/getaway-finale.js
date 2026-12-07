@@ -45,8 +45,9 @@
       if (protectedNow && !report) return;
       const riderLane = hazard.riderLane ?? positionAt(hazard.contact);
       const cleared = !unavoidable && riderLane * hazard.lane <= .05;
-      report?.(hazard, cleared, cleared || protectedNow ? 0 : 1, hazard.zone);
-      if (cleared || protectedNow) return;
+      const damage = cleared || protectedNow ? 0 : 1;
+      report?.(hazard, cleared, damage, hazard.zone, hearts-damage);
+      if (!damage) return;
       hits.push({ ...hazard, riderLane });
       hearts--;
     }
@@ -65,7 +66,7 @@
 
     function fatal(hazard) {
       if (!hearts) return;
-      report?.(hazard, false, hearts, hazard.zone);
+      report?.(hazard, false, hearts, hazard.zone, 0);
       hits.push({ ...hazard, riderLane: positionAt(hazard.contact) });
       hearts = 0;
     }

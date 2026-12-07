@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import worker from "./worker.mjs";
-import { openDatabase } from "./local-db.mjs";
+import { openDatabase, prepareLocalDatabase } from "./local-db.mjs";
 
 const migration = readFileSync(new URL("./migrations/0001.sql", import.meta.url), "utf8");
 const summaryMigration = readFileSync(new URL("./migrations/0002_run_summary.sql", import.meta.url), "utf8");
@@ -17,6 +17,7 @@ test("Worker accepts campaign and page outcomes and keeps them private", async (
   sql.exec(migration);
   sql.exec(summaryMigration);
   sql.exec(thirdLevelMigration);
+  prepareLocalDatabase(sql);
   const runId = "07ead397-a91f-4d81-a2d9-95d8aa3bad4a";
   const env = { DB: openDatabase(sql), ALLOWED_ORIGIN: "http://localhost:8787" };
   const response = await worker.fetch(new Request("http://localhost:8787/api/events", {

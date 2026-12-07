@@ -228,8 +228,8 @@
       };
     }
 
-    const report = observe && ((hazard, cleared, damage) =>
-      observe(hazard, cleared, damage, hazard.kind === 'pothole' ? 'getaway-forest' : 'police-bike'));
+    const report = observe && ((hazard, cleared, damage, zone, healthAfter) =>
+      observe(hazard, cleared, damage, hazard.kind === 'pothole' ? 'getaway-forest' : 'police-bike', healthAfter));
     const recovery = getawayFinale.crashCourse(steering, initialHearts, undefined, report);
     function maneuver(hazard, cleared) {
       if (age < hazard.contact || !recovery.state(hazard.contact).hearts) return;
@@ -417,8 +417,8 @@
       previousImpact: impact && { ...impact, contact: impact.contact - finaleAt },
       plantedAt: plantedAt - finaleAt, restartTaps: restartTaps.map(tap => tap - finaleAt),
       metroJumpAt: metroJumpAt - finaleAt,
-      report: observe && ((hazard, cleared, damage, zone) =>
-        observe({ ...hazard, contact: finaleAt + hazard.contact }, cleared, damage, zone)),
+      report: observe && ((hazard, cleared, damage, zone, healthAfter) =>
+        observe({ ...hazard, contact: finaleAt + hazard.contact }, cleared, damage, zone, healthAfter)),
     });
     const tail = finale.patrol ? patrolTail([finale.patrol], true)
       : finale.rear ? { ...patrolTail([finale.rear], true), gain: 0 } : patrolTail([], false);
@@ -839,7 +839,8 @@
     }
 
     function at(time, withBreath = true, observe) {
-      const report = observe && ((hazard, cleared, damage = 0, zone) => observe(hazard, cleared, damage, zone ?? roadZone(hazard.contact)));
+      const report = observe && ((hazard, cleared, damage = 0, zone, healthAfter) =>
+        observe(hazard, cleared, damage, zone ?? roadZone(hazard.contact), healthAfter));
       let lane = 1;
       let dodge = null;
       let cue = null;
@@ -1496,11 +1497,11 @@
           callTimes: assistanceCues.map(cue => (presses.get(cue.id) ?? Infinity) - launchTime),
           metroJumpAt: (presses.get('getaway-metro-barrier') ?? Infinity) - launchTime,
           woodsJumpAt: (presses.get(woodsBarrier.id) ?? Infinity) - launchTime,
-          observe: report && ((hazard, clear, damage, zone) =>
-            report({ ...hazard, contact: launchTime + hazard.contact }, clear, damage, zone)),
+          observe: report && ((hazard, clear, damage, zone, healthAfter) =>
+            report({ ...hazard, contact: launchTime + hazard.contact }, clear, damage, zone, healthAfter)),
         }) : null;
       if (report) {
-        for (const { hazard } of collisions) report(hazard, false, 1);
+        for (const [index, { hazard }] of collisions.entries()) report(hazard, false, 1, undefined, 2-index);
         for (const [id, landing, section] of [
           ['forest-rival-jump', forest.rival.land, 'forest-drift'], ['city-entry-jump', city.land, 'city-entry-jump'],
           ['city-spike-jump', spikes.land, 'city-patrol'], ['bridge-jump', exit.land, 'bridge-jump'],

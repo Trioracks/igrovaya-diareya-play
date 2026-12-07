@@ -46,6 +46,7 @@
   let checkerJumpsVerified = false;
   let fireJumpsVerified = false;
   let breachStopVerified = false;
+  let healthTelemetryVerified = false;
   let verifiedVersions = [];
   let verificationPending = false;
   let versionCheck;
@@ -160,7 +161,7 @@
     const compatible = () => (!needsGetaway || getawayVerified) &&
       (!proof.previousRunId || roundsVerified) && (!needsCheckerJumps || checkerJumpsVerified) &&
       (!needsFireJumps || fireJumpsVerified) && (!needsBreachStop || breachStopVerified) &&
-      (!needsVersion || verifiedVersions.includes(proof.version));
+      (!proof.healthTelemetry || healthTelemetryVerified) && (!needsVersion || verifiedVersions.includes(proof.version));
     if (compatible()) return true;
     versionCheck ??= send("scores?rules=1").then(response => response.json()).then(result => {
       getawayVerified = result.getaway === true;
@@ -168,6 +169,7 @@
       checkerJumpsVerified = result.checkerJumps === true;
       fireJumpsVerified = result.fireJumps === true;
       breachStopVerified = result.breachStop === true;
+      healthTelemetryVerified = result.healthTelemetry === true;
       verifiedVersions = Array.isArray(result.versions) ? result.versions : [];
     }).finally(() => { versionCheck = undefined; });
     await versionCheck;
@@ -266,11 +268,15 @@
     }
   }
 
+  function eventQueueKeys() {
+    return [...entries('event'), ...entries('health-event')];
+  }
+
   async function flushEvents() {
     if (sendingEvents || !navigator.onLine) return;
     clearTimeout(eventRetry);
     eventRetry = undefined;
-    const keys = entries("event");
+    const keys = eventQueueKeys();
     if (!keys.length) return;
     sendingEvents = true;
     let wait = 1500;
@@ -297,7 +303,7 @@
       eventDelay = Math.min(eventDelay * 2, 60_000);
     } finally {
       sendingEvents = false;
-      if (navigator.onLine && entries("event").length) eventRetry = setTimeout(flushEvents, wait);
+      if (navigator.onLine && eventQueueKeys().length) eventRetry = setTimeout(flushEvents, wait);
     }
   }
 
@@ -307,8 +313,9 @@
   }
 
   function queueEvent(runId, event) {
-    const key = "event." + runId;
-    const batch = read(key) || { runId, version, events: [] };
+    const healthTelemetry = event.round !== undefined;
+    const key = (healthTelemetry ? "health-event." : "event.") + runId;
+    const batch = read(key) || { runId, version, events: [], ...(healthTelemetry && { healthTelemetry }) };
     batch.events.push(event);
     write(key, batch);
     const urgent = event.kind === "quit" || event.kind === "game_over" || event.kind === "campaign_clear" || event.kind.endsWith("_result");
@@ -318,14 +325,16 @@
     }
   }
 
-  function record(kind, time, cause = null, value = null, zone = null, attempt = session?.attempt) {
+  function record(kind, time, cause = null, value = null, zone = null, attempt = session?.attempt, health = {}) {
     if (!session || attempt > 100 || session.seq >= 2000) return;
     queueEvent(session.runId, {
-      seq: ++session.seq, attempt, at: Math.round(time * 1000), kind, cause, value, ...(zone && { zone }),
+      seq: ++session.seq, attempt, round: session.round, at: Math.round(time * 1000), kind, cause, value,
+      ...(zone && { zone }), ...(health.healthAfter != null && { healthAfter: health.healthAfter }),
+      ...(health.detail && { detail: health.detail }),
     });
   }
 
-  function chapterEvent(kind, { time = 0, zone, cause = null, value = null } = {}) {
+  function chapterEvent(kind, { time = 0, zone, cause = null, value = null, healthAfter, detail } = {}) {
     if (!session) return;
     const match = /^stage([2-4])_(\w+)$/.exec(kind);
     if (!match) { record(kind, time, cause, value); return; }
@@ -347,7 +356,7 @@
     }
     if (action === "death" && chapter.lastHit && !cause) ({ time, zone, cause } = chapter.lastHit);
     if (action === "result") session.resultRecorded = true;
-    record(kind, time, cause, value, zone, chapter.attempt);
+    record(kind, time, cause, value, zone, chapter.attempt, { healthAfter, detail });
   }
 
   function startAttempt(checkpoint) {
@@ -401,7 +410,8 @@
       if (!event.lifeLost) continue;
       const cause = obstacle ?? (event.kind === "fall" ? "gap" : null);
       session.lastHit = { time:event.time,cause };
-      record(event.kind === "fall" ? "fall" : "damage", event.time, cause, 1);
+      record(event.kind === "fall" ? "fall" : "damage", event.time, cause, 1, null, session.attempt,
+        { healthAfter: event.healthAfter });
     }
   }
 

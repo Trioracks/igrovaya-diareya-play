@@ -88,7 +88,8 @@
       if (signal.tapResult !== undefined) campaignEvent('stage3_tap',frame,
         {time:signal.at,zone:signal.event.section,cause:signal.event.id,value:signal.tapResult});
       if (signal.damage > 0) campaignEvent(signal.fall ? 'stage3_fall' : 'stage3_damage',frame,
-        {time:signal.at,zone:signal.event.section,cause:signal.event.id,value:signal.damage});
+        {time:signal.at,zone:signal.event.section,cause:signal.event.id,value:signal.damage,
+          healthAfter:signal.healthAfter,detail:signal.detail});
     }
     audio.step(frame, signals);
   }

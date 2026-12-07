@@ -327,7 +327,7 @@
       if (event.type === "tap-window") campaignEvent("stage2_tap", { time:cueMusicTime(event.time),
         zone:event.id, cause:event.cause, value:event.value });
       if (event.damage > 0) campaignEvent("stage2_damage", { time:cueMusicTime(event.time),
-        zone:event.id ?? "prologue", cause:event.cause, value:event.damage });
+        zone:event.id ?? "prologue", cause:event.cause, value:event.damage, healthAfter:event.healthAfter });
       if (perfect && event.type==="door603-impact") pendingShots.push(event);
       if (perfect && event.type===boarCue) {
         pendingShots.push(event);

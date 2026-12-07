@@ -359,7 +359,7 @@
       const remaining=Math.max(interactive ? 0 : 25,health-amount);
       damageTaken=health-remaining;
       health=remaining;
-      events.push({ type:"foyer-hurt", time:at, id:current().id, weapon:"hands", damage:damageTaken, cause });
+      events.push({ type:"foyer-hurt", time:at, id:current().id, weapon:"hands", damage:damageTaken, cause, healthAfter:health });
     }
 
     function advanceTo(phase, to, branch=false) {

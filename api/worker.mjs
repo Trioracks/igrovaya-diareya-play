@@ -12,10 +12,11 @@ const firstLevelEvents = new Set([
 ]);
 const secondLevelEvents = new Set(["stage2_start", "stage2_death", "stage2_continue", "stage2_exit", "stage2_clear"]);
 const thirdLevelEvents = new Set(["stage3_start", "stage3_death", "stage3_continue", "stage3_exit", "stage3_clear", "campaign_clear"]);
-const fourthLevelEvents = new Set(["stage4_start", "stage4_continue", "stage4_death", "stage4_exit", "stage4_clear"]);
+const fourthLevelEvents = new Set(["stage4_start", "stage4_continue", "stage4_death", "stage4_exit", "stage4_clear", "stage4_campaign_clear"]);
 const stageDetail = /^stage([2-4])_(zone|damage|fall)$/;
 const stageTap = /^stage([1-4])_tap$/;
 const runResult = /^stage([1-4])_result$/;
+const healthLoss = /^(?:stage[2-4]_)?(?:damage|fall)$/;
 const eventKey = /^[\w.-]{1,80}$/;
 const testCohort = /^[a-z0-9][a-z0-9-]{0,23}$/;
 const bodyLimit = 65_536;
@@ -58,7 +59,13 @@ function validEvent(event) {
   if (!event || !integer(event.seq, 1, 2000) || !integer(event.attempt, 1, 100) ||
       !integer(event.at, 0, 300_000) || typeof event.kind !== "string" ||
       (event.cause !== null && (typeof event.cause !== "string" || !eventKey.test(event.cause))) ||
-      (event.zone != null && (typeof event.zone !== "string" || !eventKey.test(event.zone)))) return false;
+      (event.zone != null && (typeof event.zone !== "string" || !eventKey.test(event.zone))) ||
+      (event.round != null && !integer(event.round, 1, Number.MAX_SAFE_INTEGER))) return false;
+  if (event.healthAfter != null || event.detail != null) {
+    if (!healthLoss.test(event.kind) || !integer(event.value, 1, 100) ||
+        event.healthAfter != null && !integer(event.healthAfter, 0, 100) ||
+        event.detail != null && !["short", "long", "edge"].includes(event.detail)) return false;
+  }
   if (runResult.test(event.kind)) {
     return Boolean(event.zone) && ["completed", "game_over", "exit"].includes(event.cause) &&
       integer(event.value, 0, 10_000_000);
@@ -129,7 +136,7 @@ async function route(request, env, reply) {
   if (path === "/records/submit" && request.method === "POST") return submitFromPage(request, env, reply);
   const scores = path === "/api/scores";
   if (request.method === "GET" && (scores || path === "/records")) {
-    if (scores && searchParams.get("rules") === "1") return reply(200, { getaway: true, rounds: true, checkerJumps: true, fireJumps: true, breachStop: true, versions: supportedVersions });
+    if (scores && searchParams.get("rules") === "1") return reply(200, { getaway: true, rounds: true, checkerJumps: true, fireJumps: true, breachStop: true, healthTelemetry: true, versions: supportedVersions });
     const runId = scores && searchParams.get("run");
     if (runId) {
       if (!uuid.test(runId)) return reply(400, { error: "Invalid run" });
@@ -226,15 +233,16 @@ async function route(request, env, reply) {
   if (!Array.isArray(body.events) || body.events.length < 1 || body.events.length > 20 ||
       !body.events.every(validEvent)) return reply(400, { error: "Invalid events" });
   const insert = env.DB.prepare(
-    "INSERT INTO events (run_id, seq, version, level, attempt, at_ms, kind, zone, cause, value) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id, seq) DO NOTHING",
+    "INSERT INTO events (run_id, seq, version, level, attempt, at_ms, kind, zone, cause, value, campaign_round, health_after, damage_detail) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id, seq) DO NOTHING",
   );
   await env.DB.batch(body.events.map(event => {
     const level = Number((runResult.exec(event.kind) ?? stageDetail.exec(event.kind) ?? stageTap.exec(event.kind))?.[1] ??
       (fourthLevelEvents.has(event.kind) ? 4 : thirdLevelEvents.has(event.kind) ? 3 : secondLevelEvents.has(event.kind) ? 2
         : ["visit", "test_run"].includes(event.kind) ? 0 : 1));
     const zone = event.zone ?? (level === 1 ? globalThis.FirstLevel.stageAt(event.at / 1000) : ["menu", "", "chuma", "dungeon", "ride"][level]);
-    return insert.bind(body.runId, event.seq, body.version, level, event.attempt, event.at, event.kind, zone, event.cause, event.value);
+    return insert.bind(body.runId, event.seq, body.version, level, event.attempt, event.at, event.kind, zone, event.cause, event.value,
+      event.round ?? null, event.healthAfter ?? null, event.detail ?? null);
   }));
   return reply(201, { saved: true });
 }

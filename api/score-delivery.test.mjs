@@ -64,10 +64,10 @@ test("test cohort, fatal obstacle and game score remain in the offline queue und
   leaderboard.chapterEvent("stage2_death", { time:85.55,zone:"S05" });
   leaderboard.chapterAttempt(2, { end:85.20, outcome:"failed", actions:[] }, 1200);
   leaderboard.offer("Game Over", () => {});
-  const batch = JSON.parse(storage["igrovaya.leaderboard.event.2"]);
+  const batch = JSON.parse(storage["igrovaya.leaderboard.health-event.2"]);
   assert.equal(batch.events.filter(event => event.kind === "stage2_zone").length, 1);
   assert.equal(batch.events.find(event => event.kind === "test_run").cause, "qa-tester");
-  assert.deepEqual(batch.events.at(-2), {seq:8,attempt:2,at:85200,kind:"stage2_death",zone:"S04",cause:"sewerDodge",value:null});
+  assert.deepEqual(batch.events.at(-2), {seq:8,attempt:2,round:1,at:85200,kind:"stage2_death",zone:"S04",cause:"sewerDodge",value:null});
   assert.equal(batch.events.at(-1).value, 3200);
   assert.equal(batch.events.at(-1).kind, "stage2_result");
   assert.ok(!Object.keys(storage).some(key => key.includes(".score.")));
@@ -117,7 +117,7 @@ test("respawning across a gap does not turn its missed tap into a second success
   const object = {id:"worksite-gap"};
   leaderboard.trace({time:7.55},[{kind:"fall",lifeLost:true,time:7.55,object}]);
   leaderboard.trace({time:9.16},[{kind:"tap-clear",time:9.16,object}]);
-  const {events} = JSON.parse(storage["igrovaya.leaderboard.event.2"]);
+  const {events} = JSON.parse(storage["igrovaya.leaderboard.health-event.2"]);
   assert.deepEqual(events.filter(event=>event.kind==="stage1_tap").map(({cause,value})=>[cause,value]),
     [["worksite-gap",0]]);
 });
@@ -418,5 +418,35 @@ test("physical fireball records wait until the worker supports their replay mode
   retry.callback();
   await settle();
   assert.equal(submissions, 1);
+  assert.equal(storage[key], undefined);
+});
+
+test("health telemetry waits for the migrated Worker and retries automatically", async () => {
+  const runId = "15dbb279-d134-4e98-b9e0-c3bbca29719d";
+  const key = "igrovaya.leaderboard.health-event." + runId;
+  const version = globalThis.CampaignScore.version;
+  const events = [{ seq:1, attempt:2, round:3, at:30320, kind:"stage3_fall", zone:"fire",
+    cause:"flame", value:1, healthAfter:0, detail:"short" }];
+  const batch = { runId, version, healthTelemetry:true, events };
+  const storage = { [key]: JSON.stringify(batch) };
+  let healthTelemetry = false;
+  const deliveries = [];
+  const { scheduled, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") return Response.json({ versions:[version], healthTelemetry });
+    if (path === "/api/events" && options.method === "POST") {
+      const queued = JSON.parse(options.body);
+      if (queued.runId === runId) deliveries.push(queued);
+      return Response.json({ saved:true });
+    }
+    return Response.json({ scores:[], more:false });
+  }, storage);
+  assert.deepEqual(deliveries, []);
+  assert.ok(storage[key]);
+  healthTelemetry = true;
+  const retry = scheduled.find(timer => timer.delay === 60_000);
+  assert.ok(retry);
+  retry.callback();
+  await settle();
+  assert.deepEqual(deliveries, [batch]);
   assert.equal(storage[key], undefined);
 });

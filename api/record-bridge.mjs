@@ -1,5 +1,5 @@
 function connectToGame(gameOrigin) {
-  const allowedPath = /^(?:events|scores(?:\?(?:offset=\d+|preview=1|run=[\da-f-]+))?)$/i;
+  const allowedPath = /^(?:events|scores(?:\?(?:offset=\d+|preview=1|rules=1|run=[\da-f-]+))?)$/i;
   const game = window.parent;
   if (game === window) return;
   window.addEventListener("message", async event => {
@@ -8,6 +8,7 @@ function connectToGame(gameOrigin) {
     const port = event.ports[0];
     if (request?.type !== "leaderboard-request" || !Number.isSafeInteger(request.id) ||
         !port || typeof request.path !== "string" || !allowedPath.test(request.path)) return;
+    if (request.payload && request.path === "scores?rules=1") return;
     const options = { credentials: "omit" };
     if (request.payload) {
       options.method = "POST";

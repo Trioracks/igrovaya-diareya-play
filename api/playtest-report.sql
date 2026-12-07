@@ -12,6 +12,7 @@ results AS (
 sections AS (
   SELECT version, cohort, level, zone, COUNT(DISTINCT run_id) AS reached_runs
   FROM observations WHERE kind IN ('zone', 'stage' || level || '_zone')
+     OR kind IN ('fall','damage','stage' || level || '_fall','stage' || level || '_damage')
   GROUP BY version, cohort, level, zone
 ),
 tap_windows AS (
@@ -35,15 +36,16 @@ classified AS (
            WHEN n=0 AND o.kind IN ('fall','stage' || o.level || '_fall') THEN 'falls'
            WHEN n=0 AND o.kind IN ('damage','stage' || o.level || '_damage') THEN 'damage'
          END AS metric,
-         s.reached_runs
-  FROM observations o LEFT JOIN sections s
+         s.reached_runs, h.amount AS lost, h.unit AS health_unit, h.fatal
+  FROM observations o LEFT JOIN health_losses h ON h.run_id=o.run_id AND h.seq=o.seq
+  LEFT JOIN sections s
     ON s.version = o.version AND s.cohort = o.cohort AND s.level = o.level AND s.zone = o.zone
   LEFT JOIN results r ON r.run_id=o.run_id AND r.rank=1
   LEFT JOIN tap_windows t ON t.run_id=o.run_id AND t.seq=o.seq AND t.tap_rank=1
   CROSS JOIN slots
 ),
 measurements AS (
-  SELECT version, cohort, run_id, metric,
+  SELECT version, cohort, run_id, attempt, metric, lost, health_unit, fatal,
     CASE WHEN metric IN ('page_opens','runs_started','runs_without_result','average_score') THEN 0 ELSE level END AS level,
     CASE WHEN metric LIKE 'tap_%' OR metric IN ('deaths','falls','damage') THEN zone END AS section,
     CASE WHEN metric LIKE 'tap_%' OR metric IN ('deaths','falls','damage','outcomes') THEN cause END AS cause,
@@ -57,7 +59,11 @@ SELECT version, cohort, level, section, metric, cause,
        ROUND(AVG(value),1) AS value,
        CASE WHEN metric LIKE 'tap_%' OR metric IN ('continues','deaths','falls','damage')
             THEN COUNT(DISTINCT run_id) END AS affected_runs,
-       MAX(reached_runs) AS reached_runs
+       MAX(reached_runs) AS reached_runs,
+       SUM(lost) AS total_lost,
+       MAX(health_unit) AS health_unit,
+       SUM(fatal) AS fatal_losses,
+       COUNT(DISTINCT CASE WHEN lost IS NOT NULL THEN run_id || ':' || attempt END) AS affected_attempts
 FROM measurements
 GROUP BY version, cohort, level, section, metric, cause
 ORDER BY version, cohort, level, metric, count DESC, section, cause;

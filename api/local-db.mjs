@@ -11,6 +11,9 @@ export function prepareLocalDatabase(sql) {
     if (!sql.prepare("SELECT 1 FROM pragma_table_info('scores') WHERE name = 'campaign_round'").get()) {
       sql.exec(migration("0005_campaign_rounds.sql"));
     }
+    if (!sql.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name = 'campaign_round'").get()) {
+      sql.exec(migration("0006_health_telemetry.sql"));
+    }
     sql.exec("COMMIT");
   } catch (error) {
     sql.exec("ROLLBACK");
