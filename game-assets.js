@@ -6,6 +6,10 @@
   const audioLoads = new WeakMap();
   const scripts = new Map();
   const WAIT_FOR_DATA = 45000;
+  // iOS media can load metadata while deferring audio data until the first tap.
+  // Native URLs also let WebKit request ranges without playing a fetched blob.
+  const iosMedia = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
   function once(cache, key, task) {
     if (!cache.has(key)) {
@@ -57,14 +61,15 @@
   function loadAudio(media) {
     return once(audioLoads, media, async () => {
       const source = new URL(media.dataset.src || media.getAttribute("src"), document.baseURI).href;
-      const pending = location.protocol === "file:" ? null : download(source);
+      const pending = iosMedia || location.protocol === "file:" ? null : download(source);
       const url = pending ? await pending : source;
+      const readyEvent = iosMedia ? "loadedmetadata" : "loadeddata";
       await new Promise((resolve, reject) => {
         function finish(event) {
           clearTimeout(timeout);
-          media.removeEventListener("loadeddata", finish);
+          media.removeEventListener(readyEvent, finish);
           media.removeEventListener("error", finish);
-          if (event?.type === "loadeddata") {
+          if (event?.type === readyEvent) {
             resolve();
           } else {
             if (pending && downloads.get(source) === pending) {
@@ -75,7 +80,7 @@
           }
         }
         const timeout = setTimeout(finish, WAIT_FOR_DATA);
-        media.addEventListener("loadeddata", finish);
+        media.addEventListener(readyEvent, finish);
         media.addEventListener("error", finish);
         media.preload = "auto";
         media.src = url;
