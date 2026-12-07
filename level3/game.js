@@ -613,7 +613,7 @@
     else titleScreen();
   });
   if (previewChecker) {
-    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. С левой плиты можно прыгать уже с середины.';
+    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. Если сорвёшься, герой пропустит плиту и приземлится дальше.';
     elements.title.textContent = 'Шахматный коридор';
     elements.watch.hidden = true;
     elements.continue.textContent = 'Ещё раз';

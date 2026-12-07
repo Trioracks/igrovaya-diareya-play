@@ -160,10 +160,14 @@
         queuedJump = null;
         const fatal = hearts === 0;
         if (fatal) runnerLossAt = Math.min(duration, time + RUNNER_DEFEAT_HOLD);
-        const respawn = checkerStep && !fatal ? chart.checkerReturn(event, time, checkerDelay) : null;
+        const respawn = checkerStep && !fatal ? chart.checkerReturn(event, time) : null;
         if (respawn) {
           checkerReturns[event.id] = respawn;
           checkerDelay = respawn.delay;
+          if (respawn.support && events[eventIndex] === respawn.support) {
+            results[respawn.support.id] = 'skipped';
+            eventIndex += 1;
+          }
         }
         const until = fatal ? runnerLossAt : respawn?.at ?? time + (event.recoverFor ?? HIT_RECOVERY);
         const fadeUntil = until + HIT_FADE;

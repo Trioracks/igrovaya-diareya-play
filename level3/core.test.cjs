@@ -1007,37 +1007,28 @@ test('the middle of the left slab reaches the visible leading edge of the right 
   assert.equal(run.frame().checker.lane, .76);
 });
 
-test('a short jump off the right slab lands the returning runner on the center slab', () => {
+test('a short jump to the left slab skips it and gives a new takeoff from the right slab', () => {
   const run = checkerRun();
-  assert.equal(run.tap(25.10), true);
-  assert.equal(run.tap(25.785), true);
-  assert.equal(run.tap(26.43), true);
-  run.advance(27.08);
-  const fall = run.frame().checker;
-  assert.equal(fall.fall, 'short');
+  assert.equal(run.tap(24.70), true);
+  run.advance(25.36);
+  assert.equal(run.frame().checker.fall, 'short');
   assert.equal(run.frame().hearts, 2);
-  run.advance(27.33);
-  const returnPose = run.frame().checker;
-  assert.equal(returnPose.returning, true);
-  assert.equal(returnPose.lane, 0);
-  assert.ok(returnPose.height > 56);
-  assert.ok(returnPose.position > fall.position + .10);
-  assert.equal(run.tap(27.36), false);
-  run.advance(27.46);
+  assert.equal(run.tap(25.60), false);
+  run.advance(25.83);
   const landed = run.frame().checker;
   assert.equal(landed.footing, 1);
-  assert.equal(landed.lane, 0);
-  assert.equal(landed.height, 56);
-  assert.equal(run.tap(27.50), true);
-  assert.equal(run.frame().checker.airborne, true);
-  assert.equal(run.tap(27.58), false);
-  run.advance(28.24);
-  assert.equal(run.frame().section.id, 'fire');
-  assert.equal(run.frame().results['step-three'], 'miss');
+  assert.equal(landed.lane, .76);
+  assert.ok(landed.position < 26.44);
+  assert.equal(run.frame().results['step-one'], 'miss');
+  assert.equal(run.frame().results['step-two'], 'skipped');
+  assert.equal(run.tap(26.055), true);
+  run.advance(26.70);
+  assert.equal(run.frame().results['step-three'], 'success');
+  assert.equal(run.frame().checker.lane, 0);
   assert.deepEqual(run.takeSignals().filter(signal => signal.fall).map(signal => signal.damage), [1]);
 });
 
-test('a short checker jump costs one heart and returns the runner onto the right slab', () => {
+test('missing the right slab skips its landing and returns at the start of the center slab', () => {
   const run = checkerRun();
   assert.equal(run.tap(25.045), true);
   assert.equal(run.tap(25.70), true);
@@ -1048,32 +1039,52 @@ test('a short checker jump costs one heart and returns the runner onto the right
   assert.equal(run.tap(26.60), false);
   run.advance(26.83);
   assert.equal(run.frame().checker.footing, 1);
-  assert.equal(run.frame().checker.lane, .76);
-  assert.equal(run.frame().checker.airborne, false);
-  assert.equal(run.frame().hearts, 2);
-  assert.equal(run.tap(26.86), true);
+  assert.equal(run.frame().checker.lane, 0);
+  assert.equal(run.frame().results['step-three'], 'skipped');
+  assert.equal(run.frame().collected['step-three'], undefined);
+  assert.equal(run.tap(26.88), true);
   run.advance(27.70);
-  assert.equal(run.frame().results['step-three'], 'success');
-  assert.equal(run.frame().section.id, 'turn');
-  run.advance(28.20);
   assert.equal(run.frame().section.id, 'fire');
+  assert.equal(run.frame().hearts, 2);
+});
+
+test('a missed jump toward the final slab returns the runner onto the exit floor', () => {
+  const run = checkerRun();
+  assert.equal(run.tap(25.10), true);
+  assert.equal(run.tap(25.785), true);
+  assert.equal(run.tap(26.43), true);
+  run.advance(27.08);
+  const fall = run.frame().checker;
+  assert.equal(fall.fall, 'short');
+  assert.equal(run.frame().hearts, 2);
+  run.advance(27.43);
+  const returnPose = run.frame().checker;
+  assert.equal(returnPose.returning, true);
+  assert.equal(returnPose.lane, 0);
+  assert.ok(returnPose.height > 0 && returnPose.height < 30);
+  assert.ok(returnPose.position > fall.position + .10);
+  run.advance(27.56);
+  assert.equal(run.frame().checker.height, 0);
+  assert.equal(run.frame().checker.airborne, false);
+  run.advance(27.80);
+  assert.equal(run.frame().section.id, 'fire');
+  assert.equal(run.frame().results['step-three'], 'miss');
   assert.deepEqual(run.takeSignals().filter(signal => signal.fall).map(signal => signal.damage), [1]);
 });
 
-test('walking off the approach and the left slab returns on the next slab until hearts run out', () => {
+test('walking off twice skips the missed slab without charging another heart for the assisted landing', () => {
   const run = checkerRun();
-  run.advance(25.77);
+  run.advance(25.74);
   assert.equal(run.frame().results['step-one'], 'miss');
-  assert.equal(run.frame().checker.lane, -.76);
-  assert.equal(run.frame().hearts, 2);
-  run.advance(26.51);
-  assert.equal(run.frame().results['step-two'], 'miss');
   assert.equal(run.frame().checker.lane, .76);
+  assert.equal(run.frame().hearts, 2);
+  run.advance(27.80);
+  assert.equal(run.phase, 'running');
+  assert.equal(run.frame().section.id, 'fire');
   assert.equal(run.frame().hearts, 1);
-  run.advance(28);
-  assert.equal(run.phase, 'defeated');
-  assert.equal(run.frame().hearts, 0);
-  assert.equal(run.frame().results['step-three'], 'miss');
+  assert.deepEqual({ ...run.frame().results }, {
+    'step-one': 'miss', 'step-two': 'skipped', 'step-three': 'miss',
+  });
 });
 
 test('the chess-floor platforms keep their three cues and expose a landing long enough to read', () => {

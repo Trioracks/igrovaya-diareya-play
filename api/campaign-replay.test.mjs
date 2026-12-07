@@ -346,8 +346,8 @@ test("the worker saves a checker jump proof after recovery and rejects a false d
     taps: [...earlierTaps, 24.10, 25.16, 25.60, 25.93, 26.70] };
   assert.equal(replayChapter3([attempt], 7, true, true, false)?.score, 2180);
   assert.equal(replayChapter3([attempt], 6, true, true, false), null);
-  const recovered = { ...attempt, end: 28.20, taps: [...earlierTaps, 25.045, 25.70, 26.58, 26.86] };
-  assert.equal(replayChapter3([recovered], 7, true, true, false)?.score, 1880);
+  const recovered = { ...attempt, end: 28.20, taps: [...earlierTaps, 24.70, 25.60, 26.055] };
+  assert.equal(replayChapter3([recovered], 7, true, true, false)?.score, 1780);
   const proof = {
     ...submission, version: CampaignScore.version, dungeon: CampaignScore.dungeonVersion,
     attempts: [{ end: RankedRun.duration, taps: runnerTaps }],

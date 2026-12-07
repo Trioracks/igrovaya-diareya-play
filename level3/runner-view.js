@@ -1415,8 +1415,9 @@
       const at=(depth,across,lift)=>corner.at(depth,lane+across,lift);
       ctx.save();
       ctx.globalAlpha*=reveal;
-      stonePlatform(ctx,front,platform,at,showCue && !outcome(ev) ? pose.vigil : 0,170+i*337);
-      if (ev.reward==="heart" && (showCue || outcome(ev)!=="miss")) {
+      const result=outcome(ev);
+      stonePlatform(ctx,front,platform,at,showCue && !result ? pose.vigil : 0,170+i*337);
+      if (ev.reward==="heart" && (showCue || result!=="miss" && result!=="skipped")) {
         const depth=front+1.85;
         const age=time-(collected?.[ev.id] ?? Infinity);
         if (age<0) {
