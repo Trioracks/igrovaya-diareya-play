@@ -259,7 +259,7 @@
     movement("skull-three", "fire", 31.01, 31.28, 31.37, "jump",
       { skull: { release:30.64, side:-1, height:39, deck:{near:-.35,far:2.85} } }),
     movement("skull-four", "fire", 31.43, 31.71, 31.80, "jump",
-      { skull: { release:31.07, side:1, height:47, deck:{near:-.35,far:1.55} } }),
+      { skull: { release:31.07, side:1, height:47, deck:{near:-.35,far:1.55+runnerSpeed*.20} } }),
     movement("pyro", "fire", 31.85, 32.13, 32.25, "jump",
       { skull: { release:31.49, side:-1, height:56, deck:{near:-.35,far:1.70} } }),
     movement("water-heart", "water", 34.46, 35.13, 35.13, "jump", {

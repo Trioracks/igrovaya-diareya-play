@@ -2214,20 +2214,36 @@ test('fireball jumps from a deck can fall short, overshoot, or run off the edge'
   }
 
   const long = fireRun();
-  for (const press of [30.13, 30.56, 30.99, 31.590]) {
+  for (const press of [30.13, 30.56, 30.99, 31.42, 32.055]) {
     assert.equal(long.tap(press), true, press);
   }
-  long.advance(31.95);
+  long.advance(32.37);
   assert.equal(long.frame().fire.fall, 'long');
-  assert.equal(long.frame().results['skull-four'], 'miss');
-  long.advance(32.23);
-  assert.equal(long.frame().fire.onDeck?.id, 'pyro');
-  assert.equal(long.frame().results.pyro, 'skipped');
-  long.advance(32.56);
-  assert.equal(long.frame().fire.finishing, true);
+  assert.equal(long.frame().results.pyro, 'miss');
+  assert.equal(long.frame().pyroRecovered, false);
   long.advance(34.15);
   assert.equal(long.frame().section.id, 'water');
   assert.equal(long.frame().hearts, 2);
+});
+
+test('the fourth fireball extends the run-up and leaves the fifth landing at its own position', () => {
+  const {events,moments,runnerSpeed,skullDeck,skullJumpResolution}=require('./chart.js');
+  const fourth=events.find(event=>event.id==='skull-four');
+  const fifth=events.find(event=>event.id==='pyro');
+  const fourthDeck=skullDeck(fourth,fourth.hit,true);
+  const fifthDeck=skullDeck(fifth,fourth.hit,true);
+  assert.ok(Math.abs((fourth.skull.deck.far-1.55)/runnerSpeed-.20)<1e-8);
+  assert.ok(fourthDeck.far<fifthDeck.near);
+  assert.equal(skullJumpResolution(fifth,32.055).fall,'long');
+
+  const run = fireRun();
+  for (const press of [30.13, 30.56, 30.99, 31.42, 31.985]) assert.equal(run.tap(press), true);
+  run.advance(32.29);
+  assert.equal(run.frame().hearts, 3);
+  assert.equal(run.frame().results.pyro, 'success');
+  assert.equal(run.frame().fire.onDeck?.id, 'pyro');
+  run.advance(moments.pyroSplash);
+  assert.equal(run.frame().section.id, 'water');
 });
 
 test('a fall skips the missed fireball and returns the runner onto the following support', () => {
