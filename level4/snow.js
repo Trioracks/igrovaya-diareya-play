@@ -8,11 +8,12 @@
     shade: random(index * index + index * 17, salt * 5),
   });
   const falling = Array.from({ length: 44 }, (_, index) => flake(index, 9));
-  const rushing = Array.from({ length: 154 }, (_, index) => flake(index, 17));
+  const normalRushCount = 154;
+  const rushing = Array.from({ length: 211 }, (_, index) => flake(index, 17));
 
   function draw(ctx, elapsed, distance, speed, lane) {
     const { width, height } = ctx.canvas;
-    const wind = Math.max(0, Math.min(1, speed / 120));
+    const wind = Math.max(0, Math.min(1.30, speed / 120));
     const vanishingX = width / 2 - lane * 9;
     const vanishingY = 88;
     ctx.clearRect(0, 0, width, height);
@@ -25,7 +26,7 @@
       ctx.fillRect(Math.round(x), Math.round(y), size, size);
     }
 
-    const count = Math.round(rushing.length * wind ** 1.15);
+    const count = Math.min(rushing.length, Math.round(normalRushCount * wind ** 1.15));
     for (let i = 0; i < count; i++) {
       const flake = rushing[i];
       const pass = fract(flake.depth + distance / (210 + 160 * flake.shade));
@@ -39,7 +40,7 @@
       const size = pass > .76 && flake.shade > .48 ? 2 : 1;
       for (let step = 0; step < 6; step++) {
         const trail = step * tail / 5;
-        ctx.globalAlpha = (.20 + .49 * pass) * wind * (1 - step * .14);
+        ctx.globalAlpha = (.20 + .49 * pass) * Math.min(1, wind) * (1 - step * .14);
         ctx.fillRect(Math.round(x - dx * trail), Math.round(y - dy * trail - step * .1), size, size);
       }
     }

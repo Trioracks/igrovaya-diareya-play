@@ -31,7 +31,7 @@
     if (end <= start) return;
     const path = (z, side, spread) => {
       const progress = clamp((z - crash.landingZ) / 42);
-      const lane = crash.lane * (.43 - .13 * progress);
+      const lane = crash.shove ? crash.lane + crash.shove * (1.45 + .43 * progress) : crash.lane * (.43 - .13 * progress);
       return view.project(laneHalf * lane + side * spread, .06, z);
     };
     const shade = ['#48192f', '#681f35', '#5b1d32', '#75243b'];
@@ -69,20 +69,23 @@
     stain(ctx, view, crash, laneHalf);
     const wobble = Math.exp(-crash.age * 4);
     if (crash.kind === 'car' && !crash.sharedCar) {
-      objects.push([crash.carZ, () => sprite(ctx, view, 'crash-car', crash.carLane * laneHalf, crash.carZ, 0, 23,
-        Math.sin(crash.age * 18) * wobble * .16)]);
+      const roll = Math.sin(crash.age * 18) * wobble * .16;
+      const drawCar = crash.patrol
+        ? () => window.Level4Patrol.draw(ctx, view, crash.carLane * laneHalf, crash.carZ, crash.age, { roll, wreck: true })
+        : () => sprite(ctx, view, 'crash-car', crash.carLane * laneHalf, crash.carZ, 0, 23, roll);
+      objects.push([crash.carZ, drawCar]);
     }
     const bikeBounce = 10 * Math.abs(Math.sin(crash.age * 12)) * Math.exp(-crash.age * 4.4);
     objects.push([crash.bikeZ, () => sprite(ctx, view, 'crash-bike', crash.bikeLane * laneHalf, crash.bikeZ, bikeBounce, 16,
       crash.lane * .27 * Math.sin(crash.age * 15) * wobble)]);
-    if (crash.phase === 'airborne' || crash.phase === 'slide') {
+    if (crash.phase === 'airborne' || crash.phase === 'slide' || crash.phase === 'rest') {
       const x = crash.riderLane * laneHalf;
       const z = crash.riderZ;
       const flying = crash.phase === 'airborne';
       const pose = rival
         ? flying ? crash.age < .24 ? 'rival-vault' : 'rival-tumble' : 'rival-skid'
         : flying ? crash.age < .17 ? 'filya-vault' : crash.age < .36 ? 'filya-tumble' : 'filya-fall' : 'filya-slide';
-      const opacity = flying ? 1 : clamp((crash.hideAge - crash.age) / .16);
+      const opacity = flying || crash.phase === 'rest' || crash.fatal ? 1 : clamp((crash.hideAge - crash.age) / .16);
       const angle = flying ? .20 * Math.sin(crash.age * 11) - .08 : -.04;
       objects.push([z, () => {
         if (z < view.distance + 1) return;

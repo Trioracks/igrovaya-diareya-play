@@ -397,3 +397,12 @@ test("saves a partial third chapter or the verified final, with one continuous g
   assert.equal(drainedRun.status, 200);
   assert.equal((await drainedRun.json()).level, 3);
 });
+
+test("the full getaway checks its own input format and result", async () => {
+  const { replayChapter4 } = await import("./campaign-replay.mjs");
+  const exit = { model: "getaway", opening: 0, end: 3.2, outcome: "exit", taps: [[2.87, null, null]] };
+  assert.ok(replayChapter4([exit]).score > 0);
+  assert.equal(replayChapter4([{ ...exit, outcome: "complete" }]), null);
+  assert.equal(replayChapter4([{ ...exit, opening: 50 }]), null);
+  assert.equal(replayChapter4([{ ...exit, taps: [2.87] }]), null);
+});

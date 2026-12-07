@@ -74,7 +74,7 @@
     return SCENE_MUSIC_VOLUME * clamp(sceneTime / .35) * (1 - clamp(fade)) * duck;
   }
 
-  function create({ setPhase, onRun, reducedMotion }) {
+  function create({ setPhase, onRun, prepareLevel, onError, reducedMotion }) {
     const get = id => document.getElementById(id);
     const screen = get("screen");
     const opening = get("intro");
@@ -112,10 +112,8 @@
     const title = get("level-title");
 
     function audio(file, volume, loop = false) {
-      const media = new Audio();
+      const media = root.GameAssets.audio("assets/" + file);
       media.crossOrigin = "anonymous";
-      media.src = "assets/" + file;
-      media.preload = "auto";
       media.volume = volume;
       media.loop = loop;
       return media;
@@ -138,6 +136,32 @@
       setMusicVolume: volume => { scene.volume = volume; },
       stopMusic: () => stop(scene),
     });
+    const sceneLoading = get("scene-loading");
+    const levelLoading = get("level-loading");
+    const loadAudio = root.GameAssets.loadAudio;
+    const loadAll = root.GameAssets.loadAll;
+    let sceneReady;
+
+    function prepareBoot(progress) {
+      const bootAudio = [intro, menu, loadCue, impact];
+      return loadAll([
+        ...bootAudio.map(media => () => loadAudio(media)),
+        () => opening.querySelector(".opening-cast").decode(),
+        () => document.fonts.load('8px "Press Start 2P"'),
+      ], progress);
+    }
+
+    function prepareScene() {
+      sceneReady ??= loadAll([
+        ...[scene, confirmCue, talk, laugh].map(media => () => loadAudio(media)),
+        ...Array.from(villainFace.querySelectorAll("img"), image => () => {
+          image.src = image.dataset.src;
+          return image.decode();
+        }),
+      ]).catch(error => { sceneReady = null; throw error; });
+      return sceneReady;
+    }
+
     let playingInterlude = false;
     let activeShot = introShot;
     let finishScene;
@@ -312,7 +336,7 @@
     }
 
 
-    function startTitle(level, heading, next) {
+    function startTitle(level, heading, next, assets) {
       const levelName = `Уровень ${level}`;
       title.querySelector("p").textContent = levelName;
       title.querySelector("h2").textContent = heading;
@@ -320,11 +344,21 @@
       title.style.setProperty("--shade", "1");
       setPhase("level-title", level);
       startTime = performance.now();
+      let waiting = Boolean(assets);
+      levelLoading.hidden = !waiting;
+      assets?.then(() => {
+        waiting = false;
+        levelLoading.hidden = true;
+      }, () => {
+        enterMenu();
+        onError("Файлы первого уровня не открылись. Повторите запуск.");
+      });
       function tick(now) {
-        const time = (now - startTime) / 1000;
+        const elapsed = (now - startTime) / 1000;
+        const time = waiting ? Math.min(elapsed, 2.24) : elapsed;
         const shade = Math.max(1 - clamp(time / .18), clamp((time - 2.24) / .26));
         title.style.setProperty("--shade", shade);
-        if (time < TITLE_END) frame = requestAnimationFrame(tick);
+        if (waiting || time < TITLE_END) frame = requestAnimationFrame(tick);
         else next();
       }
       frame = requestAnimationFrame(tick);
@@ -426,8 +460,26 @@
       frame = requestAnimationFrame(tick);
     }
 
-    function startScene() {
-      if (screen.dataset.state !== "menu") return;
+    async function startScene() {
+      if (screen.dataset.state !== "menu" || start.disabled) return;
+      start.disabled = true;
+      sceneLoading.hidden = false;
+      get("error").hidden = true;
+      try {
+        await prepareScene();
+      } catch {
+        start.disabled = false;
+        onError("Вступительная сцена не загрузилась. Повторите запуск.");
+        return;
+      } finally {
+        sceneLoading.hidden = true;
+      }
+      if (screen.dataset.state !== "menu") {
+        start.disabled = false;
+        return;
+      }
+      const assets = prepareLevel();
+      assets.catch(() => {});
       clearInterval(rainTimer);
       rainTimer = null;
       opening.classList.remove("menu-impact");
@@ -438,7 +490,7 @@
         for (const media of [laugh, get("song")]) prepareAudio(media);
       }
       start.disabled = true;
-      playScenes([introShot], "Вступительная катсцена", () => startTitle(1, "Годы на бис", onRun));
+      playScenes([introShot], "Вступительная катсцена", () => startTitle(1, "Годы на бис", onRun, assets));
     }
 
     function startInterlude(onNextLevel) {
@@ -472,7 +524,7 @@
     });
 
     return {
-      startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare, setMenuVolume,
+      prepareBoot, startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare, setMenuVolume,
       cancelBoot() {
         cancelAnimationFrame(frame);
         bootActive = false;

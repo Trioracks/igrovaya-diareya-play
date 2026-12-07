@@ -1,0 +1,73 @@
+.ride-title {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #070a07;
+  color: #e1efc9;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+  font: normal 4.1cqw/1.45 "Press Start 2P", ui-monospace, monospace;
+}
+.ride-title h1 { margin: 0; font: inherit; text-shadow: none; }
+.ride-title p { margin: 0 0 .85em; font-size: 2.35cqw; color: #a4c88b; }
+.ride-title .ride-loading { position: absolute; bottom: 12%; margin: 0; font-size: max(10px, 1.65cqw); }
+@media (prefers-reduced-motion: no-preference) {
+  .stage[data-state="title"] .ride-title > div { animation: level-signal .58s steps(2, end) infinite; }
+  @keyframes level-signal { 0%, 74% { opacity: 1; } 75%, 100% { opacity: .25; } }
+}
+.stage .campaign-score { z-index: 5; }
+.ride-controls {
+  position: absolute;
+  z-index: 10;
+  top: 11%;
+  right: 3.125%;
+  display: flex;
+  gap: max(4px, .75cqw);
+}
+.ride-controls button {
+  display: grid;
+  place-items: center;
+  width: max(36px, 5cqw);
+  height: max(36px, 5cqw);
+  padding: 0;
+  font-size: max(10px, 1.6cqw);
+  touch-action: manipulation;
+}
+.ride-controls button:disabled { opacity: .5; cursor: default; }
+.pause-icon { width: .68em; height: .87em; border-inline: .20em solid currentColor; }
+#pause[aria-pressed="true"] .pause-icon {
+  width: 0;
+  height: 0;
+  border: .48em solid transparent;
+  border-left: .72em solid currentColor;
+  border-right: 0;
+}
+.fullscreen-icon {
+  width: 1em;
+  height: 1em;
+  border: .15em solid currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 69%, 31% 69%, 31% 100%, 69% 100%, 69% 69%, 100% 69%, 100% 31%, 69% 31%, 69% 0, 31% 0, 31% 31%, 0 31%);
+}
+.ride-controls :is(#pause, #fullscreen) { font-size: max(14px, 2.15cqw); }
+@media (pointer: coarse) {
+  .ride-controls button { min-width: 44px; min-height: 44px; }
+}
+.ride-paused, .audio-activation {
+  position: absolute;
+  z-index: 9;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1cqw 2cqw;
+}
+.ride-paused {
+  bottom: 17%;
+  margin: 0;
+  background: #070a07ed;
+  color: #e1efc9;
+  font: normal max(12px, 3cqw)/1.4 "Press Start 2P", ui-monospace, monospace;
+}
+.audio-activation { bottom: 13%; min-height: 36px; font-size: max(12px, 2cqw); }
+.stage .error { z-index: 9; }

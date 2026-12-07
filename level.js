@@ -30,6 +30,49 @@
   const bridge = { start: 50.16, ignitionStrike, ignite: ignitionStrike + .10, firstBeat: ignitionStrike, beat: .625, strike: 59.01 };
   bridge.gapStart = bridge.strike + .30;
   bridge.exit = bridge.gapStart + .30;
+  // Each trailing bay stays solid until the player has cleared it.
+  const bayCount = 1 + Math.floor((bridge.strike - bridge.firstBeat) / bridge.beat);
+  const bayEdge = i => bridge.start + (bridge.gapStart - bridge.start) * i / bayCount;
+  const bridgeSpans = Array.from({ length: bayCount }, (_, index) => {
+    const fall = bridge.firstBeat + (index + 2) * bridge.beat;
+    const start = bayEdge(index);
+    const end = bayEdge(index + 1);
+    return {
+      start, end, warn: index === 0 ? bridge.ignite : fall - bridge.beat * 1.3, fall, index,
+      ignition: index === 0 ? (start + end) / 2 : start,
+    };
+  });
+  bridgeSpans.push({ start: bridge.gapStart, end: bridge.exit, warn: bridge.strike - bridge.beat,
+    fall: bridge.strike, index: bayCount });
+
+  const runnerContacts = new WeakMap();
+  function bridgeRunnerContact(runner) {
+    if (runnerContacts.has(runner)) return runnerContacts.get(runner);
+    // Compare the runner's foot and the fire front in deck coordinates.
+    const speed = objectDistance(runner, runner.time - 1) / SPEED - 1;
+    let contact = null;
+    for (const span of bridgeSpans) {
+      const footAtWarn = runner.time + speed * (runner.time - span.warn) - 3 / SPEED;
+      const ignition = span.ignition ?? span.start;
+      const fireSpeed = (span.end - ignition) / (span.fall - span.warn);
+      const time = span.warn + (footAtWarn - ignition) / (speed + fireSpeed);
+      if (time >= span.warn && time < span.fall && (!contact || time < contact.time)) contact = { time, span };
+    }
+    runnerContacts.set(runner, contact);
+    return contact;
+  }
+  function bridgeRunnerScream(runner, time) {
+    const age = time - runner.igniteAt;
+    const remaining = runner.skeletonAt - time;
+    if (age < 0 || remaining <= 0) return null;
+    const progress = age / (runner.skeletonAt - runner.igniteAt);
+    return {
+      age,
+      pan: .96 * (2 * progress - 1),
+      gain: .64 * Math.min(1, age / .032, remaining / .065),
+    };
+  }
+
   bridge.strikes = [ignitionStrike, 51.53, 54.97, bridge.strike];
   bridge.crackleBeats = Array.from({ length: Math.ceil((bridge.strike - bridge.firstBeat) / bridge.beat) },
     (_, index) => bridge.firstBeat + index * bridge.beat)
@@ -302,8 +345,9 @@
     [43.09, "gopnik", 19], [44.59, "gopnik", 19],
     [48.715, "gopnik"], [49.715, "gopnik"],
 
-    // The bridge alternates three- and two-beat approaches, then leaves the broken span clear.
-    [51.465, "gopnik"], [53.34, "gopnik"], [54.59, "gopnik"], [56.465, "gopnik"], [57.715, "gopnik"],
+    // The burning runner doubles back. The next runner arrives one beat later to leave room for both jumps.
+    [51.465, "gopnik"], [53.34, "gopnik", undefined, "bridge-flare"], [55.215, "gopnik"],
+    [56.465, "gopnik"], [57.715, "gopnik", undefined, "bridge-feint"],
     [60.59, "gopnik"], [61.84, "gopnik"], [63.715, "gopnik"], [64.965, "barrier"],
     [66.215, "gopnik"], [67.06, "barrier"], [68.715, "gopnik"],
     [pigRide.start, "gopnik", 8, "pig-keeper"], [72.465, "gopnik", 8, "grandmother"],
@@ -318,18 +362,34 @@
     [89.09, "gopnik"], [89.965, "gopnik"],
   ];
 
-  function makeLevel(length = duration) {
-    const roadObjects = street.map(([time, kind, speed, variant]) => {
-      const look = stageAt(time);
+  function makeLevel(length = duration, { legacyBridge = false } = {}) {
+    const roadObjects = street.map(([mark, kind, speed, appearance]) => {
+      const look = stageAt(mark);
+      const time = legacyBridge && mark === 55.215 ? 54.59 : mark;
+      const variant = legacyBridge && look === "bridge" ? undefined : appearance;
       const waxAt = look === "village" ? pigRide.throws.find(throwCue => throwCue.target === time)?.hit : undefined;
       return {
         id: kind + "-street-" + time, time, kind, look, speed, variant,
         ...(look === "south" && variant === "jumper" ? { leap: southLeap } : {}),
+        ...(variant === "bridge-feint" ? { leap: { lead: .255, duration: .51, height: 46 } } : {}),
         waxAt: waxAt < villageAttack.strikes[0].at ? waxAt : undefined,
         y: streetHeight(terrain, time), followsStreet: kind === "gopnik",
         entryAt: kind === "gopnik" ? encounterEntry(time, look) : undefined,
       };
     });
+    const burningRunner = roadObjects.find(object => object.variant === "bridge-flare");
+    const ignition = burningRunner && bridgeRunnerContact(burningRunner);
+    let bridgeSprinter;
+    if (ignition) {
+      const fleeSpeed = 310;
+      const igniteAt = ignition.time;
+      const time = igniteAt - objectDistance(burningRunner, igniteAt) / fleeSpeed;
+      bridgeSprinter = {
+        ...burningRunner, id: burningRunner.id + "-return", time, igniteAt, skeletonAt: time + .155, burnoutAt: time + .46,
+        variant: "bridge-sprint", direction: 1, speed: fleeSpeed + SPEED, entryAt: undefined,
+      };
+      roadObjects.push(bridgeSprinter);
+    }
     const pickups = [
       { id: "nick-coin", kind: "coin", time: 19.58, y: streetHeight(terrain, 19.58) },
       ...olympusClouds.flatMap(cloud => cloud.coins.map(time => ({
@@ -353,13 +413,13 @@
       foundry.bombs.filter(bomb => !bomb.giant), ending.encounters);
     return {
       duration: length, terrain, objects: objects.sort((a,b) => a.time - b.time),
-      bridge, collapse, southStart, southExit, football, foundry, ending, gaps, blastAt, pigRide, villageAttack, jungleCombat,
+      bridge, bridgeSprinter, collapse, southStart, southExit, football, foundry, ending, gaps, blastAt, pigRide, villageAttack, jungleCombat,
       actionSounds, checkpoints, jumpBeat: .625, platforms: [...detourPlatforms, ...olympusClouds],
     };
   }
 
   root.FirstLevel = {
-    roadEncounterVisible, encounterDistance,
+    roadEncounterVisible, encounterDistance, bridgeSpans, bridgeRunnerContact, bridgeRunnerScream,
     makeLevel, duration, lightning, lightningAt, syncAccentTime, emergencyTraffic, stageAt, monumentCue, jungleCombat, specterBeats, bridge, blastAt, villageAttack, storyCues, storyTransitions, transitionAt, castleStairs,
     collapse, southExit, football, foundry, ending, southStart, courtyard, droneCrash: { ...droneCrash, x: impactX },
     reversals: [52.20, 54.72, 57.20, ending.rewind],

@@ -1368,6 +1368,137 @@
       }
     }
 
+    function sprintFlames(x, y, age, heat) {
+      ctx.save();
+      ctx.globalAlpha = heat;
+      for (const [i, [dx, dy]] of [[-5, -12], [-2, -18], [2, -8]].entries()) {
+        const flicker = Math.floor(age * 21 + i * 2) % 5;
+        const left = Math.round(x + dx);
+        const base = Math.round(y + dy);
+        polygon([[left + 5, base + 2], [left - 4, base + 2], [left - 8 - flicker, base - 4],
+          [left - 5, base - 4], [left - 10 - flicker, base - 13], [left - 2, base - 10],
+          [left + 2, base - 13 + flicker], [left + 6, base - 4]], "#e95527");
+        polygon([[left + 4, base], [left - 3, base], [left - 7 - flicker, base - 8],
+          [left - 1, base - 5], [left + 1, base - 9 + flicker], [left + 4, base - 4]], "#ff9d39");
+        rect(left - 1, base - 3, 5, 2, "#ffe29a");
+      }
+      for (let i = 0; i < 9; i++) {
+        const drift = (age * 103 + i * 7) % 42;
+        rect(x - drift, y - 10 - (i * 13 % 15) - drift * .30, i % 3 ? 2 : 3, 1, i % 2 ? "#fe7935" : "#ffd16d");
+      }
+      ctx.restore();
+    }
+
+    function sprintSkeleton(x, y, step) {
+      const swing = 2 * Math.PI * step / frames.run.length;
+      const stride = 6 * Math.sin(swing);
+      const nearLift = 4 * Math.max(0, Math.cos(swing));
+      const farLift = 4 * Math.max(0, -Math.cos(swing));
+      const ivory = "#ffeece";
+      const shadow = "#bb9e86";
+      function bone(x1, y1, x2, y2, color) {
+        const steps = Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)));
+        for (let i = 0; i <= steps; i++) {
+          const t = steps ? i / steps : 0;
+          rect(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 1, 1, color);
+        }
+      }
+
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y - Math.abs(Math.sin(swing))));
+      bone(0, -9, -1 - stride * .65, -5 - farLift, shadow);
+      bone(-1 - stride * .65, -5 - farLift, -stride, -farLift, shadow);
+      bone(1, -19, 2 + stride * .55, -14, shadow);
+      bone(2 + stride * .55, -14, 6 + stride * .55, -16, shadow);
+      bone(-1, -10, 2, -21, ivory);
+      rect(-3, -11, 6, 2, shadow);
+      for (let i = 0; i < 3; i++) rect(i - 2, -18 + i * 2, 7 - i, 1, ivory);
+      bone(1, -9, 2 + stride * .65, -5 - nearLift, ivory);
+      bone(2 + stride * .65, -5 - nearLift, stride, -nearLift, ivory);
+      rect(stride, -nearLift, 3, 1, ivory);
+      bone(2, -19, -1 - stride * .55, -14, ivory);
+      bone(-1 - stride * .55, -14, 3 - stride * .55, -16, ivory);
+      rect(2, -28, 5, 7, ivory);
+      rect(7, -26, 2, 4, ivory);
+      rect(5, -22, 3, 2, shadow);
+      rect(6, -26, 2, 2, "#2a2733");
+      rect(7, -23, 1, 1, "#2a2733");
+      ctx.restore();
+    }
+
+    function sprintBurst(x, y, elapsed) {
+      const colors = ["#b2a5a2", "#e0cdc0", "#928793", "#c5b9b5"];
+      const centerY = y - 13;
+      ctx.save();
+      if (elapsed < .15) {
+        const radius = 11 + Math.floor(105 * elapsed);
+        const height = 11 + Math.floor(45 * elapsed);
+        ctx.globalAlpha = (1 - elapsed / .15) ** .8;
+        rect(x - radius, centerY - 4, radius * 2, 8, "#e65c32");
+        rect(x - radius * .72, centerY - height * .64, radius * 1.44, height * 1.28, "#fb873b");
+        rect(x - radius * .46, centerY - height, radius * .92, height * 2, "#fba343");
+        rect(x - radius * .33, centerY - height * .67, radius * .66, height * 1.34, "#ffe4a0");
+        rect(x - radius - 4, centerY - height + 1, 4, 2, "#ffba62");
+        rect(x + radius + 1, centerY + height * .5, 5, 2, "#ffba62");
+      }
+      for (let i = 0; i < 34; i++) {
+        const age = elapsed - (i * 11 % 31) / 800;
+        const life = .34 + (i * 13 % 31) / 100;
+        if (age < 0 || age >= life) continue;
+        const kick = ((i * 11 % 29) - 12) * (1 - Math.exp(-17 * age));
+        const px = x + (i * 5 % 13) - 6 + kick + (24 + i * 19 % 65) * age + 39 * age * age;
+        const py = centerY + (i * 17 % 19) - 9 - (12 + i * 11 % 27) * age + 2 * Math.sin(i + age * 10);
+        ctx.globalAlpha = .88 * (1 - age / life) ** 1.15;
+        const grain = age < .19 && i % 3 !== 1 ? 2 : 1;
+        const color = age < .13 && i % 3 === 0 ? "#ffc172" : colors[i % colors.length];
+        rect(px, py, age > .16 && i % 5 === 0 ? 4 : grain, grain, color);
+      }
+      ctx.restore();
+    }
+
+    function bridgeSprint(object, x, y, time) {
+      if (time >= object.burnoutAt) {
+        sprintBurst(x, y, time - object.burnoutAt);
+        return;
+      }
+      const age = time - object.igniteAt;
+      const step = age * 22;
+      const bones = Math.max(0, 1 - Math.max(0, object.skeletonAt - time) / .12);
+      if (bones < 1) {
+        sprintFlames(x, y, age, .94 * (1 - bones));
+        ctx.save();
+        ctx.globalAlpha = 1 - bones;
+        ctx.filter = "sepia(.58) saturate(1.8) brightness(1.25)";
+        drawFighter(art.gopnik, x, y, frames.run[Math.floor(step) % frames.run.length]);
+        ctx.restore();
+      }
+      if (bones > 0) {
+        ctx.save();
+        ctx.globalAlpha = bones;
+        sprintSkeleton(x, y, step);
+        ctx.restore();
+      }
+    }
+
+    function bridgeFeint(object, x, y, time, floorY) {
+      const takeoff = object.time - object.leap.lead;
+      if (time < takeoff - .10 || time >= takeoff + object.leap.duration) {
+        streetFighter(x, y, time, object.time);
+        return;
+      }
+      rect(x - 7, floorY - 1, 14, 2, "#292630");
+      const descending = time >= takeoff + object.leap.duration / 2;
+      if (time < takeoff) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(1.12, .78);
+        drawFighter(art.gopnik, 0, 0, frames.jump[0], true);
+        ctx.restore();
+      } else {
+        drawFighter(art.gopnik, x, y, frames.jump[Number(descending)], true);
+      }
+    }
+
     function shoreRunners(chart, time, actorX) {
       const { exit } = root.FirstLevel.bridge;
       for (const [i, start] of [exit + .15, exit + .68].entries()) {
@@ -1533,6 +1664,7 @@
         if (object.look === "jungle" || object.look === "olympus") scenes.fighter(object.look, x, y, time);
         else if (object.look === "castle") gothic.zombie(x, y, time);
         else if (object.look === "village") villageFighter(object, x, y, time);
+        else if (object.variant === "bridge-feint") bridgeFeint(object, x, y, time, floorY);
         else if (root.ChorusScenes.mobileFighter(object.look)) chorus.fighter(object.look, x, y, time, false, floorY);
         else streetFighter(x, y, time, object.time);
       } else if (object.kind === "double") {
@@ -1805,11 +1937,22 @@
 
       for (const object of chart.objects) {
         if (object.look === "factory" || object.look === "burningCity") continue;
-        if (object.look === "bridge" && object.kind === "gopnik" && time >= object.time) {
-          const contact = root.ChorusScenes.bridgeRunnerContact(object);
-          if (contact && time >= contact.time) {
-            burningRunner(object, contact, time, actorX, chart);
+        if (object.look === "bridge" && object.kind === "gopnik") {
+          if (object.variant === "bridge-sprint") {
+            if (stage === "bridge" && time >= object.igniteAt && time < object.burnoutAt + .68) {
+              const poseTime = Math.min(time, object.burnoutAt);
+              const x = actorX + objectDistance(object, poseTime);
+              const y = objectHeight(object, poseTime, chart.terrain);
+              bridgeSprint(object, x, y, time);
+            }
             continue;
+          }
+          if (time >= object.time) {
+            const contact = root.FirstLevel.bridgeRunnerContact(object);
+            if (contact && time >= contact.time) {
+              if (object.variant !== "bridge-flare") burningRunner(object, contact, time, actorX, chart);
+              continue;
+            }
           }
         }
         if (!root.FirstLevel.roadEncounterVisible(object, stage) || time >= chart.ending.start) continue;

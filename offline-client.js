@@ -9,6 +9,7 @@
   }
 
   let ready = false;
+  let gameplayReady = false;
   let registration;
   let running = false;
   let timer;
@@ -51,7 +52,7 @@
   }
 
   async function register() {
-    if (ready || running || !navigator.onLine) return;
+    if (!gameplayReady || ready || running || !navigator.onLine) return;
     running = true;
     try {
       if (!registration) {
@@ -92,8 +93,11 @@
     void register();
   });
   askController();
-  if (navigator.onLine) {
-    show("Скачиваем игру для офлайна…");
-    void register();
-  } else waitForConnection();
+  window.addEventListener("gameplay-ready", () => {
+    gameplayReady = true;
+    if (navigator.onLine && !ready) {
+      show("Скачиваем игру для офлайна…");
+      void register();
+    } else if (!navigator.onLine) waitForConnection();
+  }, { once: true });
 })();

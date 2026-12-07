@@ -409,7 +409,7 @@
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
-        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=playtest-taps')), 1700);
+        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=white-walls')), 1700);
         return;
       }
       elements.replay.focus();

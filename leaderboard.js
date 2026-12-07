@@ -40,6 +40,9 @@
   let relay;
   let relayPreferred = false;
   let relayRequestId = 0;
+  let getawayVerified = false;
+  let verificationPending = false;
+  let versionCheck;
 
   function read(key) {
     try { return JSON.parse(localStorage.getItem(prefix + key)); } catch { return null; }
@@ -129,6 +132,14 @@
     finally { clearTimeout(timeout); }
   }
 
+  async function canVerify(proof) {
+    if (getawayVerified || !proof.bridge && !proof.chapter4?.some(attempt => attempt.model)) return true;
+    versionCheck ??= send("scores?rules=1").then(response => response.json())
+      .then(result => (getawayVerified = result.getaway === true))
+      .finally(() => { versionCheck = undefined; });
+    return versionCheck;
+  }
+
   function remove(key) {
     localStorage.removeItem(prefix + key);
   }
@@ -137,6 +148,7 @@
     if (!entries("score").length) return "";
     if (sendingScore) return "Отправляем результат…";
     if (!navigator.onLine) return "Результат на устройстве. Отправим при подключении.";
+    if (verificationPending) return "Результат сохранён на устройстве. Сервер рекордов ещё обновляется.";
     return deliveryError || "Результат на устройстве. Ждём подтверждения сервера.";
   }
 
@@ -149,10 +161,16 @@
     sendingScore = true;
     if (screen) renderBoard();
     let wait = 1500;
+    verificationPending = false;
     try {
       for (const key of keys) {
         const score = read(key);
         if (!score) continue;
+        if (!await canVerify(score)) {
+          verificationPending = true;
+          wait = 60_000;
+          continue;
+        }
         const response = await send("scores", score);
         const result = await response.json().catch(() => ({}));
         const saved = response.ok && result.saved === true;
@@ -281,7 +299,8 @@
     if (action === "clear" || action === "death" || action === "exit") {
       session.finish = { level, time, zone, attempt: chapter.attempt };
     }
-    if (action === "death" && chapter.lastHit) ({ time, zone, cause } = chapter.lastHit);
+    if (action === "death" && chapter.lastHit && !cause) ({ time, zone, cause } = chapter.lastHit);
+    if (action === "result") session.resultRecorded = true;
     record(kind, time, cause, value, zone, chapter.attempt);
   }
 
@@ -394,7 +413,7 @@
     retryButton.hidden = !screen.failed && !screen.placeFailed && !pending;
     retryButton.disabled = sendingScore;
     retryButton.textContent = pending ? "Повторить отправку" : "Повторить";
-    if (recoverLink) recoverLink.hidden = !pending || !deliveryError || sendingScore;
+    if (recoverLink) recoverLink.hidden = !pending || !deliveryError || sendingScore || verificationPending;
     moreButton.hidden = !screen.more;
     moreButton.disabled = screen.loading && !screen.snapshot;
     message.textContent = pending || screen.feedback || (screen.snapshot ? "Копия таблицы. Новые рекорды появятся с задержкой."
@@ -469,6 +488,7 @@
     const runId = current.personal?.runId;
     renderBoard();
     try {
+      if (current.proposal && !await canVerify(current.proposal.proof)) return;
       const response = current.proposal ? await send("scores?preview=1", current.proposal.proof)
         : await send("scores?run=" + encodeURIComponent(runId));
       if (!response.ok) throw new Error("Place unavailable");
@@ -511,7 +531,10 @@
     let proposal;
     if (session?.attempts.length) {
       const { runId, attempts, chapter2, chapter3, chapter4 } = session;
-      proposal = { score: currentScore(5, 0), proof: { runId, version, dungeon: 6, attempts, chapter2, chapter3, chapter4 } };
+      const bridge = attempts.some(({ end }) => end / 120 >= (window.FirstLevel?.bridge?.start ?? Infinity));
+      proposal = { score: currentScore(5, 0), proof: {
+        runId, version, dungeon: 6, attempts, chapter2, chapter3, chapter4, ...(bridge && { bridge: "kamikaze" }),
+      } };
       if (session.finish && !session.resultRecorded) {
         const { level, time, zone, attempt } = session.finish;
         const outcome = heading === "Game Clear" ? "completed" : heading === "Game Over" ? "game_over" : "exit";

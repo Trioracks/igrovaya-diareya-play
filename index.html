@@ -4,22 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Годы на бис · Игровая Диарея</title>
-  <link rel="stylesheet" href="game.css?v=campaign-score-2">
+  <link rel="stylesheet" href="game.css?v=white-walls">
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
   <link rel="stylesheet" href="game-continue.css?v=unlock-return">
   <link rel="stylesheet" href="campaign-score.css">
   <link rel="stylesheet" href="game-viewport.css?v=mobile-fit">
   <link rel="stylesheet" href="menu-preview.css?v=mobile-fit">
-  <script defer src="game-core.js?v=playtest-taps"></script>
+  <script defer src="game-core.js?v=white-walls"></script>
   <script defer src="campaign-score.js?v=tap-timing"></script>
-  <script defer src="level.js?v=playtest-taps"></script>
+  <script defer src="level.js?v=white-walls"></script>
   <script defer src="ranked-run.js?v=campaign-score-2"></script>
-  <script defer src="offline-files.js?v=efim-tap"></script>
-  <script defer src="offline-client.js"></script>
+  <script defer src="offline-files.js?v=white-walls"></script>
+  <script defer src="offline-client.js?v=white-walls"></script>
   <script defer src="leaderboard-config.js"></script>
-  <script defer src="leaderboard.js?v=efim-tap"></script>
+  <script defer src="leaderboard.js?v=white-walls"></script>
   <script defer src="game-scenes.js?v=performance"></script>
-  <script defer src="game-chorus-scenes.js"></script>
+  <script defer src="game-chorus-scenes.js?v=white-walls"></script>
   <script defer src="game-village-ride.js"></script>
   <script defer src="game-backgammon.js"></script>
   <script defer src="game-city-shops.js"></script>
@@ -33,13 +33,14 @@
   <script defer src="game-football.js"></script>
   <script defer src="game-factory.js"></script>
   <script defer src="game-pumpkin-city.js"></script>
-  <script defer src="game-foundry-audio.js"></script>
-  <script defer src="game-view.js?v=performance"></script>
+  <script defer src="game-foundry-audio.js?v=white-walls"></script>
+  <script defer src="game-view.js?v=white-walls"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
-  <script defer src="game-opening.js?v=lift-hud"></script>
+  <script defer src="game-assets.js"></script>
+  <script defer src="game-opening.js?v=white-walls"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="game-viewport.js?v=unlock-return"></script>
-  <script defer src="game.js?v=efim-tap"></script>
+  <script defer src="game.js?v=white-walls"></script>
 </head>
 <body>
   <main class="game-shell">
@@ -59,7 +60,8 @@
 
       <div class="opening" id="intro">
         <section class="overlay cover" aria-label="Загрузка игры">
-          <button class="opening-button launch-button" id="launch" type="button" disabled>Запустить</button>
+          <button class="opening-button launch-button" id="launch" type="button" aria-describedby="launch-progress" disabled>Запустить</button>
+          <progress id="launch-progress" class="launch-progress" aria-label="Загрузка интро и меню" value="0" max="100"></progress>
           <div class="loading-meter" id="loading" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></div>
         </section>
 
@@ -77,6 +79,7 @@
             <a class="opening-button" href="https://band.link/gIP9t" target="_blank" rel="noopener noreferrer">Релиз</a>
             <a class="opening-button" href="https://t.me/platagoblina" target="_blank" rel="noopener noreferrer">Телеграм</a>
           </nav>
+          <p class="scene-loading" id="scene-loading" role="status" hidden>Загрузка вступления…</p>
           <p id="offline-status" role="status"></p>
           <p id="leaderboard-status" class="menu-status" role="status"></p>
         </section>
@@ -87,9 +90,9 @@
         <div class="cutscene-content">
           <div class="villain-portrait">
             <div class="villain-face" data-pose="idle">
-              <img src="assets/opening-villain.png" alt="Ухмыляющийся злодей">
-              <img class="villain-blink" src="assets/opening-villain-blink.png" alt="">
-              <img class="villain-laugh" src="assets/opening-villain-laugh.png" alt="">
+              <img data-src="assets/opening-villain.png" alt="Ухмыляющийся злодей">
+              <img class="villain-blink" data-src="assets/opening-villain-blink.png" alt="">
+              <img class="villain-laugh" data-src="assets/opening-villain-laugh.png" alt="">
             </div>
           </div>
           <div class="interlude-art" role="img" hidden>
@@ -114,6 +117,8 @@
           <p>Уровень 1</p>
           <h2>Годы на бис</h2>
         </div>
+        <p class="level-loading" id="level-loading" role="status" hidden>Загрузка уровня…</p>
+        <button class="opening-button level-loading" id="level-play" type="button" hidden>Играть</button>
       </section>
 
       <div class="victory-banner level-title-text" id="victory-banner" role="status" hidden>
@@ -233,7 +238,7 @@
       <feComposite in="SourceGraphic" in2="matte" operator="in"/>
     </filter>
   </svg>
-  <audio id="song" src="assets/track.mp3" preload="metadata" crossorigin="anonymous"></audio>
+  <audio id="song" src="assets/track.mp3" preload="none" crossorigin="anonymous"></audio>
 </body>
 </html>
 

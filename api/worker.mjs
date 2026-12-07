@@ -127,6 +127,7 @@ async function route(request, env, reply) {
   if (path === "/records/submit" && request.method === "POST") return submitFromPage(request, env, reply);
   const scores = path === "/api/scores";
   if (request.method === "GET" && (scores || path === "/records")) {
+    if (scores && searchParams.get("rules") === "1") return reply(200, { getaway: true });
     const runId = scores && searchParams.get("run");
     if (runId) {
       if (!uuid.test(runId)) return reply(400, { error: "Invalid run" });
@@ -167,7 +168,8 @@ async function route(request, env, reply) {
           : body.dungeon !== undefined && body.dungeon !== 2) ||
         !Array.isArray(body.attempts) || body.attempts.length < 1 || body.attempts.length > 4 ||
         !body.attempts.every(validAttempt)) return reply(400, { error: "Invalid result" });
-    const first = replayChapter1(body.attempts, campaign);
+    if (body.bridge !== undefined && body.bridge !== "kamikaze") return reply(400, { error: "Invalid bridge version" });
+    const first = replayChapter1(body.attempts, campaign, body.bridge === "kamikaze");
     const second = replayChapter2(body.chapter2 === undefined ? [] : body.chapter2, campaign, tapRules);
     const third = replayChapter3(body.chapter3 === undefined ? [] : body.chapter3, body.dungeon, campaign, tapRules);
     const fourth = campaign ? replayChapter4(body.chapter4 === undefined ? [] : body.chapter4) : { score: 0 };

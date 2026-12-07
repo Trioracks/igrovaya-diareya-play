@@ -185,3 +185,30 @@ test("the game shows the same-origin table while the live request cannot connect
   element("#more-leaderboard").listeners.click();
   assert.equal(rows.length, 11);
 });
+
+
+test("new getaway records stay queued until the leaderboard can verify them", async () => {
+  const runId = "fe29ac4b-b534-4e98-b9e0-c3bbca29719e";
+  const key = "igrovaya.leaderboard.score." + runId;
+  const record = { runId, name: "КОБА", bridge: "kamikaze" };
+  const storage = { [key]: JSON.stringify(record) };
+  let updated = false;
+  let submissions = 0;
+  const { element, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") return Response.json(updated ? { getaway: true } : { scores: [] });
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions++;
+      assert.deepEqual(JSON.parse(options.body), record);
+      return Response.json({ saved: true, score: 100, place: 2 });
+    }
+    return Response.json({ scores: [], more: false });
+  }, storage);
+  assert.equal(submissions, 0);
+  assert.ok(storage[key]);
+  assert.match(element("#leaderboard-message").textContent, /сервер рекордов ещё обновляется/i);
+  updated = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(submissions, 1);
+  assert.equal(storage[key], undefined);
+});

@@ -16,41 +16,61 @@
   let tapeStop = window.GameTapeStop.create(song);
   const { makeLevel, droneCrash, emergencyTraffic, lightning, bridge, jungleCombat, storyCues, storyTransitions } = window.FirstLevel;
   const { createRun, createSongClock, RESPAWN_GUARD } = window.RunnerCore;
+  const { audio, loadAudio, loadAll } = window.GameAssets;
   const leaderboard = window.GameLeaderboard;
   const clock = createSongClock();
   let waitingForAudio = false;
   const sounds = {};
   const sirens = new Map();
   const sirenGain = { ambulance: .36, firetruck: .29, police: .40 };
-  function preloadEffects() {
+  async function prepareEffects() {
     for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "checkpoint", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
       "village-laser", "village-flame", "village-hoop-drop", "hoop-bonus", "road-break",
       "police-blast", "rocket-fire", "rocket-hit", "boss-slam", "finish-spin", "stage-victory"]) {
-      const sound = new Audio();
-      sound.crossOrigin = "anonymous";
-      sound.src = "assets/" + name + ".wav";
-      sound.preload = "auto";
-      sounds[name] = sound;
+      sounds[name] ??= audio("assets/" + name + ".wav");
     }
-    for (const {kind} of emergencyTraffic) {
-      const audio = new Audio();
-      audio.crossOrigin = "anonymous";
-      audio.src = "assets/siren-" + kind + ".wav";
-      audio.volume = sirenGain[kind];
-      sirens.set(kind, audio);
+    sounds["bridge-scream"] ??= audio("assets/chuma-sfx-kamikaze-scream.wav");
+    sounds["bridge-blast"] ??= audio("assets/chuma-sfx-blast.wav");
+    for (const [kind, volume] of Object.entries(sirenGain)) {
+      if (sirens.has(kind)) continue;
+      const media = audio("assets/siren-" + kind + ".wav");
+      media.volume = volume;
+      sirens.set(kind, media);
     }
+    await loadAll([...Object.values(sounds), ...sirens.values()].map(media => () => loadAudio(media)));
   }
+
   let activeSiren;
   const foundryAudio = window.FoundryAudio.create();
   const activeActionSounds = new Set();
 
   function stopSceneSounds() {
     foundryAudio.stop();
+    sounds["bridge-scream"]?.pause();
+    sounds["bridge-blast"]?.pause();
     for (const voice of activeActionSounds) voice.pause();
     activeActionSounds.clear();
   }
 
-  let view;
+  let view, levelLoad, bridgeAudio;
+  const levelPlay = document.querySelector("#level-play");
+  function prepareLevel() {
+    levelLoad ??= Promise.all([
+      window.RunnerView.loadArt(),
+      prepareEffects(),
+      foundryAudio.prepare(),
+      loadAudio(song),
+    ]).then(([art]) => {
+      view = window.RunnerView.createView(ui.world, art);
+      render();
+      window.dispatchEvent(new Event("gameplay-ready"));
+    }).catch(error => {
+      levelLoad = null;
+      throw error;
+    });
+    return levelLoad;
+  }
+
   let chart = makeLevel();
   let run = createRun(chart);
   let phase = "ready";
@@ -350,9 +370,59 @@
     if (song.volume !== musicVolume) song.volume = musicVolume;
   }
 
+  function resumeBridgeAudio() {
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    if (!bridgeAudio && Context?.prototype.createStereoPanner) {
+      const context = new Context();
+      const panner = context.createStereoPanner();
+      const gain = context.createGain();
+      panner.connect(context.destination);
+      gain.connect(panner);
+      for (const name of ["bridge-scream", "bridge-blast"]) {
+        context.createMediaElementSource(sounds[name]).connect(gain);
+      }
+      bridgeAudio = { context, panner, gain };
+    }
+    bridgeAudio?.context.resume().catch(() => {});
+  }
+
+  function playBridgeSounds(previous, time) {
+    const runner = chart.bridgeSprinter;
+    if (!runner || !effectsOn || waitingForAudio || time < runner.igniteAt || previous > runner.burnoutAt) return;
+    const scream = sounds["bridge-scream"];
+    const cue = firstLevel.bridgeRunnerScream(runner, time);
+    if (!cue) scream.pause();
+    const blast = previous < runner.burnoutAt && time >= runner.burnoutAt && time - runner.burnoutAt < .13;
+    if (!cue && !blast) return;
+
+    const voice = cue ? scream : sounds["bridge-blast"];
+    const level = cue?.gain ?? .52;
+    const pan = cue?.pan ?? .86;
+    if (bridgeAudio) {
+      const { context, panner, gain } = bridgeAudio;
+      const now = context.currentTime;
+      if (voice.paused) {
+        panner.pan.cancelScheduledValues(now);
+        gain.gain.cancelScheduledValues(now);
+        panner.pan.setValueAtTime(pan, now);
+        gain.gain.setValueAtTime(level, now);
+      } else {
+        panner.pan.setTargetAtTime(pan, now, .008);
+        gain.gain.setTargetAtTime(level, now, .008);
+      }
+    } else {
+      voice.volume = level;
+    }
+    if (!voice.paused) return;
+    voice.playbackRate = song.playbackRate;
+    voice.currentTime = cue?.age ?? 0;
+    voice.play().catch(() => {});
+  }
+
   function playSoundCues(previous) {
     const time = run.state.time;
     foundryAudio.advance(previous, time, chart, effectsOn && !waitingForAudio);
+    playBridgeSounds(previous, time);
     const actionGrace = .25 * Math.max(1, song.playbackRate);
     for (const [cues, grace] of [[chart.ending.sounds, .16], [chart.actionSounds, actionGrace]]) {
       for (const cue of cues) {
@@ -449,9 +519,17 @@
       run = window.RankedRun.create(chart, checkpoint, true);
       song.currentTime = run.state.time;
       lifeAward = null;
+      levelPlay.hidden = true;
+      resumeBridgeAudio();
       await song.play();
       beginFrames();
-    } catch {
+    } catch (error) {
+      if (phase === "level-title" && error.name === "NotAllowedError") {
+        ui["level-title"].style.setProperty("--shade", "0");
+        levelPlay.hidden = false;
+        levelPlay.focus({ preventScroll: true });
+        return;
+      }
       opening.enterMenu();
       showError("Не удалось запустить музыку. Нажмите «Новая игра» ещё раз.");
       ui.start.focus({ preventScroll: true });
@@ -481,6 +559,7 @@
     if (phase !== "paused" || busy) return;
     busy = true;
     try {
+      resumeBridgeAudio();
       await song.play();
       beginFrames();
     } catch {
@@ -503,7 +582,10 @@
     if (run.state.phase !== "running" || run.state.lives === 0) finish();
   }
 
-  const opening = window.GameOpening.create({ setPhase: displayPhase, onRun: startNewRun, reducedMotion });
+  const opening = window.GameOpening.create({
+    setPhase: displayPhase, onRun: startNewRun, prepareLevel, onError: showError, reducedMotion,
+  });
+  levelPlay.addEventListener("click", () => void startRun());
   const volumeButton = document.querySelector("#opening-volume");
   const volumeValue = document.querySelector("#opening-volume-value");
   const recordsButton = document.querySelector("#open-leaderboard");
@@ -635,27 +717,39 @@
   }
   listenToRunnerTrack();
 
+  const launchProgress = document.querySelector("#launch-progress");
+  let bootReady = false;
+  function setLaunchProgress(percent) {
+    launchProgress.value = percent;
+    ui.launch.style.setProperty("--launch-fill", percent + "%");
+  }
+  async function prepareBoot() {
+    ui.launch.disabled = true;
+    ui.launch.textContent = "Запустить";
+    ui.error.hidden = true;
+    setLaunchProgress(0);
+    try {
+      await opening.prepareBoot(setLaunchProgress);
+      opening.setProgress(100);
+      bootReady = true;
+    } catch {
+      ui.launch.textContent = "Повторить";
+      showError("Интро не загрузилось. Проверьте соединение и попробуйте ещё раз.");
+    } finally {
+      ui.launch.disabled = false;
+    }
+  }
   ui.launch.addEventListener("click", () => {
+    if (!bootReady) {
+      void prepareBoot();
+      return;
+    }
     ui.launch.hidden = true;
+    launchProgress.hidden = true;
     ui.loading.hidden = false;
     displayPhase("loading");
     opening.startBoot();
     window.GameViewport.enterFullscreen();
-  }, { once: true });
-  ui.launch.disabled = false;
-  Promise.all([
-    window.RunnerView.loadArt(percent => opening.setProgress(Math.min(percent, 99))),
-    document.querySelector(".opening-cast").decode(),
-    ...Array.from(document.querySelectorAll(".villain-portrait img"), image => image.decode()),
-  ]).then(([art]) => {
-    view = window.RunnerView.createView(ui.world, art);
-    preloadEffects();
-    render();
-    opening.setProgress(100);
-  }).catch(() => {
-    opening.cancelBoot();
-    ui.launch.hidden = true;
-    ui.loading.hidden = true;
-    showError("Файлы игрового экрана не открылись.");
   });
+  void prepareBoot();
 })();

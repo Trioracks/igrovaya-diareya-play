@@ -30,20 +30,8 @@
     (monumentCue.arrival - time + (actorX - HERO_X) / SPEED) * roadsideSpeed);
   const roadMix = time => ease((time - roadStart) / (roadEnd - roadStart));
 
-  // The fire eats a bay per beat. Each trailing bay stays solid until the runner has cleared it.
-  const bayCount = 1 + Math.floor((bridge.strike - bridge.firstBeat) / bridge.beat);
-  const bayEdge = i => bridge.start + (bridge.gapStart - bridge.start) * i / bayCount;
-  const bridgeSpans = Array.from({ length: bayCount }, (_, i) => {
-    const fall = bridge.firstBeat + (i + 2) * bridge.beat;
-    return {
-      start: bayEdge(i), end: i === bayCount - 1 ? bridge.gapStart : bayEdge(i + 1),
-      warn: i === 0 ? bridge.ignite : fall - bridge.beat * 1.3, fall, index: i,
-      ignition: i === 0 ? (bayEdge(0) + bayEdge(1)) / 2 : bayEdge(i),
-    };
-  });
-  // Lightning takes the exit bay down in front of the runner.
-  bridgeSpans.push({ start: bridge.gapStart, end: bridge.exit, warn: bridge.strike - bridge.beat,
-    fall: bridge.strike, index: bayCount });
+  const { bridgeSpans } = root.FirstLevel;
+  const bayCount = bridgeSpans.length - 1;
   const bridgeRunout = { start: bridgeSpans.find(span => span.fall > bridge.strike).start, end: bridge.gapStart, index: bayCount + 1 };
 
   function bridgeSurface(time) {
@@ -77,23 +65,6 @@
 
   function bridgeCollapseCues(previous, time) {
     return bridgeSpans.filter(span => span.fall <= bridge.strike && previous < span.fall && span.fall <= time && time - span.fall <= .24);
-  }
-
-  // Both positions are measured along the deck in song seconds, independent of the camera.
-  const runnerContacts = new WeakMap();
-  function bridgeRunnerContact(runner) {
-    if (runnerContacts.has(runner)) return runnerContacts.get(runner);
-    const speed = root.RunnerCore.objectDistance(runner, runner.time - 1) / SPEED - 1;
-    let contact = null;
-    for (const span of bridgeSpans) {
-      const footAtWarn = runner.time + speed * (runner.time - span.warn) - 3 / SPEED;
-      const ignition = span.ignition ?? span.start;
-      const fireSpeed = (span.end - ignition) / (span.fall - span.warn);
-      const time = span.warn + (footAtWarn - ignition) / (speed + fireSpeed);
-      if (time >= span.warn && time < span.fall && (!contact || time < contact.time)) contact = { time, span };
-    }
-    runnerContacts.set(runner, contact);
-    return contact;
   }
 
   function cameraX(time) {
@@ -794,5 +765,5 @@
       firecracker, villageLaser, villageDistortion };
   }
 
-  root.ChorusScenes = { create, imageFiles, cameraX, monumentStrikeX: (time, actorX) => villageLeft(time, actorX) + monumentHeadX, sceneryTime, bridgeSurface, bridgeSpans, bridgeRunout, bridgeOpenings, bridgeCollapseCues, bridgeFireFront, bridgeStrikeTarget, bridgeRunnerContact, roadMix, roadStart, roadEnd, mobileFighter: stage => ["castle", "village", "south"].includes(stage) };
+  root.ChorusScenes = { create, imageFiles, cameraX, monumentStrikeX: (time, actorX) => villageLeft(time, actorX) + monumentHeadX, sceneryTime, bridgeSurface, bridgeSpans, bridgeRunout, bridgeOpenings, bridgeCollapseCues, bridgeFireFront, bridgeStrikeTarget, roadMix, roadStart, roadEnd, mobileFighter: stage => ["castle", "village", "south"].includes(stage) };
 })(globalThis);

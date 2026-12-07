@@ -9,9 +9,10 @@ import { legacyDungeon } from "./legacy-dungeon/model.mjs";
 import { legacyEfim } from "./legacy-dungeon/efim-v3.mjs";
 import "../level3/core.js";
 import "../level3/chart.js";
-import "../level4/ride.js";
+import legacyGetaway from "./legacy-getaway.js";
+import getaway from "../level4/ride-result.js";
 
-const { RankedRun, ChumaLevel, ChumaPerfect, ChumaKobaCues, Level3Core, Level3Chart, Level4Ride, CampaignScore } = globalThis;
+const { RankedRun, ChumaLevel, ChumaPerfect, ChumaKobaCues, Level3Core, Level3Chart, CampaignScore } = globalThis;
 const previousEvents = [...Level3Chart.events.filter(event => event.section !== "efim"), ...legacyEfim];
 const previousDungeonChart = {
   ...Level3Chart, events: previousEvents.map(event => event.pursuitBurst ? Level3Chart.previousWall : event),
@@ -49,8 +50,8 @@ function progressAt(time, marks, cleared) {
   return Math.min(99, Math.floor(100 * segments / (marks.length - 1) + 1e-8));
 }
 
-export function replayChapter1(attempts, campaignScoring = false) {
-  const chart = globalThis.FirstLevel.makeLevel();
+export function replayChapter1(attempts, campaignScoring = false, newBridge = false) {
+  const chart = globalThis.FirstLevel.makeLevel(undefined, { legacyBridge: !newBridge });
   const { collapse, football, ending } = chart;
   const cutscenes = [[collapse.start, collapse.landing], [football.tackle + .12, football.end], [ending.portal, ending.protest]];
   const marks = [0, ...chart.checkpoints.map(mark => mark.time), chart.duration];
@@ -205,14 +206,17 @@ export function replayChapter3(attempts, dungeon = 1, campaignScoring = false, t
 }
 
 export function replayChapter4(attempts) {
-  return replayAttempts(attempts, Level4Ride.duration, ({ end, taps }) => {
+  if (Array.isArray(attempts) && attempts.some(attempt => attempt?.model !== undefined)) {
+    return replayAttempts(attempts, getaway.timeLimit, getaway.replay, true, getaway.progressMarks);
+  }
+  return replayAttempts(attempts, legacyGetaway.duration, ({ end, taps }) => {
     if (!Array.isArray(taps) || taps.length > maxInputs) return null;
-    const ride = Level4Ride.createRide();
+    const ride = legacyGetaway.createRide();
     let previous = -1;
     for (const tap of taps) {
-      if (!seconds(tap, end) || tap <= previous || Level4Ride.terminalOutcome(tap, ride.at(tap)) || !ride.tap(tap)) return null;
+      if (!seconds(tap, end) || tap <= previous || legacyGetaway.terminalOutcome(tap, ride.at(tap)) || !ride.tap(tap)) return null;
       previous = tap;
     }
-    return { time: end, played: end, outcome: Level4Ride.terminalOutcome(end, ride.at(end)) ?? "exit", score: CampaignScore.time(end) };
-  }, true, [0, Level4Ride.duration]);
+    return { time: end, played: end, outcome: legacyGetaway.terminalOutcome(end, ride.at(end)) ?? "exit", score: CampaignScore.time(end) };
+  }, true, [0, legacyGetaway.duration]);
 }

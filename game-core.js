@@ -50,7 +50,8 @@
   }
 
   function objectDistance(object, time) {
-    const speed = SPEED + (object.speed ?? ONCOMING_SPEED[object.kind] ?? 0);
+    const travelSpeed = object.speed ?? ONCOMING_SPEED[object.kind] ?? 0;
+    const speed = SPEED - (object.direction ?? -1) * travelSpeed;
     if (object.waxAt !== undefined) {
       // The villager walks to the spot where the splash will leave them fixed.
       return (object.time - time) * SPEED + Math.max(0, object.waxAt - time) * (speed - SPEED);
@@ -279,11 +280,12 @@
 
     function updateObstacle(object, distance, y) {
       const radius = CONTACT_RADIUS[object.kind];
+      const passed = distance * (object.direction ?? -1) > radius;
       if (Math.abs(distance) <= radius && touchingHeight(object, y)) {
         bump(object);
-      } else if (object.leap && distance < -radius) {
+      } else if (object.leap && passed) {
         award("clear", CLEAR_REWARD[object.kind], object);
-      } else if (distance < -radius && state.time >= object.time &&
+      } else if (passed && state.time >= object.time &&
         state.jumpAt >= object.time - .78 && state.jumpAt <= object.time &&
         state.y <= y - OBSTACLE[object.kind] + 3 && state.recoverAt === Infinity) {
         const precise = Math.abs(state.jumpAt - (object.time - .26)) <= .105;

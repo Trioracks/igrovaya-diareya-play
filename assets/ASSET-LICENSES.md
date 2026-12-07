@@ -207,3 +207,45 @@
 ## Dungeon Rap
 
 `level3/assets/duel-guk-drain-cels.png` — четыре стадии МФ Гука, созданные в ImageGen по спрайтам проекта. `level3/assets/duel-efim-laugh.wav` — низкая версия проектного `opening-laugh.wav` (Warlock Laugh 1, MoxieCat, CC0) с коротким эхом и биткрашем. Удар и капли в `level3/assets/duel-efim-slime.wav` собраны из проектного `village-splat.wav`.
+
+
+## Белых стен
+
+`level4/assets/makarevich-motorcycle.png` — оригинальный атлас из встроенного ImageGen по портретам Макаревича в кат-сценах. Запрос описывал тёмный мотоцикл с бордовым крылом, приглушённую серо-оливковую палитру и четыре кадра с единым ракурсом. В атласе есть пустой мотоцикл, езда прямо, наклон при перестроении и взгляд через плечо. Кадры сведены по точке контакта заднего колеса.
+
+`level4/assets/makarevich-reaction.png` — четыре кадра из встроенного ImageGen по кат-сценам и атласу мотоцикла: поворот головы, испуг со вставшими дыбом волосами в двух фазах и посадка при разгоне. Прозрачные кадры выровнены по заднему колесу в ячейках 72×96.
+
+`level4/assets/makarevich-throw.png` — четыре кадра из встроенного ImageGen по игровым спрайтам Макаревича. Атлас содержит две пары поз замаха и броска, выровненные по заднему колесу в ячейках 80×96. Игра рисует полёт связки и использует существующий атлас пламени и дыма.
+
+`level4/assets/street-dynamite.png` — отдельная пиксельная связка из встроенного ImageGen по атласу броска Макаревича. Игровой PNG 34×22 сохраняет прозрачный контур. Полёт, отскок и мерцание фитиля рассчитываются в игре.
+
+`level4/assets/street-blast-effects.png` — шесть оригинальных спрайтов из встроенного ImageGen по текстуре игрового асфальта и кадру утренней улицы. Ячейки 112×112 содержат пролом, дорожную плиту, осколок, вспышку, столб дыма и пыль. Пролом проецируется на асфальт, остальные слои движутся в игровом пространстве.
+
+`level4/assets/makarevich-hurt.wav` сделан из собственного синтезированного `assets/chuma-sfx-howl.wav`. Для этого эффекта понижена высота, укорочен хвост и добавлено прореживание с 6-битным квантованием.
+
+`level4/assets/makarevich-call.png` — пять кадров звонка. Хват телефона и формы рта отрисованы на пиксельной сетке исходного кадра Макаревича. Волосы, верхняя часть лица и мотоцикл перенесены без масштабирования. Вариант ImageGen использован как референс хвата.
+
+Реплика «Алло. Они за мной» использует короткие слоговые повторы уже присутствующего в интро `assets/opening-talk.wav` (CC0, источник указан в разделе интро).
+
+`level4/assets/airfield-fighter.png` — оригинальный спрайт вымышленного истребителя, созданный ImageGen по игровой палитре рассвета и подготовленный для пиксельной проекции.
+
+`level4/assets/airfield-flyby.wav` — синтезированный для игры звук пролёта. Очередь `level4/assets/airfield-burst.wav` собрана из десяти коротких импульсов существующего синтезированного эффекта `assets/chuma-sfx-rifle.wav`.
+
+`level4/assets/airbase-gate.png`, `level4/assets/airbase-hangar.png` и `level4/assets/airbase-departure.png` — оригинальные текстуры и спрайты ImageGen по игровой палитре рассвета. Створка и ангар проецируются в игровом пространстве, самолёт уходит вверх над полосой после проигрыша.
+
+`level4/assets/airport-skyline.png` — оригинальный спрайт терминала, диспетчерской вышки и дальних ангаров. Создан в ImageGen по кадру рассветной погони и игровому спрайту ангара.
+
+`level4/assets/finale-plates.png`, `level4/assets/finale-portraits.png`, `level4/assets/finale-vehicles.png`, `level4/assets/finale-rear.png` и `level4/assets/finale-action.png` — оригинальные пиксельные фоны, портреты и прозрачные позы ImageGen по игровым спрайтам Гоблина, Тёмы и Макаревича. Панорама взлётной полосы финала перерисована по игровой авиабазе. `level4/assets/finale-pastoral.png` — отдельные прозрачные позы ползущего Макаревича и мотоциклиста Пастораля, созданные ImageGen по спрайтам игры. Фотография для черт лица — [Duma.gov.ru, 2019](https://commons.wikimedia.org/wiki/File:Andrey_Makarevich_2019_(cropped).jpg), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Фотография использована как референс для рисунка с силуэтом и причёской из игры. Реплики и шаги используют существующие `opening-talk.wav` и `chuma-sfx-step.wav`.
+
+`level4/assets/comic-score.mp3` — предоставленная автором запись «Консультант пьет чайный гриб». Игра запускает запись с первого кадра. Вспышка перед столкновением приходится на атаку около 6,01 с исходной записи.
+
+`level4/assets/airbase-departure.wav` — синтезированный для игры звук разгона и взлёта.
+
+## Белых стен — двигатель и шины
+
+| Файл | Запись и автор | Лицензия и обработка |
+| --- | --- | --- |
+| `level4/assets/engine-rumble.wav` | lmbubec, [Motorbike Idling.wav](https://freesound.org/people/lmbubec/sounds/119455/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Фрагмент записи мотоцикла, сведён в моно, отфильтрован, обработан биткрашем и зациклен. |
+| `level4/assets/engine-load.wav` | domasx2, [Racing car engine sound loops](https://opengameart.org/content/racing-car-engine-sound-loops), `loop_0.wav` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Слой двигателя под нагрузкой, отфильтрован и обработан биткрашем. |
+| `level4/assets/tire-grind.wav` | audible-edge (Tom Haigh), петля qubodup, [Car tire squeal skid loop](https://opengameart.org/content/car-tire-squeal-skid-loop) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Зацикленный звук обработан фильтром и биткрашем, частота дискретизации снижена. |
+| `level4/assets/steamer-horn.wav` | nathanvladimirovich, [Staten Island Ferry Horn](https://freesound.org/people/nathanvladimirovich/sounds/261847/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Запись сведена в моно, отфильтрована и обработана шестибитным биткрашем с эффективной частотой 4410 Гц. |

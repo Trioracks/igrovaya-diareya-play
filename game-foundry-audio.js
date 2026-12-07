@@ -29,16 +29,14 @@
   function create() {
     const voices = new Map();
     let lastScene, cues, lastBlast;
-    function makeVoice(name) {
-      const voice = new Audio();
-      voice.crossOrigin = "anonymous";
-      voice.src = "assets/foundry-" + name + ".wav";
-      voice.preload = "auto";
-      voice.preservesPitch = false;
-      return voice;
-    }
     for (const name of ["clink", "stomp", "pop", "blast"]) {
-      voices.set(name, [makeVoice(name)]);
+      const voice = root.GameAssets.audio("assets/foundry-" + name + ".wav");
+      voice.preservesPitch = false;
+      voices.set(name, [voice]);
+    }
+
+    function prepare() {
+      return Promise.all([...voices.values()].map(([voice]) => root.GameAssets.loadAudio(voice)));
     }
 
     function stop() {
@@ -53,7 +51,8 @@
       const pool = voices.get(cue.name);
       let voice = pool.find(candidate => candidate.paused);
       if (!voice) {
-        voice = makeVoice(cue.name);
+        voice = pool[0].cloneNode();
+        voice.preservesPitch = false;
         pool.push(voice);
       }
       voice.volume = cue.volume;
@@ -89,7 +88,7 @@
       if (voices.get("blast").every(voice => voice.paused)) play(lastBlast.cue, time - lastBlast.mark);
     }
 
-    return { advance, stop, resume };
+    return { advance, stop, resume, prepare };
   }
 
   const api = { create };
