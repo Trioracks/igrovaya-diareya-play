@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Белых стен · Игровая Диарея</title>
+  <link rel="stylesheet" href="level4.css">
+  <link rel="stylesheet" href="../game-tap.css">
+  <script defer src="../game-core.js"></script>
+  <script defer src="../chuma-defeat.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="getaway-rail-run.js"></script>
+  <script defer src="getaway-finale.js"></script>
+  <script defer src="ride.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="snow.js"></script>
+  <script defer src="rider.js"></script>
+  <script defer src="crash-scene.js"></script>
+  <script defer src="rival-finish.js"></script>
+  <script defer src="club-finale.js"></script>
+  <script defer src="club.js"></script>
+  <script defer src="street-spill.js"></script>
+  <script defer src="woodland.js"></script>
+  <script defer src="metropolis.js"></script>
+  <script defer src="patrol.js"></script>
+  <script defer src="departure.js"></script>
+  <script defer src="pickup-scene.js"></script>
+  <script defer src="getaway-metro-scene.js"></script>
+  <script defer src="getaway-platform-scene.js"></script>
+  <script defer src="getaway-shaft-scene.js"></script>
+  <script defer src="getaway-shop-scene.js"></script>
+  <script defer src="getaway-slam-scene.js"></script>
+  <script defer src="getaway-finale-scene.js"></script>
+  <script defer src="street.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main class="stage" data-state="ready" aria-label="Уровень 4 — Белых стен">
+    <canvas id="scene" width="384" height="216" aria-label="Ночной заезд через город и лес"></canvas>
+    <canvas id="snow" width="384" height="216" aria-hidden="true"></canvas>
+    <div class="hud">
+      <div class="race-place" id="race-place" role="status" aria-atomic="true" hidden>
+        <span>Ваше место</span><strong id="place-number">10-е</strong>
+      </div>
+      <div class="instruments">
+        <div class="rider-status">
+          <div class="hearts" id="hearts" role="img" aria-label="Здоровье 3 из 3"><i></i><i></i><i></i></div>
+          <output class="race-time" id="race-time" aria-label="Время заезда">00:00</output>
+        </div>
+        <div class="engine-status">
+          <div class="rev-scale" id="rev-scale" role="meter" aria-label="Обороты двигателя" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="speed"><output id="speed" aria-label="Скорость">000</output> <span>км/ч</span></div>
+        </div>
+      </div>
+      <div class="mirror mirror-left"><canvas id="mirror-left" width="72" height="20" role="img" aria-label="Левое зеркало заднего вида"></canvas></div>
+      <div class="mirror mirror-right"><canvas id="mirror-right" width="72" height="20" role="img" aria-label="Правое зеркало заднего вида"></canvas></div>
+    </div>
+    <button class="sound" id="sound" type="button" aria-label="Выключить звук" aria-pressed="false">♪</button>
+    <output class="patrol-notice" id="patrol-notice" role="status" hidden></output>
+    <div class="drift-control" id="drift-control" hidden>
+      <button id="drift-tap" type="button" aria-label="Тап для удержания дрифта">
+        <span class="tap-hand" aria-hidden="true"></span>
+        <span id="drift-label" aria-hidden="true">Держи дрифт</span>
+      </button>
+      <div class="drift-meter" id="drift-meter" role="meter" aria-label="Равновесие" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
+    </div>
+    <button class="rhythm" id="rhythm" type="button" data-lane="left" aria-label="Тап для ухода влево" hidden>
+      <span class="tap-hand" aria-hidden="true"></span>
+    </button>
+    <div class="club-choice" id="club-choice" role="group" aria-label="Цель прыжка" hidden>
+      <button class="rhythm" type="button" data-target="-1" aria-label="Прыгнуть над панком слева"><span aria-hidden="true">←</span> Панк</button>
+      <button class="rhythm" type="button" data-target="1" aria-label="Прыгнуть над рэпером справа">Рэпер <span aria-hidden="true">→</span></button>
+    </div>
+    <section class="start" id="start-panel" aria-labelledby="title">
+      <h1 id="title">Белых стен</h1>
+      <button id="start" type="button" disabled>Поехали</button>
+    </section>
+    <canvas id="defeat" width="384" height="216" aria-hidden="true" hidden></canvas>
+    <button class="replay" id="replay" type="button" hidden>Ещё раз</button>
+    <p class="caught" id="caught" role="status" hidden>Патруль догнал</p>
+    <section class="arrest-screen" id="arrest-screen" aria-labelledby="arrest-title" hidden>
+      <h2 id="arrest-title">СЛОМЛЕНО</h2>
+      <div id="arrest-options" hidden>
+        <p id="continue-status"></p>
+        <button id="continue" type="button">Continue</button>
+        <a id="exit" href="../index.html">Exit</a>
+      </div>
+    </section>
+    <p class="error" id="error" role="alert" hidden>Запись не загрузилась. Нажмите «Поехали», чтобы повторить.</p>
+    <audio id="track" src="ride-track.wav" preload="auto"></audio>
+    <audio id="crash-hit" src="../assets/crash.wav" preload="auto"></audio>
+    <audio id="crash-metal" src="../assets/chuma-sfx-heli-metal.wav" preload="auto"></audio>
+    <audio id="metro-rail-clank" src="assets/metro-rail-clank.wav" preload="auto"></audio>
+    <audio id="crash-road" src="../assets/road-break.wav" preload="auto"></audio>
+    <audio id="chain-hit" src="../assets/hit.wav" preload="auto"></audio>
+    <audio id="chain-swing" src="../assets/chuma-sfx-rope.wav" preload="auto"></audio>
+    <audio id="rival-kick" src="../assets/hit.wav" preload="auto"></audio>
+    <audio id="rival-wall-hit" src="../assets/chuma-sfx-heli-metal.wav" preload="auto"></audio>
+    <audio id="rival-bike-blast" src="../assets/chuma-blast-retro.wav" preload="auto"></audio>
+    <audio id="getaway-echo-slam" src="assets/getaway-echo-slam.wav" preload="auto"></audio>
+    <audio id="getaway-rival-shot-left" src="assets/getaway-shot-left.wav" preload="auto"></audio>
+    <audio id="getaway-rival-shot-right" src="assets/getaway-shot-right.wav" preload="auto"></audio>
+    <audio id="getaway-police-zap" src="assets/getaway-police-zap.wav" preload="auto"></audio>
+    <audio id="getaway-police-voice" src="assets/getaway-police-voice.mp3" preload="auto"></audio>
+    <audio id="boost-sound" src="../assets/chuma-sfx-wind.wav" preload="auto"></audio>
+    <audio id="engine-rumble" src="assets/engine-rumble.wav" preload="auto" loop></audio>
+    <audio id="engine-load" src="assets/engine-load.wav" preload="auto" loop></audio>
+    <audio id="tire-grind" src="assets/tire-grind.wav" preload="auto" loop></audio>
+    <audio id="patrol-siren" src="../assets/siren-police.wav" preload="auto" loop></audio>
+  <audio id="patrol-megaphone" src="assets/patrol-megaphone.wav" preload="auto"></audio>
+    <audio id="bridge-warning" src="assets/bridge-warning.wav" preload="auto"></audio>
+    <audio id="steamer-horn" src="assets/steamer-horn.wav" preload="auto"></audio>
+    <audio id="forest-splat" src="../assets/village-splat.wav" preload="auto"></audio>
+    <audio id="rival-splash" src="splash.wav" preload="auto"></audio>
+    <audio id="spill-splash" src="splash.wav" preload="auto"></audio>
+    <audio id="club-glass" src="../assets/chuma-sfx-glass.wav" preload="auto"></audio>
+    <audio id="club-paint" src="../assets/village-splat.wav" preload="auto"></audio>
+    <audio id="club-rift" src="../assets/chuma-sfx-wind.wav" preload="auto"></audio>
+    <audio id="club-mic-impact" src="club-mic-impact.wav" preload="auto"></audio>
+    <audio id="club-drum-crash" src="club-drum-crash.wav" preload="auto"></audio>
+    <audio id="crash-land" src="../assets/chuma-impact-retro.wav" preload="auto"></audio>
+  </main>
+</body>
+</html>

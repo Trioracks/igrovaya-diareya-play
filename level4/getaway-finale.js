@@ -1,0 +1,516 @@
+(() => {
+  const railRun = typeof window !== 'undefined' ? window.Level4GetawayRailRun : require('./getaway-rail-run.js');
+  const clamp = value => Math.max(0, Math.min(1, value));
+  const ease = value => value * value * (3 - 2 * value);
+  const mix = (from, to, p) => from + (to - from) * p;
+  function rearHeadlightPower(distance) {
+    const proximity = 1 - clamp(distance / 240);
+    return proximity ** 2.7 * ease(clamp((distance + 32) / 32));
+  }
+
+  function pursuitHeadlights(motion) {
+    const { getaway, departure } = motion;
+    const tail = departure.tail;
+    const sources = tail?.visible ? tail.patrols.filter(patrol => !patrol.kind) : [];
+    if (getaway?.officer) sources.push(getaway.officer);
+    const rival = getaway?.finale?.rearLamp;
+    if (rival) sources.push(rival);
+    const cityPatrol = motion.city.ram;
+    if (cityPatrol && !cityPatrol.parked) sources.push({ lane: cityPatrol.lane, distance: -cityPatrol.ahead });
+    return sources.flatMap(source => {
+      if (source.wreckAge != null || source.halted || source.carHitAge >= 0) return [];
+      const fade = source.stunAge >= 0 ? 1 - ease(clamp(source.stunAge / .43)) : 1;
+      const power = rearHeadlightPower(source.distance) * fade * (source.lampFade ?? 1);
+      return power > .003 ? [{ lane: source.lane, power, distance: source.distance }] : [];
+    });
+  }
+  const crashHide = .88;
+  const crashReturn = 1.04;
+  const crashProtection = 1.50;
+
+  function crashCourse(position, initialHearts, previousImpact) {
+    const hits = [];
+    let hearts = initialHearts;
+    const lastImpact = () => hits.at(-1) ?? previousImpact;
+    function positionAt(at) {
+      const impact = hits.findLast(hit => hit.contact <= at)
+        ?? (previousImpact?.contact <= at ? previousImpact : null);
+      if (!impact) return position(at);
+      const respawnAt = impact.contact + crashReturn;
+      return at < respawnAt || (!hearts && impact === lastImpact()) ? impact.riderLane : position(at, respawnAt);
+    }
+
+    function hit(hazard, unavoidable = false, protection = crashProtection) {
+      if (!hearts || hazard.contact < (lastImpact()?.contact ?? -Infinity) + crashReturn + protection) return;
+      const riderLane = hazard.riderLane ?? positionAt(hazard.contact);
+      if (!unavoidable && riderLane * hazard.lane <= .05) return;
+      hits.push({ ...hazard, riderLane });
+      hearts--;
+    }
+
+    function state(age) {
+      const impact = lastImpact();
+      const bump = impact ? age - impact.contact : Infinity;
+      const respawnAt = impact && hearts ? impact.contact + crashReturn : -Infinity;
+      return {
+        hearts, impact, bump, respawnAt,
+        crashing: Boolean(impact && (!hearts || bump < crashHide)),
+        hidden: Boolean(hearts && bump >= crashHide && bump < crashReturn),
+        invulnerable: Boolean(hearts && bump >= crashReturn && bump < crashReturn + crashProtection),
+      };
+    }
+
+    return { hits, hit, positionAt, state };
+  }
+  const metroSpeed = 173;
+  const barrierDistance = 201.24;
+  const entranceDistance = 318.24;
+  const stairLength = 429.2;
+  const platformLength = 844.8;
+  const timing = {
+    rivalReveal: 2.04, fallBack: 10.94, ramStart: 17.66, ram: 18.78, match: 20.24,
+    attach: .60, braking: 1.24, restartDelay: .16, boostWindow: 2.20, runUp: 1.12, flight: 1.24,
+    metroBarrier: barrierDistance / metroSpeed, metroEnter: entranceDistance / metroSpeed,
+    metroRide: stairLength / metroSpeed, platformRide: platformLength / metroSpeed,
+  };
+  timing.landing = timing.metroEnter + timing.metroRide + timing.platformRide;
+  const attachCue = { id: 'getaway-charge', kind: 'plant-charge', opens: timing.match };
+  const regearPresses = 3;
+  const rolling = 388.8;
+  const matching = 255;
+  const brakeIn = 1.20;
+  const brakeStart = timing.match - brakeIn;
+  const stairTread = 6;
+  const wheelbase = 4;
+  const stairDustAge = .32;
+  const railContactDelay = .084;
+  const { carLength: trainLength, carGap: trainGap } = railRun;
+  const trainCars = 3;
+  // Offsets are measured along the route, so changing speed preserves the positions of obstacles.
+  const handrails = [[8.88,34.78], [102.12,133.94], [209.42,240.50], [301.92,331.52]];
+  const pedestrians = [[76.22,1], [180.56,-1], [284.16,1], [383.32,-1]];
+  const pillars = [[28.80,97.92], [176.64,241.92], [318.72,385.92], [463.68,532.80], [619.20,685.44], [763.20,817.92]];
+  const platformPedestrians = [[152.64,1], [297.60,-1], [442.56,1], [592.32,-1], [741.12,1]];
+  const stairFloor = (z, entrance) => -1.32 * Math.max(0, Math.floor((z - entrance) / stairTread));
+  const metroFloor = (z, metro) => stairFloor(Math.min(z, metro.platform?.z ?? z), metro.z);
+  function trainSoundAt({ side, direction, z, cars = trainCars, velocity }, listenerZ) {
+    const tail = z - direction * (cars * trainLength + (cars - 1) * trainGap);
+    const front = Math.min(z, tail);
+    const back = Math.max(z, tail);
+    const gap = Math.max(front - listenerZ, listenerZ - back, 0);
+    const proximity = clamp(1 - gap / (direction < 0 ? 340 : 245));
+    const rolling = velocity === undefined ? 1 : clamp(Math.abs(velocity) / 122);
+    const gain = proximity ** 1.65 * (.32 + .68 * rolling);
+    const passing = clamp(.5 + direction * ((front + back) * .5 - listenerZ) / 235);
+    return {
+      gain,
+      pan: side * (.48 + proximity * .43),
+      pitch: ((direction < 0 ? 1.14 : 1.01) - passing * .23) * (.44 + .56 * rolling),
+      tone: 240 + 2860 * gain,
+    };
+  }
+  function barrierStunt(time, contact, pressedAt) {
+    const start = Math.max(pressedAt, contact - .40);
+    const end = contact + .48;
+    if (time < start || time >= end) return null;
+    const progress = (time - start) / (end - start);
+    return {
+      progress, lift: 29 * Math.sin(Math.PI * progress),
+      duck: ease(clamp((time - start) / .16)) * ease(clamp((end - time) / .28)),
+    };
+  }
+  const oncomingClosing = rolling + 170;
+  const warningLead = .61;
+  const chaseGap = 61;
+  const rearGap = 94;
+  const ramGap = 4;
+  const matchGap = 12;
+  const dropDuration = .86;
+  const events = [
+    [1.05, 'oncoming-car', 1], [1.94, 'oncoming-car', -1],
+    [2.68, 'pothole', 1], [3.37, 'rival-debris'], [4.07, 'oncoming-car', 1], [4.77, 'rival-debris'],
+    [5.47, 'pothole', 1], [6.17, 'rival-debris'], [6.87, 'pothole', -1], [7.57, 'rival-debris'],
+    [8.27, 'oncoming-car', -1], [8.97, 'rival-debris'], [9.67, 'pothole', -1], [10.37, 'rival-debris'],
+    [13.10, 'rear-shot'], [14.43, 'rear-shot'], [15.78, 'rear-shot'], [timing.ram, 'rear-ram'],
+  ];
+  const leadGap = time => mix(526, chaseGap, ease(clamp((time - timing.rivalReveal) / 4.18)));
+  // Invert smoothstep to announce each pass at the instant the gap crosses zero.
+  const crossing = (front, back) => .5 - Math.sin(Math.asin(1 - 2 * front / (front + back)) / 3);
+  const passAt = timing.fallBack + dropDuration * crossing(chaseGap, rearGap);
+  const brakeWarning = timing.fallBack - .32;
+  const brakeContact = timing.fallBack + dropDuration * crossing(chaseGap - 6, rearGap + 6);
+  const dropProgress = time => ease(clamp((time - timing.fallBack) / dropDuration));
+  const dropGap = time => mix(leadGap(time), -rearGap, dropProgress(time));
+  const courseEvents = [...events, [brakeContact, 'rival-brake']].map(([contact, kind, side], index) =>
+    ({ contact, kind, side, index })).sort((a, b) => a.contact - b.contact);
+  const retakeAt = mix(timing.ram, timing.match, crossing(ramGap, matchGap));
+
+  function rivalLeadLaneAt(entryLane, time) {
+    let lane = .72 * entryLane;
+    for (const [contact, kind, side] of events) {
+      if ((kind !== 'pothole' && kind !== 'oncoming-car') || contact < timing.rivalReveal) continue;
+      const velocity = kind === 'oncoming-car' ? oncomingClosing : rolling;
+      const pass = contact - leadGap(contact) / velocity;
+      lane = mix(lane, -.87 * side * entryLane, ease(clamp((time - pass + .39) / .34)));
+    }
+    return lane;
+  }
+
+  function brakeTrail(time, origin, depth, laneAt) {
+    const smoke = [];
+    for (let i = 0, emit = brakeWarning + .035; emit < passAt; i++, emit += .035) {
+      const age = time - emit;
+      if (age < 0 || age > .36) continue;
+      smoke.push({
+        x: laneAt(emit) * 30 + (i % 2 ? -1 : 1) * (1.3 + age * 10),
+        z: origin + chaseTravel(emit) + depth + dropGap(emit) - 3 + age * 45,
+        age, frame: i % 4,
+      });
+    }
+    return smoke;
+  }
+
+  function racePlace(time, jumpAt = Infinity) {
+    if (time >= jumpAt) return { place: 2, placeSince: jumpAt };
+    if (time >= retakeAt) return { place: 3, placeSince: retakeAt };
+    if (time >= passAt) return { place: 2, placeSince: passAt };
+    return { place: 3, placeSince: null };
+  }
+
+  function chaseTravel(age) {
+    const slowing = Math.min(brakeIn, Math.max(0, age - brakeStart));
+    return rolling * Math.min(age, brakeStart) +
+      slowing * (rolling - (rolling - matching) * slowing / (2 * brakeIn)) +
+      matching * Math.max(0, age - timing.match);
+  }
+
+  function restartGauge(age, opened, taps) {
+    const pressure = .09;
+    let value = 0;
+    let previous = opened;
+    for (const tap of taps) {
+      if (tap > age) break;
+      value = clamp(value - (tap - previous) * pressure + 1.20 / regearPresses);
+      if (value === 1) return { value, ready: tap };
+      previous = tap;
+    }
+    return { value: clamp(value - (age - previous) * pressure), ready: null };
+  }
+
+  function wheelDust(age, observed, enters, start, position, damage) {
+    if (observed < enters) return [];
+    const puffs = [];
+    const first = Math.max(1, Math.ceil((age - enters - stairDustAge) * metroSpeed / stairTread));
+    const last = Math.floor(((observed - enters) * metroSpeed + wheelbase) / stairTread);
+    const crashAt = damage.impact?.contact ?? Infinity;
+    for (let step = first; step <= last; step++) {
+      for (const front of [true, false]) {
+        const contact = enters + (step * stairTread - (front ? wheelbase : 0)) / metroSpeed;
+        const elapsed = age - contact;
+        if (contact > observed || elapsed >= stairDustAge
+          || (contact >= crashAt && contact < crashAt + crashReturn)) continue;
+        const lane = position(contact);
+        const slip = lane - position(Math.max(enters, contact - .060));
+        puffs.push({ step, front, age: elapsed, z: start + step * stairTread, x: lane * 30, slip });
+      }
+    }
+    return puffs;
+  }
+
+  function metroCourse(age, landingAt, landingDistance, metro, playerDepth, recovery, metroJumpAt, trainTaps) {
+    const { positionAt: position } = recovery;
+    const enters = landingAt + timing.metroEnter;
+    const barrierAt = landingAt + timing.metroBarrier;
+    const barrier = {
+      id: 'getaway-metro-barrier', kind: 'metro-jump', contact: barrierAt,
+      opens: landingAt + .56, closes: barrierAt - .11, beat: barrierAt - .31,
+    };
+    const cleared = metroJumpAt >= barrier.opens && metroJumpAt <= barrier.closes;
+    const makeCrowd = (people, arrivalAt, z, dividers, offset = 0) => {
+      const lane = Math.sign(position(Math.min(age, arrivalAt))) || 1;
+      return people.map(([distance, side], i) => {
+        const contact = arrivalAt + distance / metroSpeed;
+        const index = i + offset;
+        const previous = dividers.findLast(([, end]) => end < distance);
+        const clearAt = (previous?.[1] ?? 0) / metroSpeed - railContactDelay + .014;
+        const opens = Math.max(contact - .51, arrivalAt + clearAt);
+        return {
+          id: 'getaway-metro-person-' + index, kind: 'pedestrian', index, contact, lane: side * lane,
+          opens, closes: contact - .10, beat: Math.max(opens + .04, contact - .25), z: z + distance,
+        };
+      });
+    };
+    const crowd = makeCrowd(pedestrians, enters, metro.z, handrails);
+    const hazards = [...crowd];
+    if (!cleared) hazards.push(barrier);
+    hazards.sort((a, b) => a.contact - b.contact);
+    for (const hazard of hazards) {
+      if (hazard.contact <= age) recovery.hit(hazard, hazard.kind !== 'pedestrian');
+    }
+    const platformAt = enters + timing.metroRide;
+    const platformZ = metro.z + stairLength;
+    const platformCrowd = makeCrowd(platformPedestrians, platformAt, platformZ, pillars, crowd.length);
+    for (const person of platformCrowd) {
+      if (person.contact <= age) recovery.hit(person);
+    }
+    const launchAt = platformAt + timing.platformRide;
+    const mouth = platformZ + platformLength;
+    const entryLane = position(Math.min(age, launchAt));
+    const relativeTaps = trainTaps.map(({ id, time }) => ({ id, time: time - launchAt }));
+    const readShaft = time => railRun.at(time - launchAt, { z: mouth, entryLane, taps: relativeTaps, respawn: crashReturn });
+    const track = readShaft(age);
+    for (const missed of track.failures) {
+      const contact = launchAt + missed.time;
+      recovery.hit({ id: missed.id, kind: 'train', contact, riderLane: missed.from }, true, 0);
+    }
+    const damage = recovery.state(age);
+    const observed = damage.hearts ? age : damage.impact.contact;
+    const shaft = damage.hearts ? track : readShaft(observed);
+    const onTrains = observed >= launchAt;
+    const stairsAge = observed - enters;
+    const dividersAt = (layout, z, surface) => layout.map(([from,to], index) => ({
+      index, from: from / metroSpeed, to: to / metroSpeed, surface, startZ: z + from, endZ: z + to,
+    }));
+    const rails = dividersAt(handrails, metro.z, 'rail');
+    const platformAge = observed - platformAt;
+    const columns = dividersAt(pillars, platformZ, 'column');
+    const trains = [[-1, 244.80, -1, 384], [1, 549.12, 1, 314]].map(([side, meet, direction, speed]) => ({
+      side, direction, z: platformZ + meet + (platformAge - meet / metroSpeed) * direction * speed,
+    }));
+    const crossingAge = (platformAge >= 0 ? platformAge : stairsAge) + railContactDelay;
+    const dividers = platformAge >= 0 ? columns : rails;
+    const blocking = dividers.find(divider => crossingAge >= divider.from && crossingAge < divider.to);
+    const crossingZ = (platformAge >= 0 ? platformZ : metro.z) + crossingAge * metroSpeed;
+    const people = [...crowd, ...platformCrowd];
+    const phase = onTrains ? 'shaft' : stairsAge >= 0 ? 'metro' : observed < landingAt + .31 ? 'landing' : 'city';
+    const cue = !damage.hearts || damage.crashing || damage.hidden ? null
+      : onTrains ? shaft.cue && {
+        ...shaft.cue, opens: launchAt + shaft.cue.opens, closes: launchAt + shaft.cue.closes,
+        beat: launchAt + shaft.cue.beat, lane: shaft.cue.from, away: shaft.cue.to,
+      } : observed >= barrier.opens && observed <= barrier.closes && !cleared ? barrier
+      : people.find(person => observed >= person.opens && observed <= person.closes && position(observed) * person.lane > .05) ?? null;
+    return {
+      phase, cue, damage,
+      distance: onTrains ? shaft.z - playerDepth : landingDistance + (observed - landingAt) * metroSpeed,
+      lane: onTrains ? shaft.x / railRun.trackHalf : position(observed),
+      stunt: cleared ? barrierStunt(observed, barrierAt, metroJumpAt) : null,
+      kmh: onTrains ? Math.round(shaft.speed) : metroSpeed,
+      finished: Boolean(damage.hearts && onTrains && shaft.finished),
+      metro: {
+        ...metro, rails, blocking, crossingZ,
+        crowd: people.filter(person => observed < person.contact + .12),
+        barrierZ: landingDistance + playerDepth + barrierDistance,
+        barrierAge: (observed >= barrierAt ? age : observed) - barrierAt, barrierCleared: cleared,
+        barrierHit: recovery.hits.some(hit => hit.id === barrier.id), stairsAge,
+        barrierLane: position(Math.min(age, barrierAt)), barrierSpeed: metroSpeed,
+        wheelDust: wheelDust(age, Math.min(observed, platformAt), enters, metro.z, position, damage),
+        platform: { z: platformZ, end: mouth, age: platformAge, columns, trains },
+        shaft: { ...shaft, start: mouth, age: observed - launchAt, active: onTrains },
+        dim: onTrains && damage.hearts ? shaft.dim : 0,
+      },
+    };
+  }
+
+  function at(age, { origin, playerDepth, initialHearts, entryLane, position: steering, songStart, plantedAt = Infinity,
+    restartTaps = [], metroJumpAt = Infinity, trainTaps = [], previousImpact }) {
+    const recovery = crashCourse(steering, initialHearts, previousImpact);
+    const position = recovery.positionAt;
+    const hazards = courseEvents.map(({ contact, kind, side, index }) => {
+      const rut = kind === 'pothole';
+      const car = kind === 'oncoming-car';
+      const ram = kind === 'rear-ram';
+      const shot = kind === 'rear-shot';
+      const brake = kind === 'rival-brake';
+      const lock = brake ? brakeWarning : ram ? timing.ramStart : contact - (shot ? .70 : .63);
+      const opens = brake ? lock : contact - (ram ? .89 : shot ? warningLead - .04 : .49);
+      const lane = rut || car ? side * entryLane : Math.sign(position(Math.min(age, lock))) || entryLane;
+      const key = rut ? 'rut' : car ? 'car' : ram ? 'ram' : shot ? 'shot' : 'throw';
+      const hazard = {
+        id: brake ? 'getaway-finale-brake' : 'getaway-finale-' + key + '-' + index, kind, index: (index >> 1) % 4, lane, contact, opens,
+        closes: contact - .10, beat: contact - .25, variant: (index >> 1) % 3, lock,
+        z: origin + chaseTravel(contact) + playerDepth,
+      };
+      if (age >= contact) recovery.hit(hazard);
+      return hazard;
+    });
+    const ruts = hazards.filter(item => item.kind === 'pothole');
+    let damage = recovery.state(age);
+    const time = damage.hearts > 0 ? age : damage.impact.contact;
+    const city = ease(clamp((time - 11.6) / 8.5));
+    const cars = hazards.filter(item => item.kind === 'oncoming-car' && time <= item.contact &&
+      item.contact - time < 1.16).map(item => ({ ...item, ahead: (item.contact - time) * oncomingClosing }));
+    const brake = hazards.find(item => item.kind === 'rival-brake');
+    const brakeFrom = rivalLeadLaneAt(entryLane, brakeWarning);
+    const brakeLaneAt = moment => mix(brakeFrom, .87 * brake.lane, ease(clamp((moment - brakeWarning) / .31)));
+    let rivalLane = time < brakeWarning ? rivalLeadLaneAt(entryLane, time) : brakeLaneAt(time);
+    const activeThrow = hazards.find(item => item.kind === 'rival-debris' && time >= item.contact - .75 && time < item.contact + .13);
+    const tossAge = activeThrow ? time - activeThrow.contact : Infinity;
+    const pairing = ease(clamp((time - brakeStart) / brakeIn));
+    const action = time - plantedAt;
+    const plannedPlant = action < 0 ? Math.max(time, timing.match) : plantedAt;
+    const parked = origin + chaseTravel(plannedPlant + timing.attach) + matching * timing.braking * .5;
+    const near = parked + 139;
+    const far = near + 120;
+    const exterior = { z: far + 30 + entranceDistance, bankZ: far + 4, forestEnd: near - 6 };
+    const alignLane = position(Math.min(time, plantedAt));
+    const contactLane = Math.sign(alignLane) || entryLane;
+    const ridingLane = action >= 0
+      ? contactLane * (1 - .73 * ease(clamp(action / timing.attach)) * (1 - .28 * ease(clamp((action - timing.attach) / .48))))
+      : position(time);
+    const rearShot = hazards.find(item => item.kind === 'rear-shot' && time >= item.lock && time < item.contact + .20);
+    const warningAt = rearShot ? rearShot.contact - warningLead : Infinity;
+    const warningFlash = time >= warningAt && time < warningAt + .26;
+    const attacking = Boolean(rearShot && time >= rearShot.contact);
+    const gunshot = attacking ? { id: rearShot.id, lane: rearShot.lane, age: time - rearShot.contact, warning: false }
+      : warningFlash ? { id: rearShot.id + '-warning', lane: -rearShot.lane, age: time - warningAt, warning: true }
+      : null;
+    const lastShot = hazards.findLast(item => item.kind === 'rear-shot' && time >= item.contact && time < item.contact + .52);
+    const ram = hazards.at(-1);
+    const following = position(Math.max(0, time - .28));
+    const followLane = lastShot ? mix(lastShot.lane, following, ease(clamp((time - lastShot.contact - .16) / .36))) : following;
+    let ahead = dropGap(time);
+    const cross = ease(clamp((time - warningAt - .13) / .40));
+    const shotLane = rearShot ? mix(-rearShot.lane, rearShot.lane, cross) : followLane;
+    rivalLane = mix(rivalLane, shotLane, ease(clamp((time - passAt - .09) / .37)));
+    const charging = ease(clamp((time - timing.ramStart) / (timing.ram - timing.ramStart)));
+    if (time >= timing.ramStart) {
+      ahead = mix(-rearGap, -ramGap, charging);
+      rivalLane = ram.lane;
+    }
+    if (time >= timing.ram) {
+      const alongside = ease(clamp((time - timing.ram) / (timing.match - timing.ram)));
+      ahead = mix(-ramGap, matchGap, alongside);
+      rivalLane = mix(ram.lane, -alignLane * .94, alongside);
+    }
+    let distance = origin + chaseTravel(time);
+    let kmh = Math.round(mix(279, 183, clamp((time - brakeStart) / brakeIn)) *
+      (1 - .20 * (1 - clamp(damage.bump / .48))));
+    let phase = time >= timing.match ? 'match' : time >= timing.fallBack ? 'rear' : 'pursuit';
+    const cue = damage.hearts > 0 && !damage.crashing && !damage.hidden && action < 0
+      ? phase === 'match' ? attachCue : hazards.find(item =>
+        time >= item.opens && time <= item.closes && position(time) * item.lane > .05) ?? null
+      : null;
+    if (!damage.hearts) kmh = 0;
+    const debris = activeThrow && tossAge >= -.63 && tossAge < .13 ? [{
+      ...activeThrow, progress: clamp((tossAge + .63) / .45),
+      launchZ: origin + chaseTravel(activeThrow.contact - .63) + playerDepth + leadGap(activeThrow.contact - .63),
+      hit: recovery.hits.some(hit => hit.id === activeThrow.id),
+    }] : [];
+    if (action < 0) {
+      const pose = tossAge < -.63 ? 'windup' : tossAge < -.39 ? 'strike' : tossAge < -.21 ? 'recover' : 'ride';
+      const ramming = time >= timing.ramStart && time < timing.ram;
+      const targetSide = rearShot?.lane ?? null;
+      const rearLamp = time >= passAt ? { lane: rivalLane, distance: -ahead, lampFade: ease(clamp((time - passAt) / .42)) } : null;
+      const attackLight = ramming ? { lane: ram.lane, power: rearHeadlightPower(-ahead), distance: -ahead }
+        : targetSide && !attacking ? {
+          lane: targetSide, power: rearHeadlightPower(-ahead), distance: -ahead,
+        } : null;
+      const rear = ahead < -3 ? {
+        kind: 'rival-bike', flash: 0, distance: -ahead, lane: rivalLane, charging, ramming,
+        aim: Boolean(rearShot && !gunshot), gunshot, targetSide, attackLight,
+        attackSide: gunshot?.lane ?? (rearShot ? (cross > .5 ? rearShot.lane : -rearShot.lane) : ramming ? ram.lane : null),
+        focus: rearShot || ramming ? ease(clamp(rearShot ? (time - rearShot.lock) / .20 : (time - timing.ramStart) / .23)) : 0,
+      } : null;
+      return {
+        phase, lane: ridingLane, distance, kmh, ...damage, ...racePlace(time), hazards, holes: ruts, cars, debris, cue, rear, rearLamp, gunshot, city, exterior,
+        brakeSmoke: brakeTrail(time, origin, playerDepth, brakeLaneAt),
+        rival: rear || time < timing.rivalReveal ? null : {
+          lane: rivalLane, ahead, pose, targetLane: activeThrow?.lane, charge: false,
+          braking: time < passAt ? ease(clamp((time - brakeWarning) / .12)) : 0,
+        },
+      };
+    }
+
+    const attached = action >= timing.attach;
+    const brakeAge = Math.max(0, action - timing.attach);
+    const stopAge = Math.min(brakeAge, timing.braking);
+    const brakeTravel = matching * stopAge * (1 - stopAge / (2 * timing.braking));
+    distance = origin + chaseTravel(plantedAt + Math.min(action, timing.attach)) + brakeTravel;
+    kmh = Math.round(183 * (1 - stopAge / timing.braking));
+    ahead = mix(12, 1, ease(clamp(action / timing.attach)));
+    rivalLane = -contactLane * mix(.94, .36, ease(clamp(action / timing.attach)));
+    const chargeZ = near - 7;
+    const fuse = Math.max(timing.match + 2.62, plantedAt + 2.04);
+    const beat = .36596;
+    const firstBeat = .18349;
+    const blastAt = firstBeat + Math.ceil((songStart + fuse - firstBeat) / beat) * beat - songStart;
+    const blastAge = time - blastAt;
+    const restartAt = blastAt + timing.restartDelay;
+    const deadline = restartAt + timing.boostWindow;
+    const blast = blastAge >= 0 ? { age: blastAge, z: chargeZ, lane: rivalLane } : null;
+    const gap = blast ? { near, far, rampLane: rivalLane, rampZ: chargeZ, age: blastAge } : null;
+    const landingDistance = far - playerDepth + 30;
+    let metro = blast ? {
+      z: exterior.z, x: 0, dim: 0, barrierZ: landingDistance + playerDepth + barrierDistance,
+    } : null;
+    let lane = ridingLane;
+    let air = 0;
+    let roadPitch = 0;
+    let stunt = null;
+    let finished = false;
+    let restart = null;
+    let caught = null;
+    let routeCue = null;
+    let jumpAt = Infinity;
+    phase = attached ? 'braking' : 'closing';
+    if (attached) {
+      const pullAway = clamp(brakeAge / (blastAt - plantedAt - timing.attach));
+      ahead = mix(origin + chaseTravel(plantedAt + timing.attach) + playerDepth + 1, chargeZ,
+        1 - (1 - pullAway) ** 2) - distance - playerDepth;
+    }
+    if (blast) phase = 'blast';
+    if (time >= restartAt) {
+      const gauge = restartGauge(Math.min(time, deadline), restartAt, restartTaps);
+      phase = 'restart';
+      restart = { value: gauge.value, remaining: clamp((deadline - time) / timing.boostWindow) };
+      if (gauge.ready == null && time >= deadline) {
+        phase = 'caught';
+        caught = { age: time - deadline };
+        restart = null;
+      }
+      if (gauge.ready != null) {
+        jumpAt = gauge.ready + timing.runUp;
+        const run = time - gauge.ready;
+        const ramp = near - playerDepth - 5;
+        const runProgress = clamp(run / timing.runUp);
+        const flight = clamp((run - timing.runUp) / timing.flight);
+        phase = run < timing.runUp ? 'run-up' : run < timing.runUp + timing.flight ? 'jump' : 'landing';
+        lane = mix(ridingLane, rivalLane, ease(runProgress));
+        distance = mix(parked, ramp, runProgress ** 1.7) + (landingDistance - ramp) * flight;
+        kmh = Math.round(metroSpeed * runProgress ** .75);
+        const rampLift = 8 * clamp((runProgress - .80) / .20);
+        air = (1 - flight) * rampLift + 49 * Math.sin(Math.PI * flight);
+        roadPitch = phase === 'run-up' ? -.26 * clamp((runProgress - .77) / .23)
+          : phase === 'jump' ? -.26 * (1 - 2 * flight) : 0;
+        if (flight === 1) {
+          const groundAt = gauge.ready + timing.runUp + timing.flight;
+          const course = metroCourse(time, groundAt, landingDistance, metro, playerDepth, recovery, metroJumpAt, trainTaps);
+          ({ phase, distance, damage, metro, finished, stunt } = course);
+          air = 0;
+          kmh = damage.hearts ? course.kmh : 0;
+          lane = time >= groundAt + .45 ? course.lane : mix(rivalLane, course.lane, ease(clamp((time - groundAt) / .45)));
+          routeCue = course.cue;
+        }
+        restart = null;
+      }
+    }
+    const patrol = blast && !['landing', 'city', 'metro', 'shaft'].includes(phase) ? {
+      flash: 2, lane: -contactLane * .75,
+      distance: mix(176, 5, ease(clamp(blastAge / (deadline - blastAt)))) + (distance - parked) * .78,
+    } : null;
+    return {
+      phase, lane, distance, kmh, ...damage, ...racePlace(time, jumpAt), hazards, holes: ruts, debris, cue: routeCue,
+      rival: blast ? null : { lane: rivalLane, ahead, pose: 'ride', charge: attached },
+      reach: Math.sign(rivalLane) * ease(clamp((action - .09) / .42)) *
+        (1 - ease(clamp((action - timing.attach) / .20))),
+      blast, blastAt, restartAt, gap, restart, caught, patrol, air, roadPitch, finished, city, exterior, metro, stunt,
+      rearLamp: action < .44 ? { lane: rivalLane, distance: -ahead, lampFade: 1 - ease(clamp(action / .44)) } : null,
+    };
+  }
+
+  const api = { at, regearPresses, timing, attachCue, metroSpeed, stairLength, stairFloor, metroFloor, stairTread, stairDustAge, railContactDelay,
+    barrierStunt, crashCourse, crashReturn, trainLength, trainGap, trainCars, trainSoundAt,
+    pursuitHeadlights, rearHeadlightPower };
+  if (typeof module !== 'undefined') module.exports = api;
+  if (typeof window !== 'undefined') window.Level4GetawayFinale = api;
+})();

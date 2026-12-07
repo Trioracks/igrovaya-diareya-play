@@ -195,3 +195,13 @@
 `chuma-courtyard-bus.png`, `chuma-courtyard-mural.png` и `chuma-cockpit-rim.png` созданы встроенным ImageGen по новой раскадровке падения. Запросы описывали старый охристый автобус с выбитыми стёклами, истёртое красное панно с лётчицей и оливковую раму лобового стекла. `chuma-koba-landing-boots.png` содержит раздельные ракурсы левого и правого ботинка сверху. Из `chuma-courtyard-flames.png` взяты четыре фазы пламени, из `chuma-courtyard-smoke.png` три текстуры пульсирующего дымного столба. Геометрия, освещение, позиции и движение рассчитаны в игре.
 
 `chuma-crowbar-ground.png` и `chuma-crowbar-held.png` созданы встроенным ImageGen. Первый запрос описывал отдельный боковой спрайт стальной монтировки со сколотой красной эмалью, раздвоенным крюком и плоским концом. Второй задавал ракурс от первого лица, правую кисть Кобы вокруг того же стержня и бирюзовый рукав. Игра регистрирует точки хвата и крюка и рассчитывает дугу замаха.
+
+
+## Белых стен — двигатель и шины
+
+| Файл | Запись и автор | Лицензия и обработка |
+| --- | --- | --- |
+| `level4/assets/engine-rumble.wav` | lmbubec, [Motorbike Idling.wav](https://freesound.org/people/lmbubec/sounds/119455/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Фрагмент записи мотоцикла, сведён в моно, отфильтрован, обработан биткрашем и зациклен. |
+| `level4/assets/engine-load.wav` | domasx2, [Racing car engine sound loops](https://opengameart.org/content/racing-car-engine-sound-loops), `loop_0.wav` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Слой двигателя под нагрузкой, отфильтрован и обработан биткрашем. |
+| `level4/assets/tire-grind.wav` | audible-edge (Tom Haigh), петля qubodup, [Car tire squeal skid loop](https://opengameart.org/content/car-tire-squeal-skid-loop) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Зацикленный звук обработан фильтром и биткрашем, частота дискретизации снижена. |
+| `level4/assets/steamer-horn.wav` | nathanvladimirovich, [Staten Island Ferry Horn](https://freesound.org/people/nathanvladimirovich/sounds/261847/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Запись сведена в моно, отфильтрована и обработана шестибитным биткрашем с эффективной частотой 4410 Гц. |
