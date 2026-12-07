@@ -2,7 +2,7 @@
   "use strict";
 
   const { goblin, swampSwordswoman, pyromancer, pyromancerImpact, pyromancerBody, pyromancerSkeleton, fireSkull, shadow, stroke } = window.Level3RunnerSprites;
-  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute, checkerGap, checkerShift, fireTravel, pyroWaterPose, skullDeck, skullRoute, riverJump, riverWatchInput, swampBlade, swampStrikeOffsets, swampEvade, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit } = window.Level3Chart;
+  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute, checkerGap, checkerTile, fireTravel, pyroWaterPose, skullDeck, skullRoute, riverJump, riverWatchInput, swampBlade, swampStrikeOffsets, swampEvade, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit } = window.Level3Chart;
   const { draw: drawGuard, drawHammer, drawHammerGlow, drawFirePlume, drawBurningGuard, drawRollingHit, drawRollingDebris, hammerPose } = window.Level3GuardSprites;
   const { project, fireProject, runnerFoot:FOOT, shape, plane, hash, rockFace, material, materialFacet, palettes, mineLens, mineHorizon, mineRidge, clipMineRidge, mineCorner, platformWellFloor, drawMineDoor, mineEntranceLamps, mineLightAt, drawMineLighting, mineWallLane, mineTexture, rollingLogMesh, draw: drawWorld } = window.Level3RunnerWorld;
   const SPEED = window.Level3Chart.runnerSpeed;
@@ -1407,15 +1407,15 @@
     const visibleAroundBend=smooth((corner.yaw-1.10)/.36);
     if (visibleAroundBend<=0) return;
     for(let i=steps.length-1;i>=0;i--) {
-      const {ev,pose,front,back}=steps[i];
-      const {lane,height}=ev.platform;
+      const {ev,pose,front,back,platform}=steps[i];
+      const {lane,height}=platform;
       const distance=corner.depth(front,lane);
       const reveal=visibleAroundBend*smooth((mineRidge(lane)+.4-distance)/2.4)*smooth((back+1.6)/.65);
       if (reveal<=0) continue;
       const at=(depth,across,lift)=>corner.at(depth,lane+across,lift);
       ctx.save();
       ctx.globalAlpha*=reveal;
-      stonePlatform(ctx,front,ev.platform,at,showCue && !outcome(ev) ? pose.vigil : 0,170+i*337);
+      stonePlatform(ctx,front,platform,at,showCue && !outcome(ev) ? pose.vigil : 0,170+i*337);
       if (ev.reward==="heart" && (showCue || outcome(ev)!=="miss")) {
         const depth=front+1.85;
         const age=time-(collected?.[ev.id] ?? Infinity);
@@ -1900,10 +1900,11 @@
     const spacedChecker=frame.checkerDelay!=null;
     const checkerTime=frame.checker?.position ?? (time-(frame.checkerDelay ?? 0));
     const steps=id==="turn" || fireArrival<1 ? checkerSteps.map(ev=>{
-      const offset=spacedChecker ? checkerShift(ev) : 0;
-      const pose=stepPlatformPose(checkerTime-offset,ev);
-      const front=FOOT+(ev.hit+offset-checkerTime)*SPEED-pose.front;
-      return {ev,pose,front,back:front+ev.platform.length};
+      const pose=stepPlatformPose(checkerTime,ev);
+      const tile=spacedChecker ? checkerTile(ev) : null;
+      const platform=tile?.platform ?? ev.platform;
+      const front=tile ? FOOT+(tile.front-checkerTime)*SPEED : zAt(ev)-pose.front;
+      return {ev,pose,front,back:front+platform.length,platform};
     }) : [];
     const well=steps.length ? {near:steps[0].front-(spacedChecker ? checkerGap : .40),far:steps.at(-1).back+.37} : null;
     const poseLens=Math.max(lens,1-fireArrival);
@@ -2422,6 +2423,10 @@
       move="fall";
       power=.25+.65*smooth(platformRun.fallAge/.24);
       vertical=0;
+    } else if (platformRun?.returning) {
+      move="fall";
+      power=.24+.50*platformRun.progress;
+      vertical=0;
     } else if (platformRun?.airborne) {
       move="jump";
       power=Math.sin(Math.PI*platformRun.progress);
@@ -2450,10 +2455,11 @@
       power=pursuing ? .67 : .5;
     }
     const jumpDepth=onSkullCourse ? skullRun.offset : onFlower ? bloomScene.heroDepth
+      : platformRun?.returning ? platformRun.offset
       : move==="jump" && !platformRun?.airborne && !swampMove ? .62*power*(front ? -1 : 1) : 0;
     const footDepth=FOOT+jumpDepth;
-    const deck=platformRun && steps.find(({ev,front,back})=>footDepth>=front && footDepth<=back
-      && Math.abs(platformRun.lane-ev.platform.lane)<=ev.platform.width);
+    const deck=platformRun && steps.find(({platform,front,back})=>footDepth>=front && footDepth<=back
+      && Math.abs(platformRun.lane-platform.lane)<=platform.width);
     const trench=well && footDepth>well.near && footDepth<well.far;
     const groundLevel=trench ? platformWellFloor*smooth((footDepth-well.near)/.85)*smooth((well.far-footDepth)/.85) : 0;
     const cornerFeet=platformRun && (frame.checker || platformRun.falling ? platformRun.height
@@ -2463,7 +2469,7 @@
       : waterSupport ?? (jumpDepth ? actorAt(FOOT+jumpDepth,0,0) : [charX,charY,charScale]);
     let x=(skullFoot?.[0] ?? baseX)-lateral;
     let y=baseY-vertical;
-    const groundY=platformRun ? corner.at(footDepth,platformRun.lane,deck?.ev.platform.height ?? groundLevel)[1] : baseY;
+    const groundY=platformRun ? corner.at(footDepth,platformRun.lane,deck?.platform.height ?? groundLevel)[1] : baseY;
     const jumpLift=Math.max(0,groundY-baseY)+vertical;
     let shadowX=x,shadowY=groundY+1,shadowWidth=18-jumpLift*.13;
     const recovery=frame.recovery && (fatal || !frame.checker && frame.time<frame.recovery.until) ? frame.recovery : null;
@@ -2558,7 +2564,7 @@
         ctx.rect(0,0,384,rimY+1);
         ctx.clip();
       }
-      if (frame.recovery && !fatal && (!recovery || reentry>0) && (!frame.checker || !falling)
+      if (frame.recovery && !fatal && (!recovery || reentry>0) && (!frame.checker || !falling && !platformRun?.returning)
         && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
         && Math.floor((frame.time-frame.recovery.at)/.075)%2===0) ctx.globalAlpha*=.26;
       if (dodge && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {

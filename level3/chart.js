@@ -814,12 +814,22 @@
   const checkerGap=3.70;
   const checkerSpacing=.12;
   const checkerFlight=.635;
-  const checkerLandingInset=.56/runnerSpeed;
-  const checkerRespawnInset=.06;
+  const checkerRespawnInset=.13;
+  const checkerDescent=.17;
   const checkerGround={height:0,lane:0};
-  const checkerShift=event=>checkerCourse.indexOf(event)*checkerSpacing;
-  const checkerFront=event=>event.hit+checkerShift(event)-stepPlatformPose(event.hit,event).front/runnerSpeed;
-  const checkerBack=event=>checkerEdge(event)+checkerShift(event);
+  const checkerTiles=new Map(checkerCourse.map((event,index)=>{
+    const extraLength=index===1 ? .26 : 0;
+    const shift=index*checkerSpacing;
+    const near=stepPlatformPose(event.hit,event).front+extraLength;
+    return [event,{
+      front:event.hit+shift-near/runnerSpeed,
+      back:checkerEdge(event)+shift,
+      platform:{...event.platform,length:event.platform.length+extraLength},
+    }];
+  }));
+  const checkerTile=event=>checkerTiles.get(event);
+  const checkerFront=event=>checkerTile(event).front;
+  const checkerBack=event=>checkerTile(event).back;
   const checkerApproach=checkerFront(firstTile)-checkerGap/runnerSpeed;
   const checkerTakeoffStart=checkerApproach-checkerFlight;
   const checkerExit=checkerBack(lastTile)+.14;
@@ -830,10 +840,7 @@
       return {at:(previous ? checkerBack(previous) : checkerApproach)+delay,result:"miss",fall:"edge"};
     }
     const at=press+checkerFlight;
-    const inset=event===firstTile ? .24/runnerSpeed : checkerLandingInset;
-    const leadingInset=event===lastTile ? .78/runnerSpeed : inset;
-    const fall=at<checkerFront(event)+delay+leadingInset ? "short"
-      : at>checkerBack(event)+delay-inset ? "long" : null;
+    const fall=at<checkerFront(event)+delay ? "short" : at>checkerBack(event)+delay ? "long" : null;
     return {at,result:fall ? "miss" : "success",fall};
   }
 
@@ -853,7 +860,7 @@
     };
   }
 
-  function checkerJumpRoute(time,inputs,returns,approachPress) {
+  function checkerJumpRoute(time,inputs,returns,approachPress,exitPress) {
     let source=checkerGround, delay=0, landedAt=approachPress+checkerFlight, launchAt=approachPress;
     if (time<landedAt) return checkerArc(time,approachPress,time,source,source);
     for (const event of checkerCourse) {
@@ -871,6 +878,14 @@
         const fallPosition=contact.at-delay;
         const position=respawn ? fallPosition+(respawn.position-fallPosition)*age/(respawn.at-contact.at)
           : fallPosition+Math.min(age,.31);
+        const returnStart=(respawn?.at ?? Infinity)-checkerDescent;
+        if (time>=returnStart) {
+          const descent=(time-returnStart)/checkerDescent;
+          return {
+            position,offset:(respawn.position-position)*runnerSpeed,returning:true,progress:descent,landAge:Infinity,
+            lane:event.platform.lane,height:event.platform.height+30*(1-descent**2),
+          };
+        }
         return {...unsupportedDrop(age,height,lane),position,fall:contact.fall,launchAt,landAge:Infinity};
       }
       if (respawn) delay=respawn.delay;
@@ -878,6 +893,11 @@
       landedAt=respawn?.at ?? contact.at;
     }
     const position=time-delay;
+    if (time>=exitPress) {
+      const touch=exitPress+checkerFlight;
+      if (time<touch) return checkerArc(time,exitPress,position,lastTile.platform,checkerGround);
+      return {...checkerGround,position,footing:0,airborne:false,launchAt:exitPress,landAge:time-touch};
+    }
     const stepDown=source===lastTile.platform ? Math.max(0,Math.min(1,(position-checkerBack(lastTile))/.14)) : 0;
     return {
       position,lane:source.lane,height:source.height*(1-stepDown**2),footing:stepDown===0 && source!==checkerGround ? 1 : 0,
@@ -936,7 +956,7 @@
     return {...footing,progress:0,airborne:false,landAge:footing.onDeck ? Math.max(0,time-land) : Infinity,launchAt};
   }
 
-  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, checkerGap, checkerShift, checkerTakeoffStart, checkerExit, checkerResolution, checkerReturn, checkerJumpRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
+  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, checkerGap, checkerTile, checkerFlight, checkerTakeoffStart, checkerExit, checkerResolution, checkerReturn, checkerJumpRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
   chart.previousWall = previousWall;
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
   globalThis.Level3Chart = chart;

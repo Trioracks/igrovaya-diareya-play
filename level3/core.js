@@ -70,8 +70,9 @@
     let queuedJump = null;
     let checkerDelay = 0;
     let checkerApproachPress = -Infinity;
+    let checkerExitPress = Infinity;
     const checkerReturns = Object.create(null);
-    const checkerPose = () => chart.checkerJumpRoute(time, inputs, checkerReturns, checkerApproachPress);
+    const checkerPose = () => chart.checkerJumpRoute(time, inputs, checkerReturns, checkerApproachPress, checkerExitPress);
     let recovery = null;
     let knockout = null;
     let runnerLossAt = Infinity;
@@ -245,7 +246,8 @@
       while (phase === 'running') {
         const event = events[eventIndex];
         const resolution = resolutionFor(event);
-        const courseEnd = checkerJumps && section.id === 'turn' ? chart.checkerExit + checkerDelay : 0;
+        const courseEnd = checkerJumps && section.id === 'turn' ? Math.max(chart.checkerExit + checkerDelay,
+          Number.isFinite(checkerExitPress) ? checkerExitPress + chart.checkerFlight + .06 : 0) : 0;
         const sectionEnd = runnerLossAt < Infinity ? Infinity : Math.max(section.end, courseEnd);
         const pickupAt = runnerLossAt < Infinity ? Infinity : pickup?.at ?? Infinity;
         const landAt = jump?.landAt ?? Infinity;
@@ -353,7 +355,14 @@
       if (checkerJumps && section.id === 'turn') {
         advance(time);
         const step = events[eventIndex];
-        if (!runnerReady() || !step?.platform || inputs[step.id] !== undefined || checkerPose().airborne) return false;
+        const pose = checkerPose();
+        if (!runnerReady() || pose.airborne) return false;
+        if (!step?.platform) {
+          if (pose.footing !== 1 || Number.isFinite(checkerExitPress)) return false;
+          checkerExitPress = time;
+          return true;
+        }
+        if (inputs[step.id] !== undefined) return false;
         if (time < chart.checkerTakeoffStart) {
           checkerApproachPress = time;
           return true;

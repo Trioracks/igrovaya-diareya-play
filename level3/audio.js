@@ -720,7 +720,7 @@
       const stepPose=frame.checker ?? (scene==='turn' ? stepRoute(frame.time,slabs,frame.inputs,frame.results,frame.mode==='watch') : null);
       const wallArrival=(scene==='chase' || scene==='wall') && frame.time>=moments.wallBreak && frame.time<moments.wallLand+.10;
       if (signals.some(signal=>signal.type==='land')) lastStep=stride;
-      if (!down && !overAbyss && !inFlower && !wallArrival && !riverAir && !ledgeRide?.air && !stepPose?.airborne && !stepPose?.falling
+      if (!down && !overAbyss && !inFlower && !wallArrival && !riverAir && !ledgeRide?.air && !stepPose?.airborne && !stepPose?.falling && !stepPose?.returning
         && frame.jumpPower<.05 && stride !== lastStep) {
         lastStep = stride;
         play(onRaft ? 'splash' : 'step', (stride % 2 ? .33 : .41) * (.55 + .45 * (passage?.pace ?? 1)));

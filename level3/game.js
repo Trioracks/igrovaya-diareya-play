@@ -443,7 +443,9 @@
     showFrame(frame);
     playSignals(frame);
     collect(frame, wall, performance.now() - startDraw);
-    if (previewChecker && mode === 'play' && frame.section.id === 'fire') finish({ ...frame, phase: 'complete' });
+    if (previewChecker && mode === 'play' && frame.section.id === 'fire' && frame.time >= frame.sectionEnteredAt + .40) {
+      finish({ ...frame, phase: 'complete' });
+    }
     else if (frame.phase === 'running' && frame.knockout?.winner!=='opponent') frameHandle = requestAnimationFrame(animate);
     else finish(frame);
   }
@@ -611,7 +613,7 @@
     else titleScreen();
   });
   if (previewChecker) {
-    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. Отталкивайся с края плиты по ходу движения.';
+    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. С левой плиты можно прыгать уже с середины.';
     elements.title.textContent = 'Шахматный коридор';
     elements.watch.hidden = true;
     elements.continue.textContent = 'Ещё раз';
