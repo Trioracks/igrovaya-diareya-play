@@ -1,16 +1,16 @@
 {
-  "updatedAt": "2026-12-06T23:19:58.959Z",
+  "updatedAt": "2026-12-07T16:18:15.858Z",
   "scores": [
     {
       "name": "Tester",
       "score": 22455
     },
     {
-      "name": "Лучший",
-      "score": 21894,
-      "durationMs": 365780,
-      "level": 4,
-      "progress": 100
+      "name": "Kadeem",
+      "score": 20840,
+      "durationMs": 344824,
+      "level": 3,
+      "progress": 90
     },
     {
       "name": "Изи",
@@ -29,6 +29,13 @@
     {
       "name": "Red",
       "score": 8855
+    },
+    {
+      "name": "Urod",
+      "score": 8186,
+      "durationMs": 184260,
+      "level": 2,
+      "progress": 36
     },
     {
       "name": "Чел",
@@ -59,8 +66,29 @@
       "progress": 31
     },
     {
+      "name": "Игракал",
+      "score": 5985,
+      "durationMs": 158580,
+      "level": 2,
+      "progress": 17
+    },
+    {
       "name": "Vika",
       "score": 3770
+    },
+    {
+      "name": "Fred",
+      "score": 3647,
+      "durationMs": 96245,
+      "level": 1,
+      "progress": 58
+    },
+    {
+      "name": "Гавно",
+      "score": 2617,
+      "durationMs": 78775,
+      "level": 1,
+      "progress": 45
     },
     {
       "name": "Лох",
@@ -68,6 +96,13 @@
       "durationMs": 34475,
       "level": 1,
       "progress": 19
+    },
+    {
+      "name": "Ого",
+      "score": 489,
+      "durationMs": 21458,
+      "level": 1,
+      "progress": 11
     },
     {
       "name": "Чертила",
