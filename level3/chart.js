@@ -808,7 +808,59 @@
 
   const checkerCourse=events.filter(event=>event.platform);
   const firstTile=checkerCourse[0];
-  limitCourseTap(checkerCourse,firstTile.hit-(stepPlatformPose(firstTile.hit,firstTile).front+.40)/runnerSpeed,checkerEdge);
+  const checkerEntry=firstTile.hit-(stepPlatformPose(firstTile.hit,firstTile).front+.40)/runnerSpeed;
+  const checkerFlight=.635;
+  const checkerLandingInset=.56/runnerSpeed;
+  const checkerTakeoffStart=checkerEntry-checkerFlight;
+  limitCourseTap(checkerCourse,checkerEntry,checkerEdge);
+
+  function checkerResolution(event,press) {
+    if (press===undefined) {
+      const previous=checkerCourse[checkerCourse.indexOf(event)-1];
+      return {at:previous ? checkerEdge(previous) : checkerEntry,result:"miss",fall:"edge"};
+    }
+    const at=press+checkerFlight;
+    const front=event.hit-stepPlatformPose(at,event).front/runnerSpeed;
+    const back=checkerEdge(event);
+    // The approach jump leaves more room on the first slab. The higher third slab has a thicker leading rim.
+    const inset=event===firstTile ? .24/runnerSpeed : checkerLandingInset;
+    const leadingInset=event===checkerCourse.at(-1) ? .78/runnerSpeed : inset;
+    const fall=at<front+leadingInset ? "short" : at>back-inset ? "long" : null;
+    return {at,result:fall ? "miss" : "success",fall};
+  }
+
+  function checkerJumpRoute(time,inputs) {
+    let source={height:0,lane:0}, landedAt=Infinity, launchAt=-Infinity;
+    for (const event of checkerCourse) {
+      const press=inputs[event.id];
+      const contact=checkerResolution(event,press);
+      if (press!==undefined && time>=press) {
+        launchAt=press;
+        if (time<contact.at) {
+          const progress=(time-press)/checkerFlight;
+          const blend=progress*progress*(3-2*progress);
+          return {
+            launchAt,progress,airborne:true,landAge:Infinity,
+            lane:source.lane+(event.platform.lane-source.lane)*blend,
+            height:source.height+(event.platform.height-source.height)*progress+152*progress*(1-progress),
+          };
+        }
+      }
+      if (time<contact.at) break;
+      if (contact.fall) {
+        const {height,lane}=press===undefined ? source : event.platform;
+        return {...unsupportedDrop(time-contact.at,height,lane),fall:contact.fall,launchAt,landAge:Infinity};
+      }
+      source=event.platform;
+      landedAt=contact.at;
+    }
+    const last=checkerCourse.at(-1);
+    const stepDown=source===last.platform ? Math.max(0,Math.min(1,(time-checkerEdge(last))/.14)) : 0;
+    return {
+      lane:source.lane,height:source.height*(1-stepDown**2),footing:stepDown===0 && landedAt<Infinity ? 1 : 0,
+      airborne:false,launchAt,landAge:time>=landedAt && stepDown===0 ? time-landedAt : Infinity,
+    };
+  }
   limitCourseTap(events.filter(event=>event.skull),moments.bloodAbyss,cue=>
     cue.hit+(skullDeck(cue,cue.hit).far-skullEdgeMargin+skullSupportDrift)/runnerSpeed);
 
@@ -861,7 +913,7 @@
     return {...footing,progress:0,airborne:false,landAge:footing.onDeck ? Math.max(0,time-land) : Infinity,launchAt};
   }
 
-  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
+  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, checkerTakeoffStart, checkerResolution, checkerJumpRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
   chart.previousWall = previousWall;
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
   globalThis.Level3Chart = chart;

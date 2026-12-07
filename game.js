@@ -225,7 +225,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=dungeon-runner-input";
+    frame.src = "chuma.html?v=checker-jumps";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

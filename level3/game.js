@@ -9,6 +9,7 @@
   const ctx = canvas.getContext('2d', { alpha: false });
   const campaign = window.frameElement?.campaign;
   const campaignFlow = campaign?.flow;
+  const runnerTapRules = !campaignFlow || campaignFlow.dungeonVersion >= 7;
   const track = campaign?.track ?? elements.track;
   const trackSource = new URL(elements.track.dataset.src, location.href).href;
   if (campaign) document.documentElement.dataset.campaign = 'true';
@@ -16,6 +17,8 @@
   const query = new URLSearchParams(location.search);
   const review = query.get('review') === '1';
   const previewInterlude = !campaign && review && query.get('interlude') === '1';
+  const previewChecker = !campaign && review && query.get('from') === 'checker';
+  const checkerPreviewEnd = Level3Chart.sections.find(section => section.id === 'turn').end - .015;
   const BOXING = new Set(['intro', 'bulldog', 'doberman', 'efim', 'victory']);
   const BOX_ACTIONS = {
     slip: 'УКЛОН', parry: 'ОТБИВ', pull: 'ОТХОД', duck: 'НЫРОК', strike: 'УДАР',
@@ -91,7 +94,8 @@
 
   function recordAttempt(outcome, frame = run.frame()) {
     if (!campaignFlow || mode !== 'play' || !campaignStarted || attemptRecorded) return;
-    campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps }, frame.score);
+    campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps,
+      ...(runnerTapRules && { model: 'checker-jumps' }) }, frame.score);
     attemptRecorded = true;
   }
 
@@ -202,7 +206,7 @@
   }
 
   function drawTapConfirmation(frame) {
-    if (frame.mode !== 'play') return;
+    if (frame.mode !== 'play' || frame.checker) return;
     const cue = frame.events.findLast(event => (event.platform || event.skull || event.blade || event.breach || event.action === 'box')
       && frame.time - (frame.inputs[event.id] ?? -Infinity) < .15);
     if (!cue) return;
@@ -380,7 +384,7 @@
         campaignFlow.end('Game Over');
         return;
       }
-      elements['defeat-title'].textContent = runner ? 'Жизни закончились'
+      elements['defeat-title'].textContent = frame.checker?.fall ? 'Падение с платформы' : runner ? 'Жизни закончились'
         : frame.knockout?.kind === 'soul-drain' ? 'Фаталити Ефима' : 'Нокаут';
       elements['defeat-score'].value = points(frame.score);
       elements.exit.textContent = frame.knockout?.kind === 'soul-drain' ? 'End' : 'Exit';
@@ -434,19 +438,22 @@
 
   function animate(wall) {
     if (state !== 'running') return;
-    run.advance(timeFromTrack(wall));
+    const now = timeFromTrack(wall);
+    const reviewingChecker = previewChecker && mode === 'play' && run.frame().hearts > 0;
+    run.advance(reviewingChecker ? Math.min(now, checkerPreviewEnd) : now);
     const frame = run.frame();
     const startDraw = performance.now();
     showFrame(frame);
     playSignals(frame);
     collect(frame, wall, performance.now() - startDraw);
-    if (frame.phase === 'running' && frame.knockout?.winner!=='opponent') frameHandle = requestAnimationFrame(animate);
+    if (reviewingChecker && frame.hearts > 0 && frame.time >= checkerPreviewEnd) finish({ ...frame, phase: 'complete' });
+    else if (frame.phase === 'running' && frame.knockout?.winner!=='opponent') frameHandle = requestAnimationFrame(animate);
     else finish(frame);
   }
 
   function createLaunchRun(nextMode, checkpoint, breach) {
-    const runnerTapRules = !campaignFlow || campaignFlow.dungeonVersion >= 7;
     const options = { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true, runnerTapRules,
+      checkerJumps: runnerTapRules,
       legacyCheckpoints: Boolean(campaignFlow && !campaignFlow.continueFromGuk) };
     if (!breach) return Level3Core.createRun(chart, options);
     const wall = chart.events.find(cue => cue.breach);
@@ -507,7 +514,7 @@
     tapeStop?.cancel();
     track.pause();
     track.playbackRate = 1;
-    run = createLaunchRun('watch', previewBreach ? previewCheckpoint : undefined, previewBreach);
+    run = createLaunchRun('watch', previewBreach || previewChecker ? previewCheckpoint : undefined, previewBreach);
     stage.dataset.prompt = '';
     panel('ready');
     paint(run.frame(), false);
@@ -550,7 +557,8 @@
     if (!run.tap(time)) return;
     const frame = run.frame();
     const accepted = frame.events.find(event => frame.inputs[event.id] === frame.time);
-    if (accepted?.action === 'box' || accepted?.blade || accepted?.breach) {
+    if (frame.checker) showFrame(frame);
+    else if (accepted?.action === 'box' || accepted?.blade || accepted?.breach) {
       audio.play('courseTap', .52);
       showFrame(frame);
     } else if (accepted?.platform || accepted?.skull) {
@@ -590,7 +598,7 @@
   }
 
   const previewBreach = !campaign && review && query.get('from') === 'breach';
-  const previewSection = previewBreach ? chart.events.find(cue => cue.breach).section
+  const previewSection = previewChecker ? 'turn' : previewBreach ? chart.events.find(cue => cue.breach).section
     : !campaign && review && ['chase', 'intro', 'bulldog', 'doberman', 'efim'].includes(query.get('from')) ? query.get('from') : null;
   const previewCheckpoint = previewSection ? { section: previewSection, score: 0, gukHP: 100 } : undefined;
   elements.play.addEventListener('click', () => {
@@ -601,7 +609,19 @@
     } else void begin('play', previewCheckpoint, previewBreach);
   });
   elements.watch.addEventListener('click', () => begin('watch', previewCheckpoint, previewBreach));
-  elements.replay.addEventListener('click', titleScreen);
+  elements.replay.addEventListener('click', () => {
+    if (previewChecker) void begin('play', previewCheckpoint);
+    else titleScreen();
+  });
+  if (previewChecker) {
+    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. Отталкивайся ближе к середине плиты.';
+    elements.title.textContent = 'Шахматный коридор';
+    elements.watch.hidden = true;
+    elements.continue.textContent = 'Ещё раз';
+    elements['result-title'].textContent = 'Участок пройден';
+    elements['result-title'].removeAttribute('lang');
+    document.querySelector('#result-panel [role="status"] p').hidden = true;
+  }
   function exit(event) {
     if (!campaignFlow) {
       titleScreen();

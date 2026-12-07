@@ -1403,7 +1403,7 @@
     ctx.restore();
   }
 
-  function drawCheckerSteps(ctx,steps,corner,time,outcome,collected) {
+  function drawCheckerSteps(ctx,steps,corner,time,outcome,collected,showCue) {
     const visibleAroundBend=smooth((corner.yaw-1.10)/.36);
     if (visibleAroundBend<=0) return;
     for(let i=steps.length-1;i>=0;i--) {
@@ -1415,7 +1415,7 @@
       const at=(depth,across,lift)=>corner.at(depth,lane+across,lift);
       ctx.save();
       ctx.globalAlpha*=reveal;
-      stonePlatform(ctx,front,ev.platform,at,outcome(ev) ? 0 : pose.vigil,170+i*337);
+      stonePlatform(ctx,front,ev.platform,at,showCue && !outcome(ev) ? pose.vigil : 0,170+i*337);
       if (ev.reward==="heart") {
         const depth=front+1.85;
         const age=time-(collected?.[ev.id] ?? Infinity);
@@ -2276,8 +2276,8 @@
         television(ctx,tv,corner,time);
         ctx.restore();
       }
-      platformRun=stepRoute(time,checkerSteps,frame.inputs ?? {},frame.results,frame.mode==="watch");
-      drawCheckerSteps(ctx,steps,corner,time,outcome,frame.collected);
+      platformRun=frame.checker ?? stepRoute(time,checkerSteps,frame.inputs ?? {},frame.results,frame.mode==="watch");
+      drawCheckerSteps(ctx,steps,corner,time,outcome,frame.collected,!frame.checker);
     }
     if(id==="fire") {
       drawCaster(ctx,time,fireArrival,gap);
@@ -2400,7 +2400,7 @@
     }
     const onSkullCourse=skullRun && (skullRun.airborne || skullRun.onDeck || time>=bloodAbyss);
     const swampDodgeOverridesJump=swampMove && (frame.jumpAt ?? -Infinity)<=swampMove.launchAt;
-    const jumpPower=onSkullCourse || onRiver || platformRun?.falling || swampDodgeOverridesJump || swampPlatformMove?.air ? 0 : frame.jumpPower ?? 0;
+    const jumpPower=onSkullCourse || onRiver || frame.checker || platformRun?.falling || swampDodgeOverridesJump || swampPlatformMove?.air ? 0 : frame.jumpPower ?? 0;
     if (jumpPower>0) vertical=Math.max(vertical,(swampPlatformMove?.ride ? vertical : 0)+jumpPower*35);
     if (jumpPower>.08 && (move==="stand" || move==="run" || move==="surf" || move==="jump" || swampMove && move==="dash")) {
       move="jump";
@@ -2453,7 +2453,7 @@
       && Math.abs(platformRun.lane-ev.platform.lane)<=ev.platform.width);
     const trench=well && footDepth>well.near && footDepth<well.far;
     const groundLevel=trench ? platformWellFloor*smooth((footDepth-well.near)/.85)*smooth((well.far-footDepth)/.85) : 0;
-    const cornerFeet=platformRun && (platformRun.falling ? platformRun.height
+    const cornerFeet=platformRun && (frame.checker || platformRun.falling ? platformRun.height
       : platformRun.height+groundLevel*(platformRun.airborne ? 1-platformRun.progress : 1-(platformRun.footing ?? 0)));
     const [baseX,baseY,baseScale]=onSkullCourse ? actorAt(footDepth,skullRun.lane,0)
       : platformRun ? corner.at(footDepth,platformRun.lane,cornerFeet)

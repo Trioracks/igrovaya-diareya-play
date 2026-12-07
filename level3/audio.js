@@ -717,7 +717,7 @@
         || frame.time < (frame.recovery?.until ?? -Infinity);
       const overAbyss=scene==='fire' && frame.time>=moments.bloodAbyss;
       const inFlower=scene==='platform' && frame.time>=moments.flowerJump && frame.time<=moments.flowerLand;
-      const stepPose=scene==='turn' ? stepRoute(frame.time,slabs,frame.inputs,frame.results,frame.mode==='watch') : null;
+      const stepPose=frame.checker ?? (scene==='turn' ? stepRoute(frame.time,slabs,frame.inputs,frame.results,frame.mode==='watch') : null);
       const wallArrival=(scene==='chase' || scene==='wall') && frame.time>=moments.wallBreak && frame.time<moments.wallLand+.10;
       if (signals.some(signal=>signal.type==='land')) lastStep=stride;
       if (!down && !overAbyss && !inFlower && !wallArrival && !riverAir && !ledgeRide?.air && !stepPose?.airborne && !stepPose?.falling

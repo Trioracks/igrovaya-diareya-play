@@ -951,6 +951,76 @@ test('dash, boxing and watch controls do not trigger free jumps', () => {
   assert.equal(watch.frame().jumpPower, 0);
 });
 
+
+function checkerRun(options = {}) {
+  const chart = require('./chart.js');
+  return createRun(chart, {
+    checkpoint: { section: 'turn' }, checkerJumps: true, tapRules: true, ...options,
+  });
+}
+
+test('checker jumps start on press, land before scoring and discard airborne presses', () => {
+  const run = checkerRun();
+  run.advance(25.13);
+  assert.equal(run.frame().promptId, null);
+  assert.equal(run.tap(25.14), true);
+  assert.equal(run.frame().checker.launchAt, 25.14);
+  assert.equal(run.frame().checker.airborne, true);
+  assert.equal(run.frame().outcome, null);
+  assert.equal(run.tap(25.74), false);
+  assert.equal(run.frame().inputs['step-two'], undefined);
+  assert.equal(run.frame().results['step-one'], undefined);
+  run.advance(25.80);
+  assert.equal(run.frame().results['step-one'], 'success');
+  assert.equal(run.frame().checker.footing, 1);
+  assert.equal(run.frame().checker.lane, -.76);
+  assert.equal(run.tap(25.81), true);
+  assert.equal(run.tap(25.93), false);
+  run.advance(26.47);
+  assert.equal(run.frame().checker.lane, .76);
+  assert.equal(run.frame().results['step-two'], 'success');
+  assert.equal(run.tap(26.48), true);
+  run.advance(27.30);
+  const frame = run.frame();
+  assert.equal(frame.results['step-three'], 'success');
+  assert.equal(frame.checker.lane, 0);
+  assert.ok(frame.collected['step-three'] >= 27.1);
+  assert.equal(frame.hearts, 3);
+  assert.equal(run.takeSignals().filter(signal => signal.type === 'reward').length, 1);
+  run.advance(27.43);
+  assert.equal(run.frame().section.id, 'fire');
+});
+
+test('early, late and missed checker jumps cause fatal falls at their physical edge', () => {
+  for (const [press, reason] of [[25.69, 'short'], [25.945, 'long'], [null, 'edge']]) {
+    const run = checkerRun();
+    assert.equal(run.tap(25.05), true);
+    run.advance(25.687);
+    assert.equal(run.frame().results['step-one'], 'success');
+    if (press !== null) assert.equal(run.tap(press), true);
+    run.advance(26.63);
+    const frame = run.frame();
+    assert.equal(frame.checker.fall, reason);
+    assert.equal(frame.results['step-two'], 'miss');
+    assert.equal(frame.hearts, 0);
+    assert.equal(frame.recovery.fatal, true);
+    assert.equal(run.tap(26.64), false);
+    assert.equal(run.frame().inputs['step-three'], undefined);
+    run.advance(28);
+    assert.equal(run.phase, 'defeated');
+  }
+});
+
+test('a late jump from the right checker platform also overshoots', () => {
+  const run = checkerRun();
+  assert.equal(run.tap(25.14), true);
+  assert.equal(run.tap(25.81), true);
+  assert.equal(run.tap(26.59), true);
+  run.advance(27.30);
+  assert.equal(run.frame().checker.fall, 'long');
+  assert.equal(run.frame().results['step-three'], 'miss');
+});
+
 test('the chess-floor platforms keep their three cues and expose a landing long enough to read', () => {
   const {events,stepPlatformPose,stepRoute}=require('./chart.js');
   const steps=events.filter(event=>event.section==='turn');

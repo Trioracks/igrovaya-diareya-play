@@ -337,6 +337,30 @@ const runnerTaps = [
     15232, 15358, 15460, 15574, 15730, 15892, 16018, 16186, 16410, 16618,
 ];
 
+test("the worker saves a checker jump proof and rejects an overshoot recorded as an exit", async () => {
+  const { call } = setup();
+  const { replayChapter3 } = await import("./campaign-replay.mjs");
+  const { RankedRun, CampaignScore } = globalThis;
+  const earlierTaps = [6.18, 7.9, 9.18, 10.93, 11.79, 13.03, 13.89, 15.18, 18.24, 19.93, 21.22, 22.08, 22.93];
+  const attempt = { model: "checker-jumps", end: 28, outcome: "exit",
+    taps: [...earlierTaps, 25.14, 25.64, 25.81, 26.48] };
+  assert.equal(replayChapter3([attempt], 7, true, true, false)?.score, 2180);
+  assert.equal(replayChapter3([attempt], 6, true, true, false), null);
+  const proof = {
+    ...submission, version: CampaignScore.version, dungeon: CampaignScore.dungeonVersion,
+    attempts: [{ end: RankedRun.duration, taps: runnerTaps }],
+    chapter2: [playChuma(undefined, undefined, undefined, true).proof],
+    chapter3: [attempt],
+  };
+  const failed = { ...attempt, taps: [...earlierTaps, 25.14, 25.94] };
+  assert.equal((await call({ ...proof, chapter3: [failed] }, "?preview=1")).status, 400);
+  const response = await call(proof);
+  assert.equal(response.status, 201);
+  const saved = await response.json();
+  assert.equal(saved.level, 3);
+  assert.equal((await (await call(undefined, "?run=" + proof.runId)).json()).score, saved.score);
+});
+
 test("former first-level checkpoint attempts still replay for the published campaign version", async () => {
   const { call } = setup();
   const { FirstLevel, RankedRun, CampaignScore } = globalThis;
