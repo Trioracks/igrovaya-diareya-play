@@ -641,7 +641,8 @@
     place.hidden = state !== 'running' && state !== 'complete' && state !== 'preview';
     const placeLabel = motion.place + '-е';
     if (placeNumber.textContent !== placeLabel) placeNumber.textContent = placeLabel;
-    const announcement = String(time - motion.placeSince < (motion.place === 10 ? 1.85 : .90));
+    const announcement = String(finale?.phase !== 'jump' &&
+      time - motion.placeSince < (motion.place === 10 ? 1.85 : .90));
     if (place.dataset.announced !== announcement) place.dataset.announced = announcement;
     const boosted = String(Boolean(motion.boost?.active));
     if (engineStatus.dataset.boost !== boosted) engineStatus.dataset.boost = boosted;
@@ -734,7 +735,7 @@
     outroClock = null;
     ride = createRide();
     prepareOpening(ride, opening);
-    draw(opening);
+    const openingMotion = draw(opening);
     heardImpact = null;
     heardLanding = false;
     heardSwing = null;
@@ -744,6 +745,7 @@
     forestLandings = 0;
     heardForestHit = false;
     heardCity.clear();
+    if (openingMotion.getaway?.finale?.rival?.charge) heardCity.add('getaway-charge');
     heardRivalImpact = null;
     heardRivalLanding = null;
     heardRift = false;

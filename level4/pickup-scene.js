@@ -1,5 +1,5 @@
 (() => {
-  const { images } = window.Level4Art;
+  const { images, litSprite } = window.Level4Art;
   const { playerDepth, departure, getawayFatalCrashDuration } = window.Level4Ride;
   const { stairFloor, metroFloor, stairTread, stairDustAge, railContactDelay, crashReturn } = window.Level4GetawayFinale;
   const timing = departure.rescue;
@@ -102,8 +102,10 @@
     const [sx, ground] = view.project(x, 0, z);
     const scale = view.scaleAt(z);
     const tall = Math.round(44 * scale);
-    const art = passenger ? bikeWithGuitar('goblin-bike-pillion')
+    const base = passenger ? bikeWithGuitar('goblin-bike-pillion')
       : images[profile ? 'goblin-bike-side' : 'goblin-bike-rear'];
+    const hasActionPose = shockFrame !== undefined || evadeFrame !== undefined;
+    const art = hasActionPose ? base : litSprite(base, light);
     const wide = Math.round(tall * art.width / art.height);
     const bounce = brake ? 0 : Math.round(.7 * Math.abs(Math.sin(time * 22)));
     ctx.fillStyle = lift > 6 ? '#1617255e' : '#161725a8';
@@ -114,7 +116,7 @@
     ctx.translate(Math.round(sx), Math.round(ground - bounce - lift * scale));
     ctx.rotate(pitch);
     if (profile) ctx.scale(side, 1);
-    if (light !== 1) ctx.filter = `brightness(${light})`;
+    if (hasActionPose && light !== 1) ctx.filter = `brightness(${light})`;
     if (shockFrame !== undefined) {
       drawShockFrame(ctx, shockFrame, shockSide < 0 ? 3 : 2, tall);
     } else if (evadeFrame !== undefined) {
@@ -131,7 +133,7 @@
       ctx.drawImage(art, 0, 0, art.width, top, -Math.round(wide / 2), -tall + 1 + drop, wide, upper - drop);
       ctx.drawImage(art, 0, top, art.width, art.height - top, -Math.round(wide / 2), -lower + 1, wide, lower);
     } else ctx.drawImage(art, -Math.round(wide / 2), -tall + 1, wide, tall);
-    if (light !== 1) ctx.filter = 'none';
+    if (hasActionPose && light !== 1) ctx.filter = 'none';
     if (plant) plantCharge(ctx, plant, sx, ground - bounce, tall, scale, time);
     if (brake > .05) {
       const lightX = profile ? -Math.round(wide * .39) : 0;

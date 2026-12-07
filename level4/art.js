@@ -35,5 +35,26 @@
     image.onerror = () => reject(new Error(`Не загрузился файл ${name}.png`));
     image.src = `assets/${name}.png`;
   })));
-  window.Level4Art = { images, ready };
+  const lighting = new WeakMap();
+
+  function litSprite(art, brightness, saturation = 1) {
+    const light = Math.round(brightness * 32) / 32;
+    const color = Math.round(saturation * 32) / 32;
+    if (light === 1 && color === 1) return art;
+    if (!lighting.has(art)) lighting.set(art, new Map());
+    const variants = lighting.get(art);
+    const filter = `brightness(${light}) saturate(${color})`;
+    if (!variants.has(filter)) {
+      const sprite = document.createElement('canvas');
+      sprite.width = art.width;
+      sprite.height = art.height;
+      const ink = sprite.getContext('2d');
+      ink.filter = filter;
+      ink.drawImage(art, 0, 0);
+      variants.set(filter, sprite);
+    }
+    return variants.get(filter);
+  }
+
+  window.Level4Art = { images, ready, litSprite };
 })();

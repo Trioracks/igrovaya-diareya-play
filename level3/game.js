@@ -15,7 +15,9 @@
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
   const points = score => `${score}`.padStart(6, '0');
 
-  if (!chart || !Level3Core || !Level3RunnerView || !Level3BoxingView || !Level3Audio || !RunnerCore) {
+  if (!chart || !Level3Core || !Level3RunnerView || !Level3BoxingView || !Level3Audio || !RunnerCore ||
+      !window.GameAssets || !window.Level3RunnerWorld || !window.Level3RunnerSprites) {
+    elements['level-loading'].hidden = true;
     elements.error.hidden = false;
     elements.error.textContent = 'Не удалось загрузить сцену. Открой уровень из полной сборки игры.';
     elements.play.disabled = true;
@@ -361,8 +363,17 @@
   if (review && (query.has('at') || query.has('scene') || query.has('event'))) {
     inspect({ at: query.get('at'), scene: query.get('scene'), event: query.get('event'), miss: query.get('miss') });
   } else titleScreen();
-  Promise.all([document.fonts.ready, Level3BoxingView.ready, window.Level3RunnerWorld.ready, window.Level3RunnerSprites.ready]).then(() => {
+  Promise.all([
+    document.fonts.ready, Level3BoxingView.ready, window.Level3RunnerWorld.ready, window.Level3RunnerSprites.ready,
+    window.GameAssets.loadAudio(track), audio.prepare(),
+  ]).then(() => {
+    elements.play.disabled = false;
+    elements.watch.disabled = false;
     if (state === 'ready') paint(run.frame(), false);
     else if (state === 'review') inspect({ at: query.get('at'), scene: query.get('scene'), event: query.get('event'), miss: query.get('miss') });
-  });
+  }).catch(error => {
+    console.error(error);
+    elements.error.hidden = false;
+    elements.error.textContent = 'Не удалось загрузить уровень. Обнови страницу.';
+  }).finally(() => { elements['level-loading'].hidden = true; });
 })();

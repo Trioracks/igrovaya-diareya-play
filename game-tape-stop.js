@@ -8,9 +8,10 @@
 
   function create(song, {reverseSource="assets/track-tape-reverse.ogg"}={}) {
     // A native media element can read local audio when file:// blocks Web Audio capture.
-    const reverse = reverseSource && typeof root.Audio === "function" ? new root.Audio(reverseSource) : null;
+    const reverse = reverseSource && typeof root.Audio === "function"
+      ? root.GameAssets?.audio(reverseSource) ?? new root.Audio(reverseSource) : null;
     if (reverse) {
-      reverse.preload = "auto";
+      reverse.preload = root.GameAssets ? "none" : "auto";
       reverse.preservesPitch = false;
     }
     let active = null;

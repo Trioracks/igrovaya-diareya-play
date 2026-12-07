@@ -1,5 +1,5 @@
 (() => {
-  const { images } = window.Level4Art;
+  const { images, litSprite } = window.Level4Art;
   const { playerDepth } = window.Level4Ride;
   const { metroFloor } = window.Level4GetawayFinale;
   const slam = window.Level4GetawaySlamScene;
@@ -140,7 +140,7 @@
   function pedestrians(ctx, view, metro, person, time) {
     const laneX = person.lane * 30;
     const [x,y] = view.project(laneX, metroFloor(person.z, metro), person.z);
-    const art = images[person.index % 2 ? 'club-rapper-target' : 'club-punk'];
+    let art = images[person.index % 2 ? 'club-rapper-target' : 'club-punk'];
     const height = Math.round(34 * view.scaleAt(person.z));
     const width = Math.round(height * art.width / art.height);
     ctx.save();
@@ -150,7 +150,7 @@
     if (person.lane > 0) ctx.scale(-1, 1);
     if (metro.platform && person.z >= metro.platform.z) {
       const light = window.Level4MetroPlatformScene.lightAt(metro.platform, laneX, person.z, time);
-      ctx.filter = `brightness(${.28 + .96 * light}) saturate(${.38 + .64 * light})`;
+      art = litSprite(art, .28 + .96 * light, .38 + .64 * light);
       if (light < .26) {
         ctx.shadowColor = `rgba(119,143,173,${.43 * (1 - light / .26)})`;
         ctx.shadowOffsetX = person.lane;

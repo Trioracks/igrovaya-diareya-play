@@ -1632,7 +1632,7 @@
   }
   if(mineSet) mineSet.src="assets/mine-set.png";
   let tunnelAssetsReady=false;
-  const ready=Promise.all([atlas,mineSet].map(image=>image?.decode().catch(()=>undefined))).then(()=>{
+  const ready=Promise.all([atlas,mineSet].map(image=>image?.decode())).then(()=>{
     tunnelAssetsReady=true;
   });
   window.Level3RunnerWorld={ draw, mineCorner, mineCornerPose, mineCornerTrack, drawMineDoor, mineEntranceLamps, mineLampSwing, mineLightAt, drawMineLighting, mineTexture, rollingLogMesh, project, mineLens, mineHorizon, mineRidge, clipMineRidge, mineRing, mineWallLane, tunnelTriangle, roofUv, crossbeamOpacity, rockFace, hash, plane, shape, material, materialFacet, palettes, ready };

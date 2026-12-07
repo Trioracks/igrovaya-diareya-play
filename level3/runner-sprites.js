@@ -7,7 +7,7 @@
   somersault.src = "assets/runner-somersault.png";
   const SOMERSAULT_FRAMES = 32;
   const SOMERSAULT_TILE = 48;
-  const ready = Promise.allSettled([atlas.decode(), somersault.decode()]);
+  const ready = Promise.all([atlas.decode(), somersault.decode()]);
   const BLEND_TILE = 72;
   const poseBlend = document.createElement("canvas");
   poseBlend.width = poseBlend.height = BLEND_TILE;

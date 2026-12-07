@@ -1048,7 +1048,7 @@
   function create() {
     const cache = new Map();
     const actorFrames = new Map();
-    const ready = loadActorFrames(actorFrames).catch(reason => console.warn(reason));
+    const ready = loadActorFrames(actorFrames);
     const getSprite = (id) => {
       if (!cache.has(id)) cache.set(id, sprite(id));
       return cache.get(id);

@@ -3,48 +3,80 @@
 
   const ids = [
     "screen", "world", "song", "launch", "start", "loading", "error", "intro",
-    "boot-menu", "cutscene", "level-title", "game-options", "game-help", "hud",
+    "boot-menu", "cutscene", "level-title", "level-play", "game-options", "game-help", "hud",
     "score", "lives", "tap-hint", "life-award", "life-award-label", "flight-heart",
     "pause", "paused", "resume", "restart",
     "victory-banner", "game-over", "game-over-menu", "game-over-record", "continue-count", "run-continue", "run-exit",
     "finished", "result-title", "total", "dodges", "hits", "best", "replay", "mute",
   ];
   const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+  if (!window.GameAssets || !window.RunnerCore || !window.GameTapeStop || !window.GameOpening) {
+    showError("Не удалось загрузить игру. Обновите страницу.");
+    return;
+  }
   const song = ui.song;
   const tapeStop = window.GameTapeStop.create(song);
-  const { makeLevel, droneCrash, emergencyTraffic, lightning, bridge, jungleCombat, storyCues, storyTransitions } = window.FirstLevel;
+  const { audio, loadAudio, loadScript, loadAll } = window.GameAssets;
   const { createRun, createSongClock, RESPAWN_GUARD } = window.RunnerCore;
   const clock = createSongClock();
   let waitingForAudio = false;
   const sounds = {};
   const sirens = new Map();
   const sirenGain = { ambulance: .36, firetruck: .29, police: .40 };
-  function preloadEffects() {
+  let firstLevel, view, chart, run, foundryAudio, levelLoad;
+
+  async function prepareEffects() {
     for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
       "village-laser", "village-flame", "village-hoop-drop", "hoop-bonus", "road-break",
       "police-blast", "rocket-fire", "rocket-hit", "boss-slam", "finish-spin", "stage-victory"]) {
-      sounds[name] = new Audio("assets/" + name + ".wav");
-      sounds[name].preload = "auto";
+      sounds[name] ??= audio("assets/" + name + ".wav");
     }
-    for (const {kind} of emergencyTraffic) {
-      const audio = new Audio("assets/siren-" + kind + ".wav");
-      audio.volume = sirenGain[kind];
-      sirens.set(kind, audio);
+    for (const [kind, volume] of Object.entries(sirenGain)) {
+      if (sirens.has(kind)) continue;
+      const media = audio("assets/siren-" + kind + ".wav");
+      media.volume = volume;
+      sirens.set(kind, media);
     }
+    await loadAll([...Object.values(sounds), ...sirens.values()].map(media => () => loadAudio(media)));
   }
+
+  async function prepareView() {
+    if (view) return;
+    await loadScript("level.js");
+    firstLevel = window.FirstLevel;
+    await Promise.all(["scenes", "chorus-scenes", "village-ride", "backgammon", "city-shops", "castle-actors",
+      "gogol", "protest", "gorilla", "finale", "jungle", "tier-station", "football",
+      "factory", "pumpkin-city", "foundry-audio"].map(name => loadScript("game-" + name + ".js")));
+    await loadScript("game-view.js");
+    foundryAudio ??= window.FoundryAudio.create();
+    const [art] = await Promise.all([window.RunnerView.loadArt(), foundryAudio.prepare()]);
+    view = window.RunnerView.createView(ui.world, art);
+  }
+
+  function prepareLevel() {
+    levelLoad ??= loadAll([
+      prepareView,
+      prepareEffects,
+      () => loadAudio(song),
+      () => {
+        if (tapeStop.reverse.canPlayType('audio/ogg; codecs="opus"')) return loadAudio(tapeStop.reverse);
+      },
+    ]).catch(error => {
+      levelLoad = null;
+      throw error;
+    });
+    return levelLoad;
+  }
+
   let activeSiren;
-  const foundryAudio = window.FoundryAudio.create();
   const activeActionSounds = new Set();
 
   function stopSceneSounds() {
-    foundryAudio.stop();
+    foundryAudio?.stop();
     for (const voice of activeActionSounds) voice.pause();
     activeActionSounds.clear();
   }
 
-  let view;
-  let chart = makeLevel();
-  let run = createRun(chart);
   let phase = "ready";
   let busy = false;
   let effectsOn = true;
@@ -92,6 +124,7 @@
     ui["boot-menu"].inert = next !== "menu";
     ui.cutscene.hidden = next !== "cutscene";
     ui["level-title"].hidden = next !== "level-title";
+    ui["level-play"].hidden = true;
     ui["game-options"].hidden = next !== "running";
     ui["game-help"].hidden = next !== "paused";
     ui.paused.hidden = next !== "paused";
@@ -99,16 +132,9 @@
     ui["game-over"].hidden = next !== "loss-transition" && next !== "game-over";
     ui["game-over-menu"].hidden = next !== "game-over";
     if (next !== "running" && next !== "paused") ui["victory-banner"].hidden = true;
-    ui.hud.hidden = !["running", "paused", "level-title"].includes(next);
-    if (next === "level-title") {
-      run = createRun(chart);
-      lifeAward = null;
-      setText(ui.score, scoreText(run.state.score));
-      renderLives(run.state);
-      ui.score.parentElement.hidden = false;
-    }
+    ui.hud.hidden = !["running", "paused"].includes(next);
     ui.pause.disabled = next !== "running";
-    syncSiren(run.state.time);
+    syncSiren(run?.state.time ?? 0);
   }
 
   function showError(text) {
@@ -260,7 +286,7 @@
 
   function syncSiren(time) {
     const current = phase === "running" && effectsOn
-      ? [...emergencyTraffic, chart.ending.police].find(({start, duration}) => time >= start && time < start + duration)
+      ? [...firstLevel.emergencyTraffic, chart.ending.police].find(({start, duration}) => time >= start && time < start + duration)
       : undefined;
     if (activeSiren !== current) {
       if (activeSiren) sirens.get(activeSiren.kind).pause();
@@ -287,6 +313,7 @@
   }
 
   function playSoundCues(previous) {
+    const { droneCrash, lightning, bridge, jungleCombat, storyCues, storyTransitions } = firstLevel;
     const time = run.state.time;
     foundryAudio.advance(previous, time, chart, effectsOn && !waitingForAudio);
     const actionGrace = .25 * Math.max(1, song.playbackRate);
@@ -383,12 +410,18 @@
       song.currentTime = 0;
       ui.error.hidden = true;
       const duration = Number.isFinite(song.duration) && song.duration > 0 ? song.duration : undefined;
-      chart = makeLevel(duration);
+      chart = firstLevel.makeLevel(duration);
       run = createRun(chart);
       lifeAward = null;
       await song.play();
       beginFrames();
-    } catch {
+    } catch (error) {
+      if (phase === "level-title" && error.name === "NotAllowedError") {
+        ui["level-title"].style.setProperty("--shade", "0");
+        ui["level-play"].hidden = false;
+        ui["level-play"].focus({ preventScroll: true });
+        return;
+      }
       opening.enterMenu();
       showError("Не удалось запустить музыку. Нажмите «Новая игра» ещё раз.");
       ui.start.focus({ preventScroll: true });
@@ -436,7 +469,10 @@
     if (run.state.phase !== "running" || run.state.lives === 0) finish();
   }
 
-  const opening = window.GameOpening.create({ setPhase: displayPhase, onRun: startNewRun, reducedMotion });
+  const opening = window.GameOpening.create({
+    setPhase: displayPhase, onRun: startNewRun, prepareLevel, onError: showError, reducedMotion,
+  });
+  ui["level-play"].addEventListener("click", startNewRun);
   ui.restart.addEventListener("click", startRun);
   ui.replay.addEventListener("click", startNewRun);
   continueButton.addEventListener("focus", () => markLossOption(continueButton));
@@ -458,7 +494,7 @@
     effectsOn = !effectsOn;
     if (!effectsOn) stopSceneSounds();
     ui.mute.setAttribute("aria-pressed", String(effectsOn));
-    syncSiren(run.state.time);
+    syncSiren(run?.state.time ?? 0);
   });
   ui.world.addEventListener("pointerdown", event => {
     if (phase !== "running" || event.button !== 0 || !event.isPrimary) return;
@@ -510,29 +546,45 @@
   song.addEventListener("error", () => {
     cancelAnimationFrame(frameId);
     if (phase === "running" || phase === "paused") opening.enterMenu();
-    showError("Файл песни не открылся.");
+    if (phase === "menu") showError("Файл песни не открылся.");
   });
 
+  const progress = document.getElementById("launch-progress");
+  let bootReady = false;
+
+  function setLaunchProgress(percent) {
+    progress.value = percent;
+    progress.setAttribute("aria-valuenow", percent);
+    ui.launch.style.setProperty("--launch-fill", percent + "%");
+  }
+
+  async function prepareBoot() {
+    ui.launch.disabled = true;
+    ui.launch.textContent = "Запустить";
+    ui.error.hidden = true;
+    setLaunchProgress(0);
+    try {
+      await opening.prepareBoot(setLaunchProgress);
+      bootReady = true;
+    } catch {
+      ui.launch.textContent = "Повторить";
+      showError("Интро не загрузилось. Проверьте соединение и попробуйте ещё раз.");
+    } finally {
+      ui.launch.disabled = false;
+    }
+  }
+
   ui.launch.addEventListener("click", () => {
+    if (!bootReady) {
+      prepareBoot();
+      return;
+    }
     ui.launch.hidden = true;
+    progress.hidden = true;
     ui.loading.hidden = false;
     displayPhase("loading");
     opening.startBoot();
     document.documentElement.requestFullscreen?.().catch(() => {});
-  }, { once: true });
-  Promise.all([
-    window.RunnerView.loadArt(percent => opening.setProgress(Math.min(percent, 99))),
-    document.querySelector(".opening-cast").decode(),
-    ...Array.from(document.querySelectorAll(".villain-portrait img"), image => image.decode()),
-  ]).then(([art]) => {
-    view = window.RunnerView.createView(ui.world, art);
-    preloadEffects();
-    render();
-    opening.setProgress(100);
-  }).catch(() => {
-    opening.cancelBoot();
-    ui.launch.hidden = true;
-    ui.loading.hidden = true;
-    showError("Файлы игрового экрана не открылись.");
   });
+  prepareBoot();
 })();

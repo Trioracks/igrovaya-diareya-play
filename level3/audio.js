@@ -117,6 +117,20 @@
     let lastTime = 0;
     let active = 0;
 
+    function prepare(decoder) {
+      const OfflineContext = root.OfflineAudioContext || root.webkitOfflineAudioContext;
+      if (!decoder && (!OfflineContext || root.location.protocol === 'file:')) return;
+      sharedEffects ??= root.fetch('../assets/life-lost.wav').then(response => {
+        if (!response.ok) throw new Error('Unable to load life-lost.wav');
+        return response.arrayBuffer();
+      }).then(data => (decoder ?? new OfflineContext(1, 1, 44100)).decodeAudioData(data)).then(clip => {
+        clips.set('life-lost', clip);
+      }).catch(error => {
+        if (root.location.protocol !== 'file:') throw error;
+      });
+      return sharedEffects;
+    }
+
     async function unlock() {
       const Audio = root.AudioContext || root.webkitAudioContext;
       if (!Audio) return;
@@ -132,15 +146,7 @@
         output.connect(context.destination);
       }
       if (context.state !== 'running') await context.resume();
-      if (!sharedEffects) {
-        sharedEffects = root.fetch('../assets/life-lost.wav').then(response => {
-          if (!response.ok) return null;
-          return response.arrayBuffer();
-        }).then(data => data ? context.decodeAudioData(data) : null).then(clip => {
-          if (clip) clips.set('life-lost', clip);
-        }).catch(() => undefined);
-      }
-      await sharedEffects;
+      await prepare(context);
     }
 
     function play(name, level = 1) {
@@ -238,7 +244,7 @@
       return capture.stream.getAudioTracks()[0];
     }
 
-    return { unlock, play, reset, step, getCaptureTrack };
+    return { prepare, unlock, play, reset, step, getCaptureTrack };
   }
 
   function modePerformsTap(frame) {

@@ -69,7 +69,7 @@
     return SCENE_MUSIC_VOLUME * clamp(sceneTime / .35) * (1 - clamp(fade)) * duck;
   }
 
-  function create({ setPhase, onRun, reducedMotion }) {
+  function create({ setPhase, onRun, prepareLevel, onError, reducedMotion }) {
     const get = id => document.getElementById(id);
     const screen = get("screen");
     const opening = get("intro");
@@ -102,10 +102,12 @@
     const villainFace = cutscene.querySelector(".villain-face");
     const skip = get("skip-scene");
     const title = get("level-title");
+    const levelLoading = get("level-loading");
+    const sceneLoading = get("scene-loading");
+    const { audio: makeAudio, loadAudio, loadAll } = root.GameAssets;
 
     function audio(file, volume, loop = false) {
-      const media = new Audio("assets/" + file);
-      media.preload = "auto";
+      const media = makeAudio("assets/" + file);
       media.volume = volume;
       media.loop = loop;
       return media;
@@ -137,11 +139,11 @@
     let autoplayBlocked = false;
     let resumingIntro = false;
     const preparingAudio = new Map();
-    let artProgress = 0;
     let altIntro = null;
-    let waitingForArt = false;
     let litCells = 0;
     let bootActive = false;
+    let preparingScene = false;
+    let sceneReady = false;
     let shownLetters = -1;
     let lastVoice = -1;
     let laughPlayed = false;
@@ -149,31 +151,31 @@
     let finishStarted = false;
     let startTime = 0;
 
-    function restoreVolume(media) {
+    function restoreAudio(media) {
       if (!preparingAudio.has(media)) return;
-      media.volume = preparingAudio.get(media);
+      media.muted = preparingAudio.get(media);
       preparingAudio.delete(media);
     }
 
     function stop(media) {
       media.pause();
       media.currentTime = 0;
-      restoreVolume(media);
+      restoreAudio(media);
     }
 
     function play(media) {
-      restoreVolume(media);
+      restoreAudio(media);
       media.currentTime = 0;
       return media.play();
     }
 
     function prepareAudio(media) {
       if (!media.paused || preparingAudio.has(media)) return;
-      preparingAudio.set(media, media.volume);
-      media.volume = 0;
+      preparingAudio.set(media, media.muted);
+      media.muted = true;
       media.play().then(() => {
         if (preparingAudio.has(media)) stop(media);
-      }, () => restoreVolume(media));
+      }, () => restoreAudio(media));
     }
 
     function playMenuMusic() {
@@ -245,19 +247,8 @@
     function boot() {
       if (!bootActive) return;
       const duration = Number.isFinite(intro.duration) ? intro.duration : INTRO_LENGTH;
-      const now = performance.now();
-      let elapsed = altIntro === null ? intro.currentTime : (now - altIntro) / 1000;
-      const fillDeadline = duration - SLIDE_LENGTH - FULL_ROW_HOLD;
-      if (artProgress < 100 && elapsed >= fillDeadline) {
-        if (altIntro === null && !intro.paused) {
-          intro.pause();
-          waitingForArt = true;
-        } else if (altIntro !== null) {
-          elapsed = fillDeadline;
-          altIntro = now - fillDeadline * 1000;
-        }
-      }
-      const show = loadingAt(elapsed, duration, artProgress);
+      const elapsed = altIntro === null ? intro.currentTime : (performance.now() - altIntro) / 1000;
+      const show = loadingAt(elapsed, duration, 100);
       const slide = reducedMotion.matches ? Number(show.ready) : show.slide;
       if (show.filled > litCells) {
         for (let i = litCells; i < show.filled; i++) cells[i].classList.add("is-lit");
@@ -273,6 +264,7 @@
 
     function startBoot() {
       bootActive = true;
+      for (const media of [loadCue, impact, menu]) prepareAudio(media);
       play(intro).catch(error => {
         autoplayBlocked = error.name === "NotAllowedError";
         altIntro = performance.now();
@@ -281,14 +273,17 @@
       });
     }
 
-    function setProgress(percent) {
-      artProgress = percent;
-      if (percent === 100 && waitingForArt) {
-        waitingForArt = false;
-        intro.play().catch(() => {
-          altIntro = performance.now() - intro.currentTime * 1000;
-        });
-      }
+    function prepareBoot(onProgress) {
+      const coverImage = new Image();
+      coverImage.src = "assets/cover.png";
+      const cast = opening.querySelector(".opening-cast");
+      if (cast.complete && !cast.naturalWidth) cast.src = cast.getAttribute("src");
+      return loadAll([
+        ...[intro, menu, loadCue, impact].map(media => () => loadAudio(media)),
+        () => coverImage.decode(),
+        () => cast.decode(),
+        () => document.fonts.load('14px "Press Start 2P"', "Запустить").catch(() => []),
+      ], onProgress);
     }
 
     function setLetters(count) {
@@ -308,13 +303,22 @@
       stop(talk);
       stop(confirmCue);
       title.style.setProperty("--shade", "1");
+      levelLoading.hidden = false;
       setPhase("level-title");
       startTime = performance.now();
+      let readyAt = Infinity;
+      prepareLevel().then(() => {
+        readyAt = Math.max(startTime + (TITLE_END - .26) * 1000, performance.now());
+        levelLoading.hidden = true;
+      }, () => {
+        enterMenu();
+        onError("Не удалось загрузить уровень. Нажмите «Новая игра» ещё раз.");
+      });
       function tick(now) {
         const time = (now - startTime) / 1000;
-        const shade = Math.max(1 - clamp(time / .18), clamp((time - 2.24) / .26));
-        title.style.setProperty("--shade", shade);
-        if (time < TITLE_END) frame = requestAnimationFrame(tick);
+        const fade = clamp((now - readyAt) / 260);
+        title.style.setProperty("--shade", Math.max(1 - clamp(time / .18), fade));
+        if (fade < 1) frame = requestAnimationFrame(tick);
         else onRun();
       }
       frame = requestAnimationFrame(tick);
@@ -355,18 +359,44 @@
       frame = requestAnimationFrame(tick);
     }
 
-    function startScene() {
-      if (screen.dataset.state !== "menu") return;
+    async function startScene() {
+      if (screen.dataset.state !== "menu" || preparingScene) return;
+      preparingScene = true;
+      start.disabled = true;
+      sceneLoading.hidden = false;
+      get("error").hidden = true;
+      try {
+        if (!sceneReady) {
+          await loadAll([
+            ...[scene, confirmCue, talk, laugh].map(media => () => loadAudio(media)),
+            ...Array.from(villainFace.querySelectorAll("img"), image => () => {
+              image.src = image.dataset.src;
+              return image.decode();
+            }),
+          ]);
+          sceneReady = true;
+        }
+        scene.volume = 0;
+        confirmCue.volume = sceneFxVolume.confirm;
+        const playing = play(scene);
+        for (const media of [talk, laugh]) prepareAudio(media);
+        play(confirmCue).catch(() => {});
+        await playing;
+      } catch (error) {
+        stop(confirmCue);
+        start.disabled = false;
+        onError(error.name === "NotAllowedError" ? "Нажмите «Новая игра» ещё раз, чтобы включить звук."
+          : "Не удалось загрузить вступление. Нажмите «Новая игра» ещё раз.");
+        return;
+      } finally {
+        preparingScene = false;
+        sceneLoading.hidden = true;
+      }
       clearInterval(rainTimer);
       rainTimer = null;
       opening.classList.remove("menu-impact");
       stop(impact);
       stop(menu);
-      if (autoplayBlocked) {
-        // Prepare the sounds that play after the New Game click has expired.
-        for (const media of [laugh, get("song")]) prepareAudio(media);
-      }
-      start.disabled = true;
       lastVoice = -1;
       laughPlayed = false;
       laughBlocked = false;
@@ -374,14 +404,10 @@
       finishStarted = false;
       skip.disabled = false;
       cutscene.style.setProperty("--shade", "1");
-      scene.volume = 0;
-      confirmCue.volume = sceneFxVolume.confirm;
       talk.playbackRate = 1.12;
       laugh.playbackRate = LAUGH_RATE;
       setLetters(0);
       setPhase("cutscene");
-      play(confirmCue).catch(() => {});
-      play(scene).catch(() => {});
       startTime = performance.now();
 
       function tick(now) {
@@ -418,13 +444,7 @@
     });
 
     return {
-      startBoot, setProgress, enterMenu,
-      cancelBoot() {
-        cancelAnimationFrame(frame);
-        bootActive = false;
-        stop(intro);
-        stop(loadCue);
-      },
+      startBoot, prepareBoot, enterMenu,
     };
   }
 

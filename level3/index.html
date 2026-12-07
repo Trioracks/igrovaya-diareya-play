@@ -9,6 +9,7 @@
   <link rel="preload" as="image" href="assets/materials.png">
   <link rel="preload" as="image" href="assets/runner-goblin.png">
   <link rel="preload" as="image" href="assets/mine-set.png">
+  <script defer src="../game-assets.js"></script>
   <script defer src="../game-core.js"></script>
   <script defer src="chart.js"></script>
   <script defer src="core.js"></script>
@@ -30,9 +31,10 @@
         <p class="level">Уровень 3</p>
         <h1 id="title">Dungeon<br>Rap</h1>
         <p class="credit">feat. МФ Гук</p>
+        <p class="hint" id="level-loading" role="status">Загрузка уровня…</p>
         <div class="actions">
-          <button type="button" id="play">Играть</button>
-          <button type="button" id="watch">Смотреть</button>
+          <button type="button" id="play" disabled>Играть</button>
+          <button type="button" id="watch" disabled>Смотреть</button>
         </div>
         <p class="hint">Нажимай, когда появится рука. На клавиатуре — пробел.</p>
         <a href="../index.html">Главное меню</a>
@@ -65,6 +67,6 @@
       </div>
     </section>
   </main>
-  <audio id="track" src="assets/dungeon-rap.mp3" preload="auto"></audio>
+  <audio id="track" data-src="assets/dungeon-rap.mp3" preload="none"></audio>
 </body>
 </html>

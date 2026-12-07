@@ -20,14 +20,14 @@
   const isDog = id => id === "bulldog" || id === "doberman";
   let background;
   let materials;
-  const ready = typeof Image === "undefined" ? Promise.resolve() : new Promise(resolve => {
+  const ready = typeof Image === "undefined" ? Promise.resolve() : new Promise((resolve, reject) => {
     const sheet = new Image();
     sheet.onload = () => {
       materials = sheet;
       background = undefined;
       resolve();
     };
-    sheet.onerror = resolve;
+    sheet.onerror = () => reject(new Error("Unable to load boxing materials"));
     sheet.src = "assets/materials.png";
   });
 

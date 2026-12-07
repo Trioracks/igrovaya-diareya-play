@@ -22,6 +22,12 @@
   const continueButton = document.querySelector("#continue-run");
   const exitButton = document.querySelector("#exit-run");
   const error = document.querySelector("#error");
+  const loading = document.querySelector("#level-loading");
+  if (!window.GameAssets) {
+    loading.hidden = true;
+    displayError("Не удалось загрузить уровень. Обнови страницу.");
+    return;
+  }
   const map = window.ChumaMap;
   const level = window.ChumaLevel;
   const clock = window.RunnerCore.createSongClock();
@@ -73,7 +79,7 @@
     run = level.createRun(undefined, { autoEntrance:true });
   } catch (reason) {
     console.error(reason);
-    launch.disabled = true;
+    loading.hidden = true;
     displayError("Не удалось открыть карту. Для этого уровня нужен WebGL.");
     return;
   }
@@ -131,8 +137,7 @@
     { file: "chuma-sfx-rotary-reload.wav", gain: .63 },
     { file: "chuma-sfx-blood-wash.wav", gain: .61 },
   ].map(cue => {
-    const sound = new Audio("assets/" + cue.file);
-    sound.preload = "auto";
+    const sound = window.GameAssets.audio("assets/" + cue.file);
     sound.volume = cue.gain*masterVolume;
     return sound;
   });
@@ -1185,13 +1190,16 @@
     stage.append(picker,capture,show);
   }
   Promise.all([art.ready, opening.ready, street.ready, window.ChumaChapterBoss.ready, window.ChumaKobaStreet.ready,
-    window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready]).then(() => {
+    window.ChumaKobaTunnels.ready, window.ChumaKobaFlight.ready,
+    streetAudio.prepare(),
+    ...[track, tapeStop.reverse, ...trackCues].map(media => window.GameAssets.loadAudio(media)),
+  ]).then(() => {
     if (inspectPhase) showInspection();
     paint();
     launch.disabled = false;
     watch.disabled = false;
   }).catch(reason => {
     console.error(reason);
-    displayError("Не удалось загрузить графику вступления. Обнови страницу.");
-  });
+    displayError("Не удалось загрузить уровень. Обнови страницу.");
+  }).finally(() => { loading.hidden = true; });
 })();
