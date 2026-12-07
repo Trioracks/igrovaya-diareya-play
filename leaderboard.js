@@ -41,6 +41,7 @@
   let relayPreferred = false;
   let relayRequestId = 0;
   let getawayVerified = false;
+  let verifiedVersions = [];
   let verificationPending = false;
   let versionCheck;
 
@@ -133,11 +134,18 @@
   }
 
   async function canVerify(proof) {
-    if (getawayVerified || !proof.bridge && !proof.chapter4?.some(attempt => attempt.model)) return true;
-    versionCheck ??= send("scores?rules=1").then(response => response.json())
-      .then(result => (getawayVerified = result.getaway === true))
-      .finally(() => { versionCheck = undefined; });
-    return versionCheck;
+    const needsGetaway = proof.bridge || proof.chapter4?.some(attempt => attempt.model);
+    const needsVersion = proof.version &&
+      ![legacyVersion, "runner-campaign-2", "runner-campaign-3"].includes(proof.version);
+    const compatible = () => (!needsGetaway || getawayVerified) &&
+      (!needsVersion || verifiedVersions.includes(proof.version));
+    if (compatible()) return true;
+    versionCheck ??= send("scores?rules=1").then(response => response.json()).then(result => {
+      getawayVerified = result.getaway === true;
+      verifiedVersions = Array.isArray(result.versions) ? result.versions : [];
+    }).finally(() => { versionCheck = undefined; });
+    await versionCheck;
+    return compatible();
   }
 
   function remove(key) {
@@ -181,7 +189,9 @@
             : "Ошибка сервера (" + response.status + "). Результат на устройстве.";
           throw new Error("Retry score");
         }
-        if (rejected && !write("rejected." + score.runId, score)) throw new Error("Keep score");
+        const rejectKey = "rejected." + score.runId;
+        if (rejected && !write(rejectKey, { ...score, checkedAfterUpdate: true })) throw new Error("Keep score");
+        if (saved && read(rejectKey)) remove(rejectKey);
         remove(key);
         deliveryError = "";
         let personal;
@@ -236,6 +246,10 @@
       for (const key of keys) {
         const batch = read(key);
         if (!batch?.events.length) continue;
+        if (!await canVerify(batch)) {
+          wait = 60_000;
+          continue;
+        }
         const response = await send("events", { ...batch, events: batch.events.slice(0, 20) });
         if (!response.ok && response.status !== 400) throw new Error("Retry events");
         const outstanding = read(key);
@@ -601,6 +615,13 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) reconnect();
   });
+  // Earlier builds parked otherwise valid runs when the Worker lagged behind the client format.
+  for (const key of entries("rejected")) {
+    const record = read(key);
+    if (record?.version !== version || record.checkedAfterUpdate || key !== "rejected." + record.runId) continue;
+    const queued = "score." + record.runId;
+    if (read(queued) || write(queued, record)) write(key, { ...record, checkedAfterUpdate: true });
+  }
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
   window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, chapterEvent, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,
     get modalOpen() { return !board.hidden; } };

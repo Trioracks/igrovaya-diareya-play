@@ -94,6 +94,7 @@ test("saving a score starts immediately while a game event request is stalled", 
       eventRequests++;
       return stalled;
     }
+    if (path === "/api/scores?rules=1") return Response.json({ versions: [globalThis.CampaignScore.version] });
     if (path === "/api/scores" && options.method === "POST") {
       submissions.push(JSON.parse(options.body));
       return Response.json({ saved: true, score: 20, place: 2 });
@@ -211,4 +212,63 @@ test("new getaway records stay queued until the leaderboard can verify them", as
   await settle();
   assert.equal(submissions, 1);
   assert.equal(storage[key], undefined);
+});
+
+
+test("a Worker that supports the getaway can still be too old for the current campaign format", async () => {
+  const runId = "fe29ac4b-b534-4e98-b9e0-c3bbca29719f";
+  const key = "igrovaya.leaderboard.score." + runId;
+  const version = globalThis.CampaignScore.version;
+  const record = { runId, name: "КОБА", version, bridge: "kamikaze" };
+  const storage = { [key]: JSON.stringify(record) };
+  let updated = false;
+  let submissions = 0;
+  const { element, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") {
+      return Response.json(updated ? { getaway: true, versions: [version] } : { getaway: true });
+    }
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions++;
+      assert.deepEqual(JSON.parse(options.body), record);
+      return Response.json({ saved: true, score: 100, place: 2 });
+    }
+    return Response.json({ scores: [], more: false });
+  }, storage);
+  assert.equal(submissions, 0);
+  assert.ok(storage[key]);
+  assert.ok(Object.keys(storage).some(key => key.includes(".event.")));
+  updated = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(submissions, 1);
+  assert.equal(storage[key], undefined);
+});
+
+test("records rejected during the format rollout return to the queue once", async () => {
+  const runId = "fe29ac4b-b534-4e98-b9e0-c3bbca2971aa";
+  const reject = "igrovaya.leaderboard.rejected." + runId;
+  const queue = "igrovaya.leaderboard.score." + runId;
+  const version = globalThis.CampaignScore.version;
+  const record = { runId, name: "КОБА", version, bridge: "kamikaze" };
+  const storage = { [reject]: JSON.stringify(record) };
+  let allow = false;
+  let submissions = 0;
+  const { element, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") return Response.json({ getaway: true, versions: [version] });
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions++;
+      assert.deepEqual(JSON.parse(options.body), record);
+      return allow ? Response.json({ saved: true, score: 225, place: 2 }) : Response.json({}, { status: 503 });
+    }
+    return Response.json({ scores: [], more: false });
+  }, storage);
+  assert.equal(submissions, 1);
+  assert.ok(storage[queue]);
+  assert.ok(storage[reject]);
+  allow = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(submissions, 2);
+  assert.equal(storage[queue], undefined);
+  assert.equal(storage[reject], undefined);
 });
