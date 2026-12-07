@@ -86,11 +86,11 @@
     const longitude=Math.max(-4,z)/radius;
     const latitude=lane*laneWidth/radius;
     const outward=radius+height*cameraBack/focalLength;
-    const section=outward*Math.cos(latitude);
+    const section=lane ? outward*Math.cos(latitude) : outward;
     const depth=Math.max(1.8,cameraBack+section*Math.sin(longitude));
     const scale=focalLength/depth;
     const eyeY=221-cameraHeight*focalLength/cameraBack;
-    return [192+outward*Math.sin(latitude)*scale,
+    return [lane ? 192+outward*Math.sin(latitude)*scale : 192,
       eyeY+(cameraHeight+radius-section*Math.cos(longitude))*scale,cameraBack/depth];
   }
 
@@ -98,8 +98,8 @@
     const p = 1 / (1 + Math.max(-1,z) * .158);
     const vanishing = 1 - Math.min(1,p);
     const horizontal = lane * 113 * p;
-    const x = 192 + turn * 104 * vanishing ** .7 + horizontal;
-    const edgeSlope = Math.min(3.2, lane * lane) * Math.sin(Math.PI * vanishing) * 5.5;
+    const x = 192 + (turn ? turn * 104 * vanishing ** .7 : 0) + horizontal;
+    const edgeSlope = lane ? Math.min(3.2, lane * lane) * Math.sin(Math.PI * vanishing) * 5.5 : 0;
     const y = 221 - 160 * vanishing ** .75 + edgeSlope - height * p;
     if (!lens) return [x,y,p];
     const [sx,sy,scale]=minePoint(z,lane,height);
@@ -160,8 +160,11 @@
     return [pose.x+Math.cos(pose.yaw)*edge,pose.z+Math.sin(pose.yaw)*edge,height];
   }
 
-  function cornerSurface(view,vertices,near=cornerNear) {
-    const points=vertices.map(view);
+  function projectCornerPoint([depth,lane,height,...attributes]) {
+    return [...project(depth,lane,height,0,1),...attributes];
+  }
+
+  function cornerSurface(points,near=cornerNear) {
     const clipped=[];
     for (let i=0;i<points.length;i++) {
       const current=points[i], next=points[(i+1)%points.length];
@@ -170,7 +173,7 @@
       const t=(near-current[0])/(next[0]-current[0]);
       clipped.push(current.map((value,j)=>value+(next[j]-value)*t));
     }
-    return clipped.map(([depth,lane,height,...attributes])=>[...project(depth,lane,height,0,1),...attributes]);
+    return clipped.map(projectCornerPoint);
   }
 
   function mineCorner(distance,origin,well) {
@@ -197,17 +200,19 @@
     return {
       ...pose,joint,room:joint+2.5,well,oldFittings:1-fade*fade*(3-2*fade),travel:origin+pose.station,
       depth:(z,lane,height=0)=>view([z,lane,height])[0],
-      at(z,lane,height=0) {
+      at(z,lane,height=0,clip=false) {
         const [depth,side,lift]=view([z,lane,height]);
+        if (clip && depth<cornerNear) return null;
         return project(Math.max(cornerNear,depth),side,lift,0,1);
       },
-      surface:(vertices,near)=>cornerSurface(view,vertices,near),
+      view,
+      surface:(vertices,near)=>cornerSurface(vertices.map(view),near),
       worldDepth:(x,z)=>worldView([x,z,0])[0],
       worldAt(x,z,height) {
         const [depth,lane,lift]=worldView([x,z,height]);
         return project(Math.max(cornerNear,depth),lane,lift,0,1);
       },
-      worldSurface:vertices=>cornerSurface(worldView,vertices)
+      worldSurface:vertices=>cornerSurface(vertices.map(worldView))
     };
   }
 
@@ -359,6 +364,15 @@
     }
   }
 
+  function paintBounds(ctx) {
+    const {a,b,c,d,e,f}=ctx.getTransform().inverse();
+    const {width,height}=ctx.canvas;
+    const x1=e+a*width, x2=e+c*height, x3=x1+c*height;
+    const y1=f+b*width, y2=f+d*height, y3=y1+d*height;
+    return {left:Math.min(e,x1,x2,x3)-1,right:Math.max(e,x1,x2,x3)+1,
+      top:Math.min(f,y1,y2,y3)-1,bottom:Math.max(f,y1,y2,y3)+1};
+  }
+
   function floor(ctx, theme, distance, turn, watery, direction, time, shore, lens, gap, redFrom=Infinity, corner) {
     const at=corner ? corner.at : (z,lane,height)=>project(z,lane,height,turn,lens);
     const patch=(color,z0,z1,left,right,height=0)=>{
@@ -376,6 +390,7 @@
     const horizon = mineHorizon(lens)+(corner ? 6.6 : 0);
     const redEdge=redFrom-distance;
     const well=corner?.well;
+    const bounds=corner ? paintBounds(ctx) : null;
     const boundaries=corner ? [corner.joint,...tileBands.map(offset=>corner.room+offset),well?.near,well?.far] : [];
     for(let i=18;i>=0;i--) {
       const tileBack=Math.min(horizon,(i+1)*tile-phase);
@@ -444,12 +459,16 @@
           for(let j=0;j<(lens?11:24);j++) {
             const seed=(row*467)+(lane*33)+(j*61);
             const z=near+(far-near)*hash(seed+159), sxLane=x+.03+hash(seed+63)*.9;
-            if (corner && corner.depth(z,sxLane)<cornerNear) continue;
-            const [sx,sy,scale]=at(z,sxLane,0);
+            const point=corner ? corner.at(z,sxLane,0,true) : at(z,sxLane,0);
+            if (!point) continue;
+            const [sx,sy,scale]=point;
             if (scale < .19) continue;
+            const left=Math.round(sx), top=Math.round(sy);
+            const width=Math.ceil(scale*(1+hash(seed+12)*7)), height=Math.ceil(scale);
+            if (bounds && (left+width<bounds.left || left>bounds.right || top+height<bounds.top || top>bounds.bottom)) continue;
             ctx.globalAlpha=.18+hash(seed)*.32;
             ctx.fillStyle=hash(seed+11)>.5 ? colors[color+2] : tiles.stone[1];
-            ctx.fillRect(Math.round(sx),Math.round(sy),Math.ceil(scale*(1+hash(seed+12)*7)),Math.ceil(scale));
+            ctx.fillRect(left,top,width,height);
           }
           ctx.globalAlpha=1;
         }
@@ -702,6 +721,8 @@
     [0,245],[.81,233],[1.59,205],[2.28,159],[2.40,99],[2.21,44],[1.87,-7],
   ];
   const boreStep=4.4;
+  // Includes the largest rock lane, centre shift and surface roughness.
+  const tunnelLaneLimit=3;
 
   function mineRing(index,travel) {
     const z=index*boreStep+(hash(index*107+183)-.5)*.88-travel;
@@ -899,12 +920,14 @@
   }
 
   function mirroredTexel(value,size) {
+    // Texture coordinates already on the first tile need no wrapping.
+    if (value>=0 && value<1) return Math.min(size-1,(value*size)|0);
     const period=value-2*Math.floor(value*.5);
-    return Math.min(size-1,Math.floor(size*(period<=1?period:2-period)));
+    return Math.min(size-1,(size*(period<=1?period:2-period))|0);
   }
 
   function tiledTexel(value,size) {
-    return Math.floor((value-Math.floor(value))*size);
+    return ((value-Math.floor(value))*size)|0;
   }
 
   function tunnelTriangle(target,a,b,c,texture,overlay) {
@@ -920,22 +943,42 @@
     const wx=(cy-ay)/determinant, wy=-(cx-ax)/determinant;
     const vx=-(by-ay)/determinant, vy=(bx-ax)/determinant;
     const {color,depth}=target;
-    const {data,width,height}=texture;
+    const {data,width,height,repeat}=texture;
+    const axStep=-wx-vx;
+    const inverseA=axStep && 1/axStep;
+    const inverseB=wx && 1/wx;
+    const inverseC=vx && 1/vx;
+    const dx=minX+.5-ax, span=maxX-minX;
+    // Barycentric weights are linear across each row. Leave a margin at edges
+    // and keep the original incremental weights for the final pixel tests.
+    const stepError=Number.EPSILON*1024; // Covers rounding from incremental weights across 384 pixels.
+    const weightRange=1+span*(Math.abs(wx)+Math.abs(vx));
     for(let y=minY;y<=maxY;y++) {
-      const dx=minX+.5-ax, dy=y+.5-ay;
+      const dy=y+.5-ay;
       let wb=wx*dx+wy*dy, wc=vx*dx+vy*dy;
-      for(let x=minX;x<=maxX;x++,wb+=wx,wc+=vx) {
+      const edgeMargin=stepError*(weightRange+Math.abs(wb)+Math.abs(wc));
+      const aEdge=(wb+wc-1-edgeMargin)*inverseA;
+      const bEdge=(-wb-edgeMargin)*inverseB;
+      const cEdge=(-wc-edgeMargin)*inverseC;
+      const first=Math.ceil(Math.max(0,inverseA>0?aEdge:0,inverseB>0?bEdge:0,inverseC>0?cEdge:0));
+      const last=Math.floor(Math.min(span,inverseA<0?aEdge:span,inverseB<0?bEdge:span,inverseC<0?cEdge:span));
+      if (first>last) continue;
+      for(let x=0;x<first;x++) {
+        wb+=wx;
+        wc+=vx;
+      }
+      let index=y*mineWidth+minX+first;
+      for(let x=first;x<=last;x++,index++,wb+=wx,wc+=vx) {
         const wa=1-wb-wc;
         if (wa<0 || wb<0 || wc<0) continue;
         const pa=wa*az, pb=wb*bz, pc=wc*cz;
         const q=pa+pb+pc;
-        const index=y*mineWidth+x;
         if (q<=depth[index]) continue;
         depth[index]=q;
         const u=(pa*au+pb*bu+pc*cu)/q;
         const v=(pa*av+pb*bv+pc*cv)/q;
-        const tx=texture.repeat ? tiledTexel(u,width) : mirroredTexel(u,width);
-        const ty=texture.repeat ? tiledTexel(v,height) : mirroredTexel(v,height);
+        const tx=repeat ? tiledTexel(u,width) : mirroredTexel(u,width);
+        const ty=repeat ? tiledTexel(v,height) : mirroredTexel(v,height);
         const light=(pa*al+pb*bl+pc*cl)/q;
         const from=(ty*width+tx)*4, to=index*4;
         color[to]=data[from]*light;
@@ -994,13 +1037,9 @@
     return {width,height,data,repeat:true};
   }
 
-  function paintTunnelFace(target,near,far,band,turn,lens,travel,nearDepth,seed,corner) {
+  function tunnelRows(near,far,nearDepth,corner) {
     const span=far.z-near.z;
     const firstV=Math.max(0,(nearDepth-near.z)/span);
-    const roof=band>=3 && band<=8 && atlas?.naturalWidth;
-    const rockTexture=roof ? readRoofMaterial() : readWallMaterial(seed);
-    const angle=Math.PI*band/(mineBore.length-2);
-    const rockLight=roof ? .69-.11*Math.sin(angle) : .76-.18*Math.sin(angle)+hash(seed)*.09;
     const slices=[.25,.5,.75,1];
     if (corner) {
       for (const boundary of [corner.joint,...tileBands.map(offset=>corner.room+offset)]) {
@@ -1009,9 +1048,21 @@
       }
     }
     const rows=[firstV,...slices.sort((a,b)=>a-b).filter(v=>v>firstV)];
-    function row(v,mode) {
+    return rows.map((v,i)=>{
       const z=near.z+span*v;
       const shapeMix=corner ? checkerBlend(z-corner.room) : 0;
+      const middleMix=corner && i>0 ? checkerBlend(near.z+span*(rows[i-1]+v)*.5-corner.room) : 0;
+      const mode=middleMix===0 ? 0 : middleMix===1 ? 2 : 1;
+      return {v,z,shapeMix,grade:mineGrade(z),mode};
+    });
+  }
+
+  function paintTunnelFace(target,near,far,rows,band,turn,lens,travel,seed,corner) {
+    const roof=band>=3 && band<=8 && atlas?.naturalWidth;
+    const rockTexture=roof ? readRoofMaterial() : readWallMaterial(seed);
+    const angle=Math.PI*band/(mineBore.length-2);
+    const rockLight=roof ? .69-.11*Math.sin(angle) : .76-.18*Math.sin(angle)+hash(seed)*.09;
+    function row({v,z,shapeMix,grade},mode) {
       const [a,b]=[0,1].map(offset=>{
         const left=near.vertices[band+offset];
         const right=far.vertices[band+offset];
@@ -1022,36 +1073,50 @@
       });
       return [0,.5,1].map(u=>{
         const lane=a[0]+(b[0]-a[0])*u, height=a[1]+(b[1]-a[1])*u;
-        const point=corner ? [z,lane,height] : project(z,lane,height,turn,lens);
-        const rock=[...(roof ? roofUv(band,u,z,travel) : [u,v]),mineGrade(z)*rockLight];
+        const point=corner ? corner.view([z,lane,height]) : project(z,lane,height,turn,lens);
+        const rock=[...(roof ? roofUv(band,u,z,travel) : [u,v]),grade*rockLight];
         if (mode===0) return [...point,...rock];
         const tile=[(z-corner.room)/6.45+(band>=9?.5:0),roof ? lane*.47+.6 : height/105,
-          Math.max(.47,mineGrade(z))*(roof ? .78 : .84+.12*Math.max(0,height)/210)];
+          Math.max(.47,grade)*(roof ? .78 : .84+.12*Math.max(0,height)/210)];
         return mode===2 ? [...point,...tile] : [...point,...rock,...tile,shapeMix];
       });
     }
+    function projected(points) {
+      return points.map(point=>point[0]>=cornerNear ? projectCornerPoint(point) : null);
+    }
     let previous;
     for(let r=1;r<rows.length;r++) {
-      const mix=corner ? checkerBlend(near.z+span*(rows[r-1]+rows[r])*.5-corner.room) : 0;
-      const mode=mix===0 ? 0 : mix===1 ? 2 : 1;
+      const {mode}=rows[r];
       const tileTexture=mode && (band===5 || band===6 ? roofLights ??=corridorTexture(true,true)
         : roof ? tiledRoof ??=corridorTexture(true) : checkWall ??=corridorTexture(false));
       const texture=mode===2 ? tileTexture : rockTexture;
       const left=previous && previous.mode===mode ? previous.points : row(rows[r-1],mode);
       const right=row(rows[r],mode);
+      const leftScreen=corner && (left===previous?.points ? previous.screen : projected(left));
+      const rightScreen=corner && projected(right);
       for(let column=0;column<2;column++) {
         const a=left[column], b=left[column+1], c=right[column+1], d=right[column];
         if (corner) {
-          for (const face of [[a,b,d],[b,c,d]]) {
-            const polygon=corner.surface(face);
-            for (let i=1;i<polygon.length-1;i++) tunnelTriangle(target,polygon[0],polygon[i],polygon[i+1],texture,mode===1 && tileTexture);
-          }
+          const aScreen=leftScreen[column], bScreen=leftScreen[column+1];
+          const cScreen=rightScreen[column+1], dScreen=rightScreen[column];
+          const overlay=mode===1 && tileTexture;
+          paintCornerTriangle(target,a,b,d,aScreen,bScreen,dScreen,texture,overlay);
+          paintCornerTriangle(target,b,c,d,bScreen,cScreen,dScreen,texture,overlay);
         } else {
           tunnelTriangle(target,a,b,d,texture);
           tunnelTriangle(target,b,c,d,texture);
         }
       }
-      previous={mode,points:right};
+      previous={mode,points:right,screen:rightScreen};
+    }
+  }
+
+  function paintCornerTriangle(target,a,b,c,aScreen,bScreen,cScreen,texture,overlay) {
+    if (aScreen && bScreen && cScreen) {
+      tunnelTriangle(target,aScreen,bScreen,cScreen,texture,overlay);
+    } else if (aScreen || bScreen || cScreen) {
+      const polygon=cornerSurface([a,b,c]);
+      for (let i=1;i<polygon.length-1;i++) tunnelTriangle(target,polygon[0],polygon[i],polygon[i+1],texture,overlay);
     }
   }
 
@@ -1074,10 +1139,16 @@
     for(let i=last;i>=first;i--) {
       const ring=mineRing(i,travel);
       if (far && far.z>near) {
-        const nearDepth=Math.max(near,ring.z);
-        for(let band=0;band<mineBore.length-1;band++) {
-          const seed=i*337+band*97+11;
-          paintTunnelFace(tunnelLayer,ring,far,band,turn,lens,travel,nearDepth,seed,corner);
+        const rows=tunnelRows(ring,far,Math.max(near,ring.z),corner);
+        // Camera depth is linear across each row. When both sides of every
+        // row are behind the near plane, clipping would discard the whole ring.
+        const behind=corner && rows.every(({z})=>corner.depth(z,-tunnelLaneLimit)<cornerNear
+          && corner.depth(z,tunnelLaneLimit)<cornerNear);
+        if (!behind) {
+          for(let band=0;band<mineBore.length-1;band++) {
+            const seed=i*337+band*97+11;
+            paintTunnelFace(tunnelLayer,ring,far,rows,band,turn,lens,travel,seed,corner);
+          }
         }
       }
       far=ring;

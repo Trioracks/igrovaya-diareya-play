@@ -4,6 +4,7 @@
   const pageSize = 10;
   const { toTick, version: legacyVersion } = window.RankedRun;
   const version = window.CampaignScore?.version ?? legacyVersion;
+  const dungeonVersion = window.CampaignScore?.dungeonVersion ?? 6;
   const test = new URLSearchParams(location.search).get("test");
   const cohort = /^[a-z0-9][a-z0-9-]{0,23}$/.test(test ?? "") ? test : null;
   const origin = window.LeaderboardApiOrigin;
@@ -567,7 +568,7 @@
       const cleared = heading === "Game Clear";
       if (!cleared && prior && continuation()?.runId === prior.runId) remove("continuation");
       proposal = { score: currentScore(5, 0), cleared, round, proof: {
-        runId, version, dungeon: 6, attempts, chapter2, chapter3, chapter4,
+        runId, version, dungeon: dungeonVersion, attempts, chapter2, chapter3, chapter4,
         ...(bridge && { bridge: "kamikaze" }), ...(prior && { previousRunId: prior.runId }),
       }, ...(cleared && { level: 4, progress: 100 }) };
       if (session.finish && !session.resultRecorded) {

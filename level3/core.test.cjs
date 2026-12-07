@@ -723,6 +723,118 @@ test('presses between cues jump immediately and retrigger in the air', () => {
   assert.deepEqual(run.takeSignals(), []);
 });
 
+test('runner mis-taps block a cue until the player stops pressing', () => {
+  const run = createRun(chart, { runnerTapRules: true });
+  assert.equal(run.tap(.82), false);
+  for (const at of [1.01, 1.3, 1.54, 1.78]) assert.equal(run.tap(at), false);
+  run.advance(1.81);
+  assert.equal(run.frame().results.log, 'miss');
+  assert.equal(run.frame().hearts, 2);
+  assert.equal(run.takeSignals().find(signal => signal.event?.id === 'log').tapResult, 2);
+
+  const retry = createRun(chart, { runnerTapRules: true });
+  retry.tap(.6);
+  assert.equal(retry.tap(1.25), true);
+  retry.advance(1.81);
+  assert.equal(retry.frame().results.log, 'success');
+});
+
+test('a running jump keeps its original trajectory until landing', () => {
+  const run = createRun(chart, { runnerTapRules: true });
+  const reference = createRun(chart, { runnerTapRules: true });
+  run.tap(.25);
+  reference.tap(.25);
+  run.tap(.34);
+  run.advance(.43);
+  reference.advance(.43);
+  assert.equal(run.frame().jumpAt, .25);
+  assert.equal(run.frame().jumpPower, reference.frame().jumpPower);
+  run.advance(.84);
+  assert.equal(run.frame().jumpPower, 0);
+  assert.deepEqual(run.takeSignals().map(({type}) => type), ['jump', 'land']);
+  assert.equal(run.tap(1.1), true);
+  assert.equal(run.tap(1.22), false, 'a successful cue also spends the jump until landing');
+  assert.equal(run.frame().jumpAt, 1.1);
+});
+
+test('a runner dropping from the swamp ledge cannot hop again before the floor', () => {
+  const shipping = require('./chart.js');
+  const ledge = shipping.events.find(event => event.id === 'warrior-platform');
+  const storm = shipping.events.find(event => event.id === 'warrior-storm');
+  const enter = at => {
+    const run = createRun(shipping, { checkpoint: { section: 'platform' }, runnerTapRules: true });
+    assert.equal(run.tap(at), true);
+    return run;
+  };
+  const tap = 42.94;
+  const run = enter(tap);
+  const deck = shipping.swampDeck(43.95, ledge, tap);
+  assert.ok(deck.leaveAt < 43.95 && 43.95 < deck.groundAt);
+  assert.equal(run.tap(43.95), false);
+  assert.equal(run.frame().jumpAt, undefined);
+  run.advance(44.05);
+  assert.equal(run.frame().jumpPower, 0);
+
+  const clean = enter(tap);
+  assert.equal(clean.tap(storm.start + .03), true);
+  assert.equal(clean.frame().inputs[storm.id], storm.start + .03);
+});
+
+test('the flower launch keeps its scripted arc despite an extra jump input', () => {
+  const shipping = require('./chart.js');
+  const run = createRun(shipping, { checkpoint: { section: 'platform' }, runnerTapRules: true });
+  for (const cue of shipping.events.filter(event => event.section === 'platform')) {
+    assert.equal(run.tap((cue.inputStart ?? cue.start) + .08), true);
+  }
+  const inFlight = (shipping.moments.flowerJump + shipping.moments.flowerLand) / 2;
+  assert.equal(shipping.swampBloomPose(inFlight).jumping, true);
+  assert.equal(run.tap(inFlight), false);
+  assert.equal(run.frame().jumpAt, undefined);
+  run.advance(shipping.moments.flowerLand);
+  assert.equal(run.frame().jumpPower, 0);
+});
+
+test('the rolling log accepts a timely cue before the previous jump lands', () => {
+  const shipping = require('./chart.js');
+  const [hammer, side, flame, gap, roll] = shipping.events.filter(event => event.section === 'guard');
+  const run = createRun(shipping, { checkpoint: { section: 'guard' }, runnerTapRules: true });
+  for (const cue of [hammer, side, flame]) assert.equal(run.tap(cue.hit - .06), true);
+  const gapTap = gap.end - .003;
+  const rollTap = roll.start + .006;
+  assert.equal(run.tap(gapTap), true);
+  assert.equal(run.tap(rollTap), true);
+  assert.equal(run.frame().jumpAt, gapTap, 'the second input waits for the landing');
+  run.advance(rollTap + .1);
+  assert.ok(run.frame().jumpAt > rollTap, 'the second jump starts after the shown tap');
+  run.advance(roll.end);
+  assert.equal(run.frame().results[roll.id], 'success');
+  assert.equal(run.frame().hearts, 3);
+});
+
+test('the shipping runner rejects sustained spam but clears each authored timing window', () => {
+  const shipping = require('./chart.js');
+  const intro = shipping.sections.find(section => section.id === 'intro').start;
+  for (const interval of [.05, .1, .2, .35, .45]) {
+    const spam = createRun(shipping, { runnerTapRules: true });
+    for (let at=0; at<intro && spam.phase==='running'; at+=interval) spam.tap(at);
+    assert.equal(spam.phase, 'defeated', 'spam interval ' + interval);
+    assert.equal(spam.frame().hearts, 0);
+  }
+  const clean = createRun(shipping, { runnerTapRules: true, tapRules: true, campaignScoring: true });
+  for (const event of shipping.events) {
+    const from = event.inputStart ?? event.start;
+    const until = event.inputEnd ?? event.end;
+    const at = from + (until - from) * .26;
+    clean.advance(at);
+    if (clean.frame().promptId === event.id) assert.equal(clean.tap(at), true, event.id);
+  }
+  clean.advance(shipping.duration);
+  assert.equal(clean.phase, 'complete');
+  assert.equal(clean.frame().hearts, 3);
+  assert.equal(clean.frame().gukHP, 100);
+  assert.equal(clean.frame().score, 7980);
+});
+
 test('five fire skulls keep the musical contact and each missed skull can cost a heart', () => {
   const shipping=require('./chart.js');
   const skulls=shipping.events.filter(cue=>cue.section==='fire');

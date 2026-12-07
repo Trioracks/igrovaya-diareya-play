@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const { Level3Chart: chart, Level3Core, Level3RunnerView, Level3BoxingView, Level3Audio, RunnerCore, ChumaDefeat } = window;
+  const { Level3Chart: chart, Level3Core, Level3RunnerView, Level3BoxingView, Level3Audio, RunnerCore, ChumaDefeat, GameTapeStop } = window;
   const elements = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
   const stage = document.querySelector('.stage');
   const canvas = elements.scene;
@@ -44,6 +44,8 @@
   const songClock = RunnerCore.createSongClock();
   const {boxingDamage,boxingDefeatFor}=Level3Core;
   const audio = Level3Audio.create(track, chart, campaign);
+  const tapeStop = GameTapeStop?.create(track, { reverseSource: null });
+  if (tapeStop) window.addEventListener("pagehide", tapeStop.cancel);
   const cutscene=elements['chapter-four-interlude'];
   const interludeArt=cutscene.querySelector('.interlude-art');
   const skipInterlude=cutscene.querySelector('.skip-scene');
@@ -172,7 +174,7 @@
   }
 
   function showTapHint(frame) {
-    return Boolean(frame.promptId && frame.section.id !== 'chase');
+    return Boolean(frame.promptId && frame.promptId !== 'chase-ignition');
   }
 
   function drawHand(frame) {
@@ -288,8 +290,9 @@
     }
     if (showTapHint(frame) && (state === 'running' || state === 'review')) drawHand(frame);
     drawTapConfirmation(frame);
-    if (frame.tapFaultAge < .20 && boxing) {
+    if (frame.tapFaultAge < .20) {
       ctx.save();
+      ctx.translate(tapOffset(frame.promptId), 0);
       ctx.globalAlpha = 1 - frame.tapFaultAge / .20;
       ctx.fillStyle = '#d94247';
       ctx.fillRect(162, 162, 3, 35);
@@ -369,6 +372,7 @@
     if (elapsed < duration) {
       frameHandle = requestAnimationFrame(next => drawDefeat(next, frame));
     } else {
+      tapeStop?.cancel();
       track.pause();
       track.playbackRate = 1;
       stage.dataset.defeatKind=runner ? 'runner' : 'boxing';
@@ -422,9 +426,8 @@
       campaignEvent('stage3_death',frame);
       panel('loss-transition');
       holdEffect = performance.now();
-      if (!BOXING.has(frame.section.id)) {
-        track.playbackRate = .61;
-      }
+      if (BOXING.has(frame.section.id)) void tapeStop?.play();
+      else track.playbackRate = .61;
       frameHandle = requestAnimationFrame(wall => drawDefeat(wall, frame));
     }
   }
@@ -442,7 +445,8 @@
   }
 
   function createLaunchRun(nextMode, checkpoint, breach) {
-    const options = { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true,
+    const runnerTapRules = !campaignFlow || campaignFlow.dungeonVersion >= 7;
+    const options = { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true, runnerTapRules,
       legacyCheckpoints: Boolean(campaignFlow && !campaignFlow.continueFromGuk) };
     if (!breach) return Level3Core.createRun(chart, options);
     const wall = chart.events.find(cue => cue.breach);
@@ -456,6 +460,7 @@
 
   async function begin(nextMode, checkpoint, breach) {
     cancelAnimationFrame(frameHandle);
+    tapeStop?.cancel();
     mode = nextMode;
     scoreTaps = [];
     attemptRecorded = false;
@@ -499,6 +504,7 @@
 
   function titleScreen() {
     cancelAnimationFrame(frameHandle);
+    tapeStop?.cancel();
     track.pause();
     track.playbackRate = 1;
     run = createLaunchRun('watch', previewBreach ? previewCheckpoint : undefined, previewBreach);
@@ -558,7 +564,7 @@
     const event = chart.events.find(item => item.id === eventId);
     const requested = Math.max(0,Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)));
     const goal = Math.min(requested,chart.duration);
-    const sample = Level3Core.createRun(chart, { campaignScoring: true });
+    const sample = Level3Core.createRun(chart, { campaignScoring: true, runnerTapRules: true });
     const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {
       if (cue.action === 'run-under') {

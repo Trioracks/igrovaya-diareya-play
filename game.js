@@ -208,6 +208,7 @@
     frame.campaignTelemetry = (kind, data) => leaderboard.chapterEvent(kind, data);
     frame.campaignFlow = {
       continueFromGuk: window.CampaignScore.continueFromGuk,
+      dungeonVersion: window.CampaignScore.dungeonVersion,
       remaining: () => continues,
       consume() {
         if (!continues) return false;
@@ -224,7 +225,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=campaign-polish";
+    frame.src = "chuma.html?v=dungeon-runner-input";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

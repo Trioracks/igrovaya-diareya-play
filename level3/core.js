@@ -39,6 +39,7 @@
     const checkpointSections = options.legacyCheckpoints ? LEGACY_CHECKPOINTS : [GUK_START];
     const pursuitBreach = events.find(event => event.pursuitBurst && event.breach);
     const tapGate = options.tapRules && root.CampaignScore.tapGate(.5);
+    const runnerGate = options.runnerTapRules && root.CampaignScore.tapGate(.5, .5);
     const blockedWindows = new Set();
     const mode = options.mode === 'watch' ? 'watch' : 'play';
     const opening = sections.findIndex(section => section.id === options.checkpoint?.section);
@@ -64,6 +65,7 @@
     let pickup = null;
     let last = null;
     let jump = null;
+    let queuedJump = null;
     let recovery = null;
     let knockout = null;
     let runnerLossAt = Infinity;
@@ -147,6 +149,7 @@
         signal.fall = Boolean(event.recoverFor || event.platform || event.skull);
         const lift = jumpPower(time);
         jump = null;
+        queuedJump = null;
         const fatal = hearts === 0;
         if (fatal) runnerLossAt = Math.min(duration, time + RUNNER_DEFEAT_HOLD);
         const until = fatal ? runnerLossAt : time + (event.recoverFor ?? HIT_RECOVERY);
@@ -242,6 +245,10 @@
         } else if (nextAt === landAt) {
           jump.landAt = Infinity;
           queuedSignals.push({ type: 'land', at: time });
+          if (queuedJump) {
+            startJump(queuedJump, 0);
+            queuedJump = null;
+          }
         } else stepSection();
       }
       if (phase === 'running') time = limit;
@@ -276,6 +283,47 @@
       return jump.turn + (jump.finish - jump.turn) * progress;
     }
 
+    function runnerReady() {
+      const openingDoor = section.id === "mine" && time < (chart.moments?.mineRunStart ?? 0);
+      const falling = time < (recovery?.until ?? -Infinity);
+      const breachTransition = time >= (pursuitBreach?.hit ?? Infinity);
+      return mode === "play" && phase === "running" && section.start < introStart && runnerLossAt === Infinity
+        && !openingDoor && !falling && !breachTransition;
+    }
+
+    function canJump(event) {
+      const platformCourse = !event && (section.id === "fire" && time >= (chart.moments?.bloodAbyss ?? Infinity)
+        || section.id === "turn" && sectionEvents.get(section.id).some(cue => cue.platform && time >= cue.start));
+      return runnerReady() && !platformCourse && section.id !== "water" && section.id !== "rock"
+        && !event?.platform && !event?.skull && !event?.blade && !event?.trench && !event?.breach
+        && event?.action !== "dash" && event?.action !== "box";
+    }
+
+    function airborne() {
+      if (jump && time < jump.at + jump.rise + jump.descent - TIME_EPSILON) return true;
+      if (section.id === "platform" && chart.swampBloomPose?.(time)?.jumping) return true;
+      return sectionEvents.get(section.id).some(cue => {
+        const input = inputs[cue.id];
+        if (input === undefined || results[cue.id] === "miss") return false;
+        if (cue.deck) {
+          const deck = chart.swampDeck?.(time, cue, input);
+          return deck && (deck.air || time >= deck.leaveAt && time < deck.groundAt);
+        }
+        if ((!cue.blade && !cue.trench) || (cue.side && !cue.hopUntil && !cue.airFrom)) return false;
+        const flight = chart.swampEvadeTiming?.(cue, input);
+        return flight && time >= flight.launchAt && time < flight.landAt;
+      });
+    }
+
+    function startJump(event, from = jumpPower()) {
+      const [quickRise, descent] = event?.jumpArc ?? [QUICK_RISE, JUMP_DESCENT];
+      const rise = event ? Math.max(quickRise, event.hit - time) : quickRise;
+      const turn = from > 0 ? jumpRotation() : 0;
+      jump = { at: time, rise, descent, from, turn, landAt: time + rise + descent,
+        finish: Math.floor(turn + .5) + 1, cue: event?.id };
+      if (!event) queuedSignals.push({ type: 'jump', at: time });
+    }
+
     function tap(sample, displayedPromptId) {
       const displayed = displayedPromptId ? prompt() : null;
       // The audio clock can pass the cutoff before the next frame removes the cue.
@@ -284,36 +332,30 @@
       }
       advance(sample, false);
       const event = prompt();
-      const blocked = tapGate && BOXING.has(section.id) && phase === 'running' && gukHP > 0 &&
+      const airJump = runnerGate && canJump(event) && airborne();
+      const bufferJump = airJump && event && jump?.cue && !queuedJump &&
+        jump.landAt <= Math.min(event.hit, event.inputEnd ?? event.end);
+      const rejectedJump = airJump && !bufferJump;
+      const runnerInput = runnerGate && runnerReady() ? runnerGate.press(time, Boolean(event) && !rejectedJump) : null;
+      const boxingLocked = tapGate && BOXING.has(section.id) && phase === "running" && gukHP > 0 &&
         tapGate.press(time, Boolean(event)) !== "hit";
-      if (event && blocked) blockedWindows.add(event.id);
-      if (event && !blocked) {
+      const locked = runnerInput === "locked" || boxingLocked;
+      if (event && locked) blockedWindows.add(event.id);
+      if (event && !locked && !rejectedJump) {
         inputs[event.id] = time;
         queuedSignals.push({ type: 'tap', event, at: time });
       }
       advance(time);
-      const openingDoor = section.id === 'mine' && time < (chart.moments?.mineRunStart ?? 0);
-      const falling = time < (recovery?.until ?? -Infinity);
-      const platformCourse = !event && (section.id === 'fire' && time >= (chart.moments?.bloodAbyss ?? Infinity)
-        || section.id === 'turn' && sectionEvents.get(section.id).some(cue => cue.platform && time >= cue.start));
-      const breachTransition = time >= (pursuitBreach?.hit ?? Infinity);
-      if (mode === 'play' && phase === 'running' && section.start < introStart && runnerLossAt === Infinity
-          && !openingDoor && !falling && !platformCourse && !breachTransition && section.id !== 'water' && section.id !== 'rock'
-          && !event?.platform && !event?.skull && !event?.blade && !event?.trench && !event?.breach
-          && event?.action !== 'dash' && event?.action !== 'box') {
-        const [quickRise, descent] = event?.jumpArc ?? [QUICK_RISE, JUMP_DESCENT];
-        const rise = event ? Math.max(quickRise, event.hit - time) : quickRise;
-        const from = jumpPower();
-        const turn = from > 0 ? jumpRotation() : 0;
-        const landAt = time + rise + descent;
-        jump = { at: time, rise, descent, from, turn, landAt, finish: Math.floor(turn + .5) + 1 };
-        if (!event) queuedSignals.push({ type: 'jump', at: time });
+      if (canJump(event) && (!runnerGate || (runnerInput && !locked && !rejectedJump))) {
+        if (bufferJump) queuedJump = event;
+        else startJump(event);
       }
-      return Boolean(event && !blocked);
+      return Boolean(event && !locked && !rejectedJump);
     }
 
     function frame() {
       const activePrompt = prompt();
+      const feedbackGate = section.start < introStart ? runnerGate : tapGate;
       const activity = sectionEvents.get(section.id);
       const event = activePrompt || activity.find(item => time >= item.start && time <= item.end)
         || (last?.event.section === section.id && time - last.at < .64 ? last.event : null)
@@ -324,7 +366,7 @@
         event, current: event, events: activity, outcome, last, results, inputs, collected, hearts, score: totalScore(), gukHP, opponentHP,
         recovery: time < (recovery?.protectedUntil ?? -Infinity) ? recovery : null,
         knockout, jumpPower: jumpPower(), jumpRotation: jumpRotation(), jumpAt: jump?.at, promptId: activePrompt?.id ?? null,
-        tapFaultAge: tapGate ? tapGate.feedback(time).age : Infinity,
+        tapFaultAge: feedbackGate ? feedbackGate.feedback(time).age : Infinity,
       };
     }
 

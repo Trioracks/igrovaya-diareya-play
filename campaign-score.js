@@ -68,8 +68,9 @@
     return Number.isSafeInteger(round) && round > 1 ? result + " (" + round + ")" : result;
   }
 
-  const score = { version: "runner-campaign-4", tapRulesVersion: "runner-campaign-3", previousVersion: "runner-campaign-2",
-    continueFromGuk: true,
+  const score = { version: "runner-campaign-5", continueRulesVersion: "runner-campaign-4",
+    tapRulesVersion: "runner-campaign-3", previousVersion: "runner-campaign-2",
+    continueFromGuk: true, dungeonVersion: 7,
     time, action, tapGate, total, best, details, formatDuration, formatFinish };
   if (typeof module !== "undefined" && module.exports) module.exports = score;
   root.CampaignScore = score;

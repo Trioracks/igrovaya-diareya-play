@@ -4,7 +4,8 @@ import { recordsPage } from "./records-page.mjs";
 
 const { version, duration } = globalThis.RankedRun;
 const campaignScore = globalThis.CampaignScore;
-const supportedVersions = [version, campaignScore.version, campaignScore.tapRulesVersion, campaignScore.previousVersion];
+const supportedVersions = [version, campaignScore.version, campaignScore.continueRulesVersion,
+  campaignScore.tapRulesVersion, campaignScore.previousVersion];
 const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const firstLevelEvents = new Set([
   "start", "zone", "damage", "fall", "death", "continue", "restart", "clear", "exit", "game_over", "quit",
@@ -159,13 +160,15 @@ async function route(request, env, reply) {
     return reply(400, { error: "Invalid run" });
   }
   if (scores) {
-    const legacyCheckpoints = body.version !== campaignScore.version;
+    const currentCampaign = body.version === campaignScore.version;
+    const legacyCheckpoints = !currentCampaign && body.version !== campaignScore.continueRulesVersion;
     const tapRules = !legacyCheckpoints || body.version === campaignScore.tapRulesVersion;
     const campaign = tapRules || body.version === campaignScore.previousVersion;
     const preview = searchParams.get("preview") === "1";
     const name = typeof body.name === "string" ? body.name.normalize("NFC").trim() : "";
     if ((!preview && !/^[\p{L}\p{N}_-]{1,8}$/u.test(name)) || "score" in body ||
-        (tapRules ? ![4, 5, 6].includes(body.dungeon) : campaign ? ![2, 3, 4, 5, 6].includes(body.dungeon)
+        (currentCampaign ? body.dungeon !== campaignScore.dungeonVersion
+          : tapRules ? ![4, 5, 6].includes(body.dungeon) : campaign ? ![2, 3, 4, 5, 6].includes(body.dungeon)
           : body.dungeon !== undefined && body.dungeon !== 2) ||
         !Array.isArray(body.attempts) || body.attempts.length < 1 || body.attempts.length > 4 ||
         !body.attempts.every(validAttempt)) return reply(400, { error: "Invalid result" });
@@ -182,7 +185,7 @@ async function route(request, env, reply) {
     const { previousRunId } = body;
     let previous;
     if (previousRunId !== undefined) {
-      if (body.version !== campaignScore.version || typeof previousRunId !== "string" ||
+      if (legacyCheckpoints || typeof previousRunId !== "string" ||
           previousRunId === body.runId || !uuid.test(previousRunId)) return reply(400, { error: "Invalid previous run" });
       const { results } = await env.DB.prepare(
         "SELECT score, duration_ms AS durationMs, campaign_round AS round FROM scores WHERE run_id = ? AND finish_level = 4 AND finish_progress = 100",

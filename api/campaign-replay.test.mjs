@@ -273,6 +273,23 @@ test("replays dungeon checkpoints with the original health and cumulative score"
   assert.equal(replayChapter3([{ end, outcome: "exit", taps: [end, 0] }]), null);
 });
 
+test('current runner rules reject a spam proof while old Dungeon Rap runs still replay', async () => {
+  const { replayChapter3 } = await import('./campaign-replay.mjs');
+  const { Level3Chart, Level3Core } = globalThis;
+  const intro = Level3Chart.sections.find(section => section.id === 'intro').start;
+  const old = Level3Core.createRun(Level3Chart, { tapRules: true, campaignScoring: true });
+  const taps = [];
+  for (let i=0; i*.11<intro; i++) {
+    taps.push(i*.11);
+    old.tap(i*.11);
+  }
+  old.advance(intro);
+  const attempt = { end: intro, outcome: 'exit', taps };
+  assert.equal(old.frame().section.id, 'intro');
+  assert.ok(replayChapter3([attempt], 6, true, true, false));
+  assert.equal(replayChapter3([attempt], 7, true, true, false), null);
+});
+
 test("replays the previous dungeon chart with its own inputs and timing", async () => {
   const { replayChapter3 } = await import("./campaign-replay.mjs");
   const updatedChart = require("../level3/chart.js");
@@ -336,10 +353,16 @@ test("former first-level checkpoint attempts still replay for the published camp
   const fromVillage = { end: village.startTick + 12, outcome: "exit", taps: [], checkpoint: "village" };
   const proof = { ...submission, dungeon: 6, attempts: [first, fromVillage] };
   assert.equal((await call({ ...proof, version: CampaignScore.tapRulesVersion }, "?preview=1")).status, 200);
-  assert.equal((await call({ ...proof, version: CampaignScore.version }, "?preview=1")).status, 400);
+  const prior = { ...proof, version: CampaignScore.continueRulesVersion };
+  const current = { ...proof, version: CampaignScore.version, dungeon: CampaignScore.dungeonVersion };
+  assert.equal((await call(prior, "?preview=1")).status, 400);
+  assert.equal((await call(current, "?preview=1")).status, 400);
 
   const fromStart = { end: 12, outcome: "exit", taps: [] };
-  assert.equal((await call({ ...proof, version: CampaignScore.version, attempts: [first, fromStart] }, "?preview=1")).status, 200);
+  for (const record of [prior, current]) {
+    assert.equal((await call({ ...record, attempts: [first, fromStart] }, "?preview=1")).status, 200);
+  }
+  assert.equal((await call({ ...current, dungeon: 6, attempts: [first, fromStart] }, "?preview=1")).status, 400);
 });
 
 test("current Dungeon Rap proofs replay Continue at the entrance to Guk’s part", async () => {

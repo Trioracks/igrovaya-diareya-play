@@ -98,6 +98,18 @@ test('tunnel pixels interpolate material coordinates with camera depth', () => {
   assert.equal(target.color[(1 * 384 + 3) * 4],70);
 });
 
+test('clipped tunnel scanlines preserve the mixed stone and checker pixels', () => {
+  const target = { color: new Uint8ClampedArray(384 * 216 * 4), depth: new Float32Array(384 * 216) };
+  const stone = { width: 2, height: 1, data: new Uint8ClampedArray([80,20,10,255,140,80,40,255]) };
+  const checker = { width: 2, height: 1, repeat: true, data: new Uint8ClampedArray([20,88,154,255,180,102,40,255]) };
+  tunnelTriangle(target, [-3.5,.5,.75,-.4,0,.8,-.4,0,.8,.2],
+    [9.5,3.5,.5,1.15,0,.55,1.5,0,.8,.85], [.5,9.5,1,.6,0,1,.6,0,.8,.35], stone, checker);
+  const row = (y, start, end) => [...target.color.slice((y * 384 + start) * 4, (y * 384 + end) * 4)];
+  assert.deepEqual(row(1,0,2), [45,34,48,255, 0,0,0,0]);
+  assert.deepEqual(row(3,5,10), [124,71,30,255, 126,72,30,255, 38,65,94,255, 31,65,100,255, 0,0,0,0]);
+  assert.deepEqual(row(9,0,2), [141,81,37,255, 0,0,0,0]);
+});
+
 test('the ceiling material stays fixed as a section approaches and joins across bands', () => {
   assert.deepEqual(roofUv(4,.25,8,2),roofUv(4,.25,3,7));
   assert.deepEqual(roofUv(4,1,6,4),roofUv(5,0,6,4));

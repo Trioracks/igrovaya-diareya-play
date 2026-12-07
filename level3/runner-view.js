@@ -1112,15 +1112,19 @@
     ctx.globalAlpha=clamp(opacity);
     ctx.translate(x,y);
     ctx.scale(w,h);
+    // The gradient is transparent beyond its radius. Leave a screen-space
+    // margin so antialiasing the fill bounds cannot touch the visible fog.
+    const padX=2/w, padY=2/h;
     for (let i=0;i<8;i++) {
       const ox=Math.sin(time*.85+i*2.7)*.53;
       const oy=Math.sin(time*.6+i*3.3)*.51;
-      const glow=ctx.createRadialGradient(ox,oy,.01,ox,oy,.54+hash(i+94)*.31);
+      const radius=.54+hash(i+94)*.31;
+      const glow=ctx.createRadialGradient(ox,oy,.01,ox,oy,radius);
       glow.addColorStop(0,"#a799a886");
       glow.addColorStop(.52,"#8e899f46");
       glow.addColorStop(1,"#b9a3a300");
       ctx.fillStyle=glow;
-      ctx.fillRect(-1.6,-1.6,3.2,3.2);
+      ctx.fillRect(ox-radius-padX,oy-radius-padY,2*(radius+padX),2*(radius+padY));
     }
     ctx.restore();
   }
