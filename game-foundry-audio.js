@@ -36,7 +36,7 @@
     }
 
     function prepare() {
-      return Promise.all([...voices.values()].map(([voice]) => root.GameAssets.loadAudio(voice)));
+      return Promise.all([...voices.values()].map(([voice]) => root.GameAssets.loadAudio(voice, { optionalOffline: true })));
     }
 
     function stop() {

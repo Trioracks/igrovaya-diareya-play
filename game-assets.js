@@ -6,6 +6,7 @@
   const audioLoads = new WeakMap();
   const scripts = new Map();
   const WAIT_FOR_DATA = 45000;
+  const WAIT_FOR_CACHED_AUDIO = 2000;
   // iOS media can load metadata while deferring audio data until the first tap.
   // Native URLs also let WebKit request ranges without playing a fetched blob.
   const iosMedia = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -58,33 +59,85 @@
     return media;
   }
 
-  function loadAudio(media) {
+
+  function waitForAudio(media, source, assign, readyEvent, wait) {
+    return new Promise((resolve, reject) => {
+      function finish(event) {
+        clearTimeout(timeout);
+        media.removeEventListener(readyEvent, finish);
+        media.removeEventListener("error", finish);
+        if (event?.type === readyEvent) resolve();
+        else reject(new Error("Unable to prepare audio " + source));
+      }
+      const timeout = setTimeout(finish, wait);
+      media.addEventListener(readyEvent, finish);
+      media.addEventListener("error", finish);
+      media.preload = "auto";
+      try {
+        assign();
+      } catch {
+        finish();
+      }
+    });
+  }
+
+  async function cachedAudio(source) {
+    const version = root.OFFLINE_BUNDLE?.version;
+    const script = navigator.serviceWorker?.controller?.scriptURL;
+    if (!version || !script || !root.caches) return;
+    const scope = new URL(".", script).href;
+    return root.caches.match(source, { cacheName: "igrovaya-offline:" + scope + ":" + version })
+      .catch(() => undefined);
+  }
+
+  async function loadIosAudio(media, source, optionalOffline) {
+    const saved = await cachedAudio(source);
+    // Keep native media as the first choice, including when its range requests reach the worker.
+    const ready = assign => waitForAudio(media, source, assign, "loadedmetadata",
+      saved ? WAIT_FOR_CACHED_AUDIO : WAIT_FOR_DATA);
+    try {
+      await ready(() => { media.src = source; });
+    } catch (error) {
+      if (!saved) throw error;
+      try {
+        const response = await saved.blob();
+        const blob = response.type === "audio/mp3" ? response.slice(0, response.size, "audio/mpeg") : response;
+        const url = URL.createObjectURL(blob);
+        try {
+          await ready(() => { media.src = url; });
+          return;
+        } catch {
+          URL.revokeObjectURL(url);
+        }
+        // Safari also supports a Blob as srcObject on media elements.
+        if (!("srcObject" in media)) throw error;
+        media.removeAttribute("src");
+        await ready(() => { media.srcObject = blob; });
+      } catch {
+        if (!optionalOffline) throw error;
+      }
+    }
+  }
+
+  function loadAudio(media, { optionalOffline = false } = {}) {
     return once(audioLoads, media, async () => {
       const source = new URL(media.dataset.src || media.getAttribute("src"), document.baseURI).href;
-      const pending = iosMedia || location.protocol === "file:" ? null : download(source);
+      media.dataset.src ||= source;
+      if (iosMedia) {
+        await loadIosAudio(media, source, optionalOffline);
+        return media;
+      }
+      const pending = location.protocol === "file:" ? null : download(source);
       const url = pending ? await pending : source;
-      const readyEvent = iosMedia ? "loadedmetadata" : "loadeddata";
-      await new Promise((resolve, reject) => {
-        function finish(event) {
-          clearTimeout(timeout);
-          media.removeEventListener(readyEvent, finish);
-          media.removeEventListener("error", finish);
-          if (event?.type === readyEvent) {
-            resolve();
-          } else {
-            if (pending && downloads.get(source) === pending) {
-              downloads.delete(source);
-              invalidMedia.add(source);
-            }
-            reject(new Error("Unable to prepare audio " + source));
-          }
+      try {
+        await waitForAudio(media, source, () => { media.src = url; }, "loadeddata", WAIT_FOR_DATA);
+      } catch (error) {
+        if (pending && downloads.get(source) === pending) {
+          downloads.delete(source);
+          invalidMedia.add(source);
         }
-        const timeout = setTimeout(finish, WAIT_FOR_DATA);
-        media.addEventListener(readyEvent, finish);
-        media.addEventListener("error", finish);
-        media.preload = "auto";
-        media.src = url;
-      });
+        throw error;
+      }
       return media;
     });
   }

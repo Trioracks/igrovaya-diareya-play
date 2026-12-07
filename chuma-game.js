@@ -52,6 +52,7 @@
   // Keep the campaign's already activated media element and the fullscreen document.
   const track = campaignFrame ? campaignFrame.ownerDocument.getElementById("song") : localTrack;
   track.preload = "auto";
+  if (track.srcObject) track.srcObject = null;
   track.src = new URL(localTrack.dataset.src, location.href);
   const trackEvents = new AbortController();
   const viewport = campaignFrame ? window.parent.GameViewport : window.GameViewport;

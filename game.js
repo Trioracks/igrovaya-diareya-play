@@ -37,7 +37,7 @@
       media.volume = volume;
       sirens.set(kind, media);
     }
-    await loadAll([...Object.values(sounds), ...sirens.values()].map(media => () => loadAudio(media)));
+    await loadAll([...Object.values(sounds), ...sirens.values()].map(media => () => loadAudio(media, { optionalOffline: true })));
   }
 
   let activeSiren;
@@ -213,7 +213,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=street-taps";
+    frame.src = "chuma.html?v=ios-offline";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
@@ -694,8 +694,9 @@
       finish();
     }, options);
     song.addEventListener("error", () => {
+      if (phase !== "running" && phase !== "paused") return;
       cancelAnimationFrame(frameId);
-      if (phase === "running" || phase === "paused") opening.enterMenu();
+      opening.enterMenu();
       showError("Файл песни не открылся.");
     }, options);
   }

@@ -145,7 +145,7 @@
     function prepareBoot(progress) {
       const bootAudio = [intro, menu, loadCue, impact];
       return loadAll([
-        ...bootAudio.map(media => () => loadAudio(media)),
+        ...bootAudio.map(media => () => loadAudio(media, { optionalOffline: true })),
         () => opening.querySelector(".opening-cast").decode(),
         () => document.fonts.load('8px "Press Start 2P"'),
       ], progress);
@@ -153,7 +153,7 @@
 
     function prepareScene() {
       sceneReady ??= loadAll([
-        ...[scene, confirmCue, talk, laugh].map(media => () => loadAudio(media)),
+        ...[scene, confirmCue, talk, laugh].map(media => () => loadAudio(media, { optionalOffline: true })),
         ...Array.from(villainFace.querySelectorAll("img"), image => () => {
           image.src = image.dataset.src;
           return image.decode();
@@ -317,6 +317,11 @@
 
     function startBoot() {
       bootActive = true;
+      if (intro.readyState === 0) {
+        altIntro = performance.now();
+        frame = requestAnimationFrame(boot);
+        return;
+      }
       play(intro).catch(error => {
         autoplayBlocked = error.name === "NotAllowedError";
         altIntro = performance.now();
