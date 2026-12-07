@@ -805,59 +805,82 @@
       if(previous) cue.previousSupport=previous.id;
     }
   }
-
   const checkerCourse=events.filter(event=>event.platform);
   const firstTile=checkerCourse[0];
+  const lastTile=checkerCourse.at(-1);
   const checkerEntry=firstTile.hit-(stepPlatformPose(firstTile.hit,firstTile).front+.40)/runnerSpeed;
-  const checkerFlight=.635;
-  const checkerLandingInset=.56/runnerSpeed;
-  const checkerTakeoffStart=checkerEntry-checkerFlight;
   limitCourseTap(checkerCourse,checkerEntry,checkerEdge);
 
-  function checkerResolution(event,press) {
+  const checkerGap=3.70;
+  const checkerSpacing=.12;
+  const checkerFlight=.635;
+  const checkerLandingInset=.56/runnerSpeed;
+  const checkerRespawnInset=.06;
+  const checkerGround={height:0,lane:0};
+  const checkerShift=event=>checkerCourse.indexOf(event)*checkerSpacing;
+  const checkerFront=event=>event.hit+checkerShift(event)-stepPlatformPose(event.hit,event).front/runnerSpeed;
+  const checkerBack=event=>checkerEdge(event)+checkerShift(event);
+  const checkerApproach=checkerFront(firstTile)-checkerGap/runnerSpeed;
+  const checkerTakeoffStart=checkerApproach-checkerFlight;
+  const checkerExit=checkerBack(lastTile)+.14;
+
+  function checkerResolution(event,press,delay) {
     if (press===undefined) {
       const previous=checkerCourse[checkerCourse.indexOf(event)-1];
-      return {at:previous ? checkerEdge(previous) : checkerEntry,result:"miss",fall:"edge"};
+      return {at:(previous ? checkerBack(previous) : checkerApproach)+delay,result:"miss",fall:"edge"};
     }
     const at=press+checkerFlight;
-    const front=event.hit-stepPlatformPose(at,event).front/runnerSpeed;
-    const back=checkerEdge(event);
-    // The approach jump leaves more room on the first slab. The higher third slab has a thicker leading rim.
     const inset=event===firstTile ? .24/runnerSpeed : checkerLandingInset;
-    const leadingInset=event===checkerCourse.at(-1) ? .78/runnerSpeed : inset;
-    const fall=at<front+leadingInset ? "short" : at>back-inset ? "long" : null;
+    const leadingInset=event===lastTile ? .78/runnerSpeed : inset;
+    const fall=at<checkerFront(event)+delay+leadingInset ? "short"
+      : at>checkerBack(event)+delay-inset ? "long" : null;
     return {at,result:fall ? "miss" : "success",fall};
   }
 
-  function checkerJumpRoute(time,inputs) {
-    let source={height:0,lane:0}, landedAt=Infinity, launchAt=-Infinity;
+  function checkerReturn(event,fallAt,delay) {
+    const position=checkerFront(event)+checkerRespawnInset;
+    const at=Math.max(fallAt+.38,position+delay);
+    return {at,position,delay:at-position};
+  }
+
+  function checkerArc(time,press,position,source,target) {
+    const progress=(time-press)/checkerFlight;
+    const blend=progress*progress*(3-2*progress);
+    return {
+      position,launchAt:press,progress,airborne:true,landAge:Infinity,
+      lane:source.lane+(target.lane-source.lane)*blend,
+      height:source.height+(target.height-source.height)*progress+152*progress*(1-progress),
+    };
+  }
+
+  function checkerJumpRoute(time,inputs,returns,approachPress) {
+    let source=checkerGround, delay=0, landedAt=approachPress+checkerFlight, launchAt=approachPress;
+    if (time<landedAt) return checkerArc(time,approachPress,time,source,source);
     for (const event of checkerCourse) {
       const press=inputs[event.id];
-      const contact=checkerResolution(event,press);
+      const contact=checkerResolution(event,press,delay);
       if (press!==undefined && time>=press) {
         launchAt=press;
-        if (time<contact.at) {
-          const progress=(time-press)/checkerFlight;
-          const blend=progress*progress*(3-2*progress);
-          return {
-            launchAt,progress,airborne:true,landAge:Infinity,
-            lane:source.lane+(event.platform.lane-source.lane)*blend,
-            height:source.height+(event.platform.height-source.height)*progress+152*progress*(1-progress),
-          };
-        }
+        if (time<contact.at) return checkerArc(time,press,time-delay,source,event.platform);
       }
       if (time<contact.at) break;
-      if (contact.fall) {
+      const respawn=returns[event.id];
+      if (contact.fall && (!respawn || time<respawn.at)) {
         const {height,lane}=press===undefined ? source : event.platform;
-        return {...unsupportedDrop(time-contact.at,height,lane),fall:contact.fall,launchAt,landAge:Infinity};
+        const age=time-contact.at;
+        const fallPosition=contact.at-delay;
+        const position=respawn ? fallPosition+(respawn.position-fallPosition)*age/(respawn.at-contact.at)
+          : fallPosition+Math.min(age,.31);
+        return {...unsupportedDrop(age,height,lane),position,fall:contact.fall,launchAt,landAge:Infinity};
       }
+      if (respawn) delay=respawn.delay;
       source=event.platform;
-      landedAt=contact.at;
+      landedAt=respawn?.at ?? contact.at;
     }
-    const last=checkerCourse.at(-1);
-    const stepDown=source===last.platform ? Math.max(0,Math.min(1,(time-checkerEdge(last))/.14)) : 0;
+    const position=time-delay;
+    const stepDown=source===lastTile.platform ? Math.max(0,Math.min(1,(position-checkerBack(lastTile))/.14)) : 0;
     return {
-      lane:source.lane,height:source.height*(1-stepDown**2),footing:stepDown===0 && landedAt<Infinity ? 1 : 0,
+      position,lane:source.lane,height:source.height*(1-stepDown**2),footing:stepDown===0 && source!==checkerGround ? 1 : 0,
       airborne:false,launchAt,landAge:time>=landedAt && stepDown===0 ? time-landedAt : Infinity,
     };
   }
@@ -913,7 +936,7 @@
     return {...footing,progress:0,airborne:false,landAge:footing.onDeck ? Math.max(0,time-land) : Infinity,launchAt};
   }
 
-  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, checkerTakeoffStart, checkerResolution, checkerJumpRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
+  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, checkerGap, checkerShift, checkerTakeoffStart, checkerExit, checkerResolution, checkerReturn, checkerJumpRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
   chart.previousWall = previousWall;
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
   globalThis.Level3Chart = chart;

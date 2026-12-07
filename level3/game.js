@@ -18,7 +18,6 @@
   const review = query.get('review') === '1';
   const previewInterlude = !campaign && review && query.get('interlude') === '1';
   const previewChecker = !campaign && review && query.get('from') === 'checker';
-  const checkerPreviewEnd = Level3Chart.sections.find(section => section.id === 'turn').end - .015;
   const BOXING = new Set(['intro', 'bulldog', 'doberman', 'efim', 'victory']);
   const BOX_ACTIONS = {
     slip: 'УКЛОН', parry: 'ОТБИВ', pull: 'ОТХОД', duck: 'НЫРОК', strike: 'УДАР',
@@ -438,15 +437,13 @@
 
   function animate(wall) {
     if (state !== 'running') return;
-    const now = timeFromTrack(wall);
-    const reviewingChecker = previewChecker && mode === 'play' && run.frame().hearts > 0;
-    run.advance(reviewingChecker ? Math.min(now, checkerPreviewEnd) : now);
+    run.advance(timeFromTrack(wall));
     const frame = run.frame();
     const startDraw = performance.now();
     showFrame(frame);
     playSignals(frame);
     collect(frame, wall, performance.now() - startDraw);
-    if (reviewingChecker && frame.hearts > 0 && frame.time >= checkerPreviewEnd) finish({ ...frame, phase: 'complete' });
+    if (previewChecker && mode === 'play' && frame.section.id === 'fire') finish({ ...frame, phase: 'complete' });
     else if (frame.phase === 'running' && frame.knockout?.winner!=='opponent') frameHandle = requestAnimationFrame(animate);
     else finish(frame);
   }
@@ -614,7 +611,7 @@
     else titleScreen();
   });
   if (previewChecker) {
-    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. Отталкивайся ближе к середине плиты.';
+    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. Отталкивайся с края плиты по ходу движения.';
     elements.title.textContent = 'Шахматный коридор';
     elements.watch.hidden = true;
     elements.continue.textContent = 'Ещё раз';

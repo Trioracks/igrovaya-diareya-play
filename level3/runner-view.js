@@ -2,7 +2,7 @@
   "use strict";
 
   const { goblin, swampSwordswoman, pyromancer, pyromancerImpact, pyromancerBody, pyromancerSkeleton, fireSkull, shadow, stroke } = window.Level3RunnerSprites;
-  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute, fireTravel, pyroWaterPose, skullDeck, skullRoute, riverJump, riverWatchInput, swampBlade, swampStrikeOffsets, swampEvade, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit } = window.Level3Chart;
+  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute, checkerGap, checkerShift, fireTravel, pyroWaterPose, skullDeck, skullRoute, riverJump, riverWatchInput, swampBlade, swampStrikeOffsets, swampEvade, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit } = window.Level3Chart;
   const { draw: drawGuard, drawHammer, drawHammerGlow, drawFirePlume, drawBurningGuard, drawRollingHit, drawRollingDebris, hammerPose } = window.Level3GuardSprites;
   const { project, fireProject, runnerFoot:FOOT, shape, plane, hash, rockFace, material, materialFacet, palettes, mineLens, mineHorizon, mineRidge, clipMineRidge, mineCorner, platformWellFloor, drawMineDoor, mineEntranceLamps, mineLightAt, drawMineLighting, mineWallLane, mineTexture, rollingLogMesh, draw: drawWorld } = window.Level3RunnerWorld;
   const SPEED = window.Level3Chart.runnerSpeed;
@@ -1416,7 +1416,7 @@
       ctx.save();
       ctx.globalAlpha*=reveal;
       stonePlatform(ctx,front,ev.platform,at,showCue && !outcome(ev) ? pose.vigil : 0,170+i*337);
-      if (ev.reward==="heart") {
+      if (ev.reward==="heart" && (showCue || outcome(ev)!=="miss")) {
         const depth=front+1.85;
         const age=time-(collected?.[ev.id] ?? Infinity);
         if (age<0) {
@@ -1896,18 +1896,21 @@
       : id==="fire" || swamp || front ? 1
       : id==="rock" ? smooth((time-35.84)/1.32)
       : 0;
-    const fireArrival=id==="fire" ? smooth((time-fireStart)/.48) : 1;
+    const fireArrival=id==="fire" ? smooth((time-(frame.sectionEnteredAt ?? fireStart))/.48) : 1;
+    const spacedChecker=frame.checkerDelay!=null;
+    const checkerTime=frame.checker?.position ?? (time-(frame.checkerDelay ?? 0));
     const steps=id==="turn" || fireArrival<1 ? checkerSteps.map(ev=>{
-      const pose=stepPlatformPose(time,ev);
-      const front=zAt(ev)-pose.front;
+      const offset=spacedChecker ? checkerShift(ev) : 0;
+      const pose=stepPlatformPose(checkerTime-offset,ev);
+      const front=FOOT+(ev.hit+offset-checkerTime)*SPEED-pose.front;
       return {ev,pose,front,back:front+ev.platform.length};
     }) : [];
-    const well=steps.length ? {near:steps[0].front-.40,far:steps.at(-1).back+.37} : null;
+    const well=steps.length ? {near:steps[0].front-(spacedChecker ? checkerGap : .40),far:steps.at(-1).back+.37} : null;
     const poseLens=Math.max(lens,1-fireArrival);
     const actorAt=id==="fire" ? fireProject
       : (z,lane,height)=>project(z,lane,height,camera,poseLens);
     const corner=id==="guard" || id==="turn" || fireArrival<1
-      ? mineCorner((time-turnStart)*SPEED,fogTraversal(turnStart).travelTime*SPEED,well) : null;
+      ? mineCorner((checkerTime-turnStart)*SPEED,fogTraversal(turnStart).travelTime*SPEED,well) : null;
     const entrance=id==="mine" && time<moments.mineRunFull ? mineEntrance(time) : null;
     const passage=inTunnel ? fogTraversal(time) : null;
     const fogAge=time-moments.fogGateCrossing;
@@ -2032,7 +2035,7 @@
         checkerExitLayer=canvas.getContext("2d");
       }
       drawWorld(checkerExitLayer,"turn",time,corner.travel,0,false,Infinity,1,null,[],Infinity,corner);
-      drawCheckerSteps(checkerExitLayer,steps,corner,time,outcome,frame.collected);
+      drawCheckerSteps(checkerExitLayer,steps,corner,time,outcome,frame.collected,!spacedChecker);
       drawMineLighting(checkerExitLayer,corner.travel,0,1,.56,[],192,176,0,time,null,[],[],null,corner);
       fireGlow(checkerExitLayer,corner,time,.66);
       ctx.save();
@@ -2463,7 +2466,7 @@
     const groundY=platformRun ? corner.at(footDepth,platformRun.lane,deck?.ev.platform.height ?? groundLevel)[1] : baseY;
     const jumpLift=Math.max(0,groundY-baseY)+vertical;
     let shadowX=x,shadowY=groundY+1,shadowWidth=18-jumpLift*.13;
-    const recovery=frame.recovery && (fatal || frame.time<frame.recovery.until) ? frame.recovery : null;
+    const recovery=frame.recovery && (fatal || !frame.checker && frame.time<frame.recovery.until) ? frame.recovery : null;
     const supportDrop=platformRun?.falling ? platformRun : skullRun?.falling ? skullRun : null;
     let recoveryScale=1, reentry=0, falling=Boolean(supportDrop), hidden=supportDrop?.fallAge>.31;
     if (recovery) {
@@ -2555,7 +2558,7 @@
         ctx.rect(0,0,384,rimY+1);
         ctx.clip();
       }
-      if (frame.recovery && !fatal && (!recovery || reentry>0)
+      if (frame.recovery && !fatal && (!recovery || reentry>0) && (!frame.checker || !falling)
         && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
         && Math.floor((frame.time-frame.recovery.at)/.075)%2===0) ctx.globalAlpha*=.26;
       if (dodge && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {

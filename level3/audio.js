@@ -779,7 +779,7 @@
         }
         if (stepPose) {
           if (!down && lastTime<stepPose.launchAt && stepPose.launchAt<=frame.time) play('jump',.86);
-          if (!down && frame.time-stepPose.landAge>lastTime+.00001) play('slabLand',.92);
+          if (!down && frame.time-stepPose.landAge>lastTime+.00001) play(stepPose.footing ? 'slabLand' : 'runnerLand',.92);
           if (stepPose.falling && frame.time-stepPose.fallAge>lastTime+.00001) play('fall',.63);
         }
         if (scene==='fire') {

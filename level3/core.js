@@ -47,6 +47,7 @@
     let sectionIndex = Math.max(0, opening);
     let section = sections[sectionIndex];
     let time = section.start;
+    let sectionEnteredAt = time;
     let phase = 'running';
     let hearts = FULL_HEARTS;
     let gukHP = options.checkpoint?.gukHP ?? FULL_HEALTH;
@@ -67,6 +68,10 @@
     let last = null;
     let jump = null;
     let queuedJump = null;
+    let checkerDelay = 0;
+    let checkerApproachPress = -Infinity;
+    const checkerReturns = Object.create(null);
+    const checkerPose = () => chart.checkerJumpRoute(time, inputs, checkerReturns, checkerApproachPress);
     let recovery = null;
     let knockout = null;
     let runnerLossAt = Infinity;
@@ -146,7 +151,7 @@
       } else {
         if (event.optional) return;
         const previous = hearts;
-        hearts = checkerStep ? 0 : Math.max(0, hearts - (event.damage ?? 1));
+        hearts = Math.max(0, hearts - (event.damage ?? 1));
         signal.damage = previous - hearts;
         signal.fall = Boolean(event.recoverFor || event.platform || event.skull);
         const lift = jumpPower(time);
@@ -154,10 +159,15 @@
         queuedJump = null;
         const fatal = hearts === 0;
         if (fatal) runnerLossAt = Math.min(duration, time + RUNNER_DEFEAT_HOLD);
-        const until = fatal ? runnerLossAt : time + (event.recoverFor ?? HIT_RECOVERY);
+        const respawn = checkerStep && !fatal ? chart.checkerReturn(event, time, checkerDelay) : null;
+        if (respawn) {
+          checkerReturns[event.id] = respawn;
+          checkerDelay = respawn.delay;
+        }
+        const until = fatal ? runnerLossAt : respawn?.at ?? time + (event.recoverFor ?? HIT_RECOVERY);
         const fadeUntil = until + HIT_FADE;
         recovery = {
-          at: time, until, fadeUntil, protectedUntil: fatal ? fadeUntil : fadeUntil + EXTRA_RUNNER_PROTECTION, fatal, lift,
+          at: time, until, fadeUntil, protectedUntil: respawn ? until + .24 : fatal ? fadeUntil : fadeUntil + EXTRA_RUNNER_PROTECTION, fatal, lift,
           kind: event.recoverFor || event.platform || event.skull ? 'pit' : 'hit',
           supportLoss: Boolean(event.platform || event.skull),
           direction: -(event.arrowSide ?? 1)
@@ -176,6 +186,7 @@
       }
       sectionIndex += 1;
       section = sections[sectionIndex];
+      sectionEnteredAt = time;
       if (checkerJumps && section.id === 'turn') {
         jump = null;
         queuedJump = null;
@@ -201,7 +212,7 @@
 
     function resolutionFor(event) {
       if (!event || runnerLossAt < Infinity) return { at: Infinity };
-      if (checkerJumps && event.platform) return chart.checkerResolution(event, inputs[event.id]);
+      if (checkerJumps && event.platform) return chart.checkerResolution(event, inputs[event.id], checkerDelay);
       if (event.punishFailed) return { at:event.hit, result:results[event.punishFailed]==='success' ? 'skipped' : 'miss' };
       if (event.requiresSuccess && results[event.requiresSuccess]!=='success') return { at:event.hit, result:'miss' };
       if (event.afterDefense) {
@@ -234,7 +245,8 @@
       while (phase === 'running') {
         const event = events[eventIndex];
         const resolution = resolutionFor(event);
-        const sectionEnd = runnerLossAt < Infinity ? Infinity : section.end;
+        const courseEnd = checkerJumps && section.id === 'turn' ? chart.checkerExit + checkerDelay : 0;
+        const sectionEnd = runnerLossAt < Infinity ? Infinity : Math.max(section.end, courseEnd);
         const pickupAt = runnerLossAt < Infinity ? Infinity : pickup?.at ?? Infinity;
         const landAt = jump?.landAt ?? Infinity;
         const nextAt = Math.min(resolution.at, sectionEnd, pickupAt, landAt, runnerLossAt);
@@ -341,8 +353,11 @@
       if (checkerJumps && section.id === 'turn') {
         advance(time);
         const step = events[eventIndex];
-        if (!runnerReady() || !step?.platform || time < chart.checkerTakeoffStart || inputs[step.id] !== undefined
-            || chart.checkerJumpRoute(time, inputs).airborne) return false;
+        if (!runnerReady() || !step?.platform || inputs[step.id] !== undefined || checkerPose().airborne) return false;
+        if (time < chart.checkerTakeoffStart) {
+          checkerApproachPress = time;
+          return true;
+        }
         inputs[step.id] = time;
         queuedSignals.push({ type: 'tap', event: step, at: time });
         return true;
@@ -376,10 +391,10 @@
       const event = activePrompt || activity.find(item => time >= item.start && time <= item.end)
         || (last?.event.section === section.id && time - last.at < .64 ? last.event : null)
         || activity.reduce((near, item) => !near || Math.abs(item.hit - time) < Math.abs(near.hit - time) ? item : near, null);
-      const checker = checkerJumps && section.id === 'turn' ? chart.checkerJumpRoute(time, inputs) : null;
+      const checker = checkerJumps && section.id === 'turn' ? checkerPose() : null;
       const outcome = event && (results[event.id] || (checker || inputs[event.id] === undefined ? null : 'success'));
       return {
-        time, phase, mode, section, checker, progress: clamp((time - section.start) / (section.end - section.start), 0, 1),
+        time, phase, mode, section, sectionEnteredAt, checker, checkerDelay: checkerJumps ? checkerDelay : null, progress: clamp((time - section.start) / (section.end - section.start), 0, 1),
         event, current: event, events: activity, outcome, last, results, inputs, collected, hearts, score: totalScore(), gukHP, opponentHP,
         recovery: time < (recovery?.protectedUntil ?? -Infinity) ? recovery : null,
         knockout, jumpPower: jumpPower(), jumpRotation: jumpRotation(), jumpAt: jump?.at, promptId: activePrompt?.id ?? null,

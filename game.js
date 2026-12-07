@@ -225,7 +225,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=checker-jumps";
+    frame.src = "chuma.html?v=checker-recovery";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
