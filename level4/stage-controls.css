@@ -54,6 +54,10 @@
 .ride-controls :is(#pause, #fullscreen) { font-size: max(14px, 2.15cqw); }
 @media (pointer: coarse) {
   .ride-controls button { min-width: 44px; min-height: 44px; }
+  @container (max-width: 680px) {
+    /* Keep touch prompts below the 44px toolbar, which starts at 11%. */
+    #rhythm, .club-choice .rhythm, .drift-control { top: calc(11% + 50px); }
+  }
 }
 .ride-paused, .audio-activation {
   position: absolute;
