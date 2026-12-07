@@ -248,6 +248,23 @@ test("Chuma checks older street taps using their original windows and new attemp
   assert.equal((await (await call(undefined, "?rules=1")).json()).streetTapRules, true);
 });
 
+test("Chuma verifies the half-length TAP rule without changing recorded attempts", async () => {
+  const { replayChapter2 } = await import("./campaign-replay.mjs");
+  const { ChumaKobaCues } = globalThis;
+  const toStory = ChumaKobaCues.toStory;
+  const { proof } = playChuma(undefined, undefined, toStory(76.30), true, true);
+  const oldAttempt = { ...proof, end: toStory(77.70), actions: [...proof.actions, [1, toStory(76.30)], [1, toStory(76.94)]] };
+  const oldReplay = replayChapter2([oldAttempt], true, true);
+  const newAttempt = { ...oldAttempt, shortTapRules: true };
+  const missed = replayChapter2([newAttempt], true, true);
+  const landed = replayChapter2([{ ...newAttempt, actions: [...newAttempt.actions.slice(0, -1), [1, toStory(77.25)]] }], true, true);
+  assert.ok(missed.score < oldReplay.score);
+  assert.equal(landed.score, oldReplay.score);
+  assert.equal(replayChapter2([{ ...newAttempt, shortTapRules: false }], true, true), null);
+  const { call } = setup();
+  assert.equal((await (await call(undefined, "?rules=1")).json()).shortTapRules, true);
+});
+
 test("the last chapter reserves 100 percent for a confirmed finish", async () => {
   const { replayChapter4 } = await import("./campaign-replay.mjs");
   const ride = globalThis.Level4Ride;

@@ -123,6 +123,23 @@ test("a mistimed shotgun blast leaves a cluster of distinct pellet marks", () =>
   assert.ok(marks.every(mark=>mark.width<.105));
 });
 
+test("a shotgun blast through an opening flies to the back wall before leaving marks", () => {
+  const panel={...tracked(-2,4),y:-1,h:4};
+  const backstop={...panel,z:4,decal:undefined};
+  const blast={...shot,weapon:"shotgun",stray:true,hit:false};
+  const system=effects();
+  system.shot(camera,null,[panel,backstop],{...blast,time:1});
+  assert.ok(draw(system,[panel,backstop],1.1).length>=6);
+  assert.deepEqual(draw(system,[backstop],1.9),[]);
+  system.shot(camera,null,[backstop],blast,{showFlight:true});
+  const flying=draw(system,[backstop],2.055,{x:1.26,y:1.2,z:0});
+  assert.equal(flying.length,8);
+  assert.ok(flying.every(subject=>subject.z<2 && subject.width>subject.height*4));
+  const settled=draw(system,[backstop],2.5);
+  assert.equal(settled.length,8);
+  assert.ok(settled.every(subject=>Math.abs(subject.z-4)<.025));
+});
+
 test("replaying a mark skips the shell while an ordinary shot still ejects one", () => {
   const system=effects();
   const ctx={canvas:{width:384,height:216},fillRect(){ this.count++; },count:0};

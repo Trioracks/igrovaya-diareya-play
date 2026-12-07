@@ -47,6 +47,50 @@ test("new street prompts open slightly later without moving their impact or chan
   }
 });
 
+test("a mistap halves only the next TAP without moving its closing beat", () => {
+  const cue = actionWindows.find(window => window.tapId === "blastMissed");
+  const next = actionWindows.find(window => window.tapId === "bladeHit");
+  const open = koba.toMusic(cue.streetOpen);
+  const close = koba.toMusic(cue.close);
+  const half = (open + close) / 2;
+  for (const shortTapRules of [false, true]) {
+    const game = create(1, 0, { interactive: true, tapRules: true, streetTapRules: true, shortTapRules });
+    const strike = koba.toStory(open - .52);
+    game.advance(strike, { assist: true });
+    assert.equal(game.snapshot().pending, false);
+    assert.ok(game.tap(strike));
+    game.advance(koba.toStory(half - .006));
+    assert.equal(game.snapshot().tapId === cue.tapId, !shortTapRules);
+    const valid = koba.toStory(half + .006);
+    game.advance(valid);
+    assert.equal(game.snapshot().tapId, cue.tapId);
+    if (shortTapRules) assert.ok(game.snapshot().tapRemaining > .97);
+    assert.ok(game.tap(valid));
+    game.advance(koba.toStory(koba.toMusic(next.streetOpen) + .008));
+    assert.equal(game.snapshot().tapId, next.tapId);
+    assert.equal(game.snapshot().health, 100);
+  }
+});
+
+test("an untouched half-window expires, while a press after closing contracts the following TAP", () => {
+  const cue = actionWindows.find(window => window.tapId === "blastMissed");
+  const next = actionWindows.find(window => window.tapId === "bladeHit");
+  const open = koba.toMusic(next.streetOpen);
+  const close = koba.toMusic(next.close);
+  for (const late of [false, true]) {
+    const game = create(1, 0, { interactive: true, tapRules: true, streetTapRules: true, shortTapRules: true });
+    const strike = late ? cue.close + .01 : koba.toStory(koba.toMusic(cue.streetOpen) - .52);
+    game.advance(strike, { assist: true });
+    assert.ok(game.tap(strike));
+    game.advance(koba.toStory(open + .01));
+    assert.equal(game.snapshot().tapId === next.tapId, !late);
+    game.advance(koba.toStory((open + close) / 2 + .01));
+    assert.equal(game.snapshot().tapId, next.tapId);
+    game.advance(next.close);
+    assert.equal(game.snapshot().tapId, undefined);
+  }
+});
+
 test("the individual sewer TAP records when it was missed during the cooldown", () => {
   const cue=tacticalWindows.find(cue=>cue.id==="S04");
   const game=create(1,0,{interactive:true,tapRules:true});

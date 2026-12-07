@@ -461,7 +461,11 @@
           j%4===0 ? "hallOldPlaster" : "brick",.78+(j%6)*.084,{yaw:j*.71,topInset:[.012,.019,.016,0]});
       }
     } else {
+      const panelStart=out.length;
       wallX(out,west,kitchenNorth,kitchenSouth,"hallGreen","hallOldPlaster",1.03);
+      for (let i=panelStart;i<out.length;i++) {
+        out[i].decal={id:"chuma-kitchen-wall-"+(i-panelStart),axis:"z"};
+      }
       box(out,west+.12,floor+.014,kitchenNorth,.039,.096,kitchenSouth-kitchenNorth,"wood",.80);
     }
     outerWindow(out,kitchenWindow,kitchenNorth,kitchenSouth,{broken:glassBroken,blasted:facadeBroken});
@@ -779,7 +783,8 @@
       chapter.apartment603Open ? id==="B06" ? flagAge(s,"apartment603Open") : 1 : 0,true);
     sprite(subjects,ringLight(),128.08,floor+1.338,7.02,.413,.439,{sideX:.26,sideZ:.966,shade:1.24});
     if (!breached) {
-      box(boxes,west+.119,floor+.882,breach.z-.124,.038,.624,.247,"dark",.95);
+      box(boxes,west+.119,floor+.882,breach.z-.124,.038,.624,.247,"dark",.95,
+        {decal:{id:"chuma-kitchen-extinguisher",axis:"z"}});
       sprite(subjects,extinguisherSprite(),west+.194,floor+.872,breach.z,.366,.689,{sideX:0,sideZ:1,shade:1.16});
     }
     if (sprites?.demonSize) drawDemon(subjects,{...s,chapter},sprites);
@@ -883,7 +888,7 @@
         camera.x = mix(camera.x, retreat.x, .44 * stepBack);
         camera.z = mix(camera.z, retreat.z, .44 * stepBack);
       }
-      aim={...extinguisher,y:extinguisher.y-.25,width:.23,height:.35};
+      aim=chapter.kitchenWallBroken ? breach : {...extinguisher,y:extinguisher.y-.25,width:.23,height:.35};
       look(camera,{...extinguisher,y:extinguisher.y-.04},ease(p/.37)*(1-ease((p-.73)/.27))*.97);
       const age = flagAge(s,"kitchenWallBroken");
       if (chapter.kitchenWallBroken && age<.57) {
@@ -926,7 +931,8 @@
       world.boxes.push(...city.boxes);
       world.subjects.push(...city.subjects);
     }
-    return {camera,...world,aim,automaticPickup,screenBlood};
+    return {camera,...world,aim,automaticPickup,screenBlood,
+      shotThroughBreach:id==="A601E" && Boolean(chapter.kitchenWallBroken)};
   }
 
   globalThis.ChumaChapterApartments=Object.freeze({

@@ -136,7 +136,7 @@ async function route(request, env, reply) {
   if (path === "/records/submit" && request.method === "POST") return submitFromPage(request, env, reply);
   const scores = path === "/api/scores";
   if (request.method === "GET" && (scores || path === "/records")) {
-    if (scores && searchParams.get("rules") === "1") return reply(200, { getaway: true, rounds: true, checkerJumps: true, fireJumps: true, breachStop: true, healthTelemetry: true, streetTapRules: true, versions: supportedVersions });
+    if (scores && searchParams.get("rules") === "1") return reply(200, { getaway: true, rounds: true, checkerJumps: true, fireJumps: true, breachStop: true, healthTelemetry: true, streetTapRules: true, shortTapRules: true, versions: supportedVersions });
     const runId = scores && searchParams.get("run");
     if (runId) {
       if (!uuid.test(runId)) return reply(400, { error: "Invalid run" });

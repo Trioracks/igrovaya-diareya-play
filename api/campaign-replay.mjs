@@ -103,12 +103,12 @@ function replayAttempts(attempts, limit, replay, campaignScoring = false, marks)
   }) };
 }
 
-function replayChuma({ end, actions, streetTapRules }, checkpoint, campaignScoring, tapRules) {
+function replayChuma({ end, actions, streetTapRules, shortTapRules }, checkpoint, campaignScoring, tapRules) {
   if (!Array.isArray(actions) || actions.length > maxInputs) return null;
-  if (streetTapRules !== undefined && (streetTapRules !== true || !tapRules)) return null;
+  if ([streetTapRules, shortTapRules].some(rule => rule !== undefined && (rule !== true || !tapRules))) return null;
   const opening = ChumaLevel.createRun(ChumaLevel.duration, { autoEntrance: true, campaignScoring });
   const restart = checkpoint && campaignScoring ? { ...checkpoint, score: 0 } : checkpoint;
-  let story = restart ? ChumaPerfect.create(1, 0, { interactive: true, checkpoint: restart, tapRules, streetTapRules }) : null;
+  let story = restart ? ChumaPerfect.create(1, 0, { interactive: true, checkpoint: restart, tapRules, streetTapRules, shortTapRules }) : null;
   let lastTime = story?.snapshot().time ?? 0;
   const start = restart ? ChumaKobaCues.handover : 0;
   function resultAt(state, outcome) {
@@ -123,7 +123,7 @@ function replayChuma({ end, actions, streetTapRules }, checkpoint, campaignScori
   function startStory() {
     opening.advance(chumaStart);
     if (opening.state.entrancePressedAt === null) return false;
-    story = ChumaPerfect.create(1, opening.state.score, { interactive: true, tapRules, streetTapRules });
+    story = ChumaPerfect.create(1, opening.state.score, { interactive: true, tapRules, streetTapRules, shortTapRules });
     return true;
   }
 

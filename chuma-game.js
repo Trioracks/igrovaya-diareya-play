@@ -25,7 +25,7 @@
   function recordAttempt(outcome) {
     if (!campaignFlow || !interactive || !campaignStarted || attemptRecorded) return;
     const state = perfect?.snapshot() ?? run.state;
-    campaignFlow.attempt(2, { end: state.time, outcome, actions: scoreActions, streetTapRules:true }, localScore(state));
+    campaignFlow.attempt(2, { end: state.time, outcome, actions: scoreActions, streetTapRules:true, shortTapRules:true }, localScore(state));
     attemptRecorded = true;
   }
 
@@ -685,8 +685,10 @@
     }
     const hit=aim ? {...aim,y:aim.y+(aim.height??0)*.58} : null;
     const target=hit ? view.project(hit.x,hit.y,hit.z,camera) : null;
-    shotEffects.shot(camera,event.stray ? strayAim(target) : target,boxes,event,{
+    const throughBreach=scene.shotThroughBreach && event.stray && event.weapon==="shotgun";
+    shotEffects.shot(camera,event.stray && !throughBreach ? strayAim(target) : target,boxes,event,{
       actor:event.hit && fighterCues.has(state.id) ? actor ?? hit : null,
+      showFlight:throughBreach,
     });
     shotHistory.takeEvents();
   }
@@ -761,7 +763,8 @@
       camera.rocketPickup={muzzle:project(muzzle),grip:project(grip)};
     }
     const kick = !aim && lastFreeShot ? clamp(1 - s.shotAge / .13) : 0;
-    const crosshair = s.failed ? {x:192,y:94} : s.lastShotStrayed && s.shotAge<.13 ? strayAim(aim) : aim || s.armed ? {
+    const strayCrosshair = s.lastShotStrayed && s.shotAge<.13 && !scene.shotThroughBreach;
+    const crosshair = s.failed ? {x:192,y:94} : strayCrosshair ? strayAim(aim) : aim || s.armed ? {
       x:Math.round(Math.max(19,Math.min(width-20,aim?.x ?? width/2 + kick * ((lastFreeShot*11)%13 - 6)))),
       y:Math.round(Math.max(17,Math.min(154,aim?.y ?? 94 - kick * (3+lastFreeShot%5)))),
     } : null;
@@ -1082,7 +1085,7 @@
       run.advance(Math.min(time, storyStart));
       if (run.state.entrancePressedAt !== null && time >= storyStart) {
         soundEvents();
-        perfect = window.ChumaPerfect.create(scale, run.state.score, {interactive, tapRules:true, streetTapRules:true});
+        perfect = window.ChumaPerfect.create(scale, run.state.score, {interactive, tapRules:true, streetTapRules:true, shortTapRules:true});
         shotHistory = window.ChumaPerfect.create(scale);
       }
     }
@@ -1445,7 +1448,7 @@
 
   function seedStory(at,scale=1,checkpoint) {
     shotEffects.reset();
-    perfect = window.ChumaPerfect.create(scale,0,{interactive,checkpoint,tapRules:true,streetTapRules:true});
+    perfect = window.ChumaPerfect.create(scale,0,{interactive,checkpoint,tapRules:true,streetTapRules:true, shortTapRules:true});
     shotHistory = window.ChumaPerfect.create(scale);
     perfect.advance(at,{assist:interactive});
     for (const event of perfect.takeEvents()) {

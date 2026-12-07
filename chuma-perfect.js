@@ -284,7 +284,7 @@
   };
   const fightSounds=new Set(["shoot","demon-death","demon-strike","shotgun-threat","shotgun-pump","extinguisher-blast"]);
 
-  function create(scale = 1, initialScore = 0, { interactive=false, checkpoint, tapRules=false, streetTapRules=false } = {}) {
+  function create(scale = 1, initialScore = 0, { interactive=false, checkpoint, tapRules=false, streetTapRules=false, shortTapRules=false } = {}) {
     const tapGate = interactive && tapRules ? root.CampaignScore.tapGate(.4, .25) : null;
     let index = 0, hits = 0, time = phases[0].start * scale, actionAt = -Infinity;
     let lastDamageAt = -Infinity, damageTaken = 0, foyerKickAt = Infinity, pistolAt = Infinity;
@@ -316,32 +316,54 @@
     const progressAt = (phase,seconds) => (seconds - phase.start) / (phase.end - phase.start);
     const taps=new Set();
     const blockedWindows=new Set();
+    let lastMistap = Infinity;
     const finishedFights=new Set();
     const followups=[];
     const failed=()=>health===0;
+    function openAt(mark) {
+      return streetTapRules ? mark.streetOpen ?? mark.open : mark.open;
+    }
+
+    function shortenedOpenAt(mark) {
+      const open = openAt(mark);
+      if (lastMistap >= mark.close * scale) return open;
+      return koba.toStory((koba.toMusic(open) + koba.toMusic(mark.close)) / 2);
+    }
+
+    function inWindow(mark, open) {
+      return time >= open * scale && time < mark.close * scale;
+    }
+
+    function promptFor(mark) {
+      if (!mark) return;
+      const open = shortenedOpenAt(mark);
+      if (inWindow(mark, open)) return open === mark.open ? mark : { ...mark, open };
+    }
+
     function inputWindow() {
       const {id,input}=current();
       if (!interactive) return input?.find(mark=>!taps.has(mark.at) && time<mark.at*scale && time>=(mark.at-.24)*scale);
       const tactic = tapGate && tacticalWindows.find(mark =>
-        !taps.has(mark.at) && time >= mark.open * scale && time < mark.close * scale);
-      if (tactic) return tactic;
+        !taps.has(mark.at) && inWindow(mark, shortenedOpenAt(mark)));
+      if (tactic) return promptFor(tactic);
       if (time<pistolReloadUntil) return;
       const offered=chapter.controllingKoba ? actionWindows : windowsByScene.get(id);
       const mark=offered?.find(mark=>!finishedFights.has(mark.id) && !taps.has(mark.at)
-        && time >= (streetTapRules ? mark.streetOpen ?? mark.open : mark.open) * scale && time < mark.close * scale);
-      if (weapon!=="pistol" || !armed || chapter.floor6PigDead) return mark;
-      if (mark?.kind==="shoot" && rounds<(goblinFights[id].shots ?? 1)) {
-        return {...mark,kind:"reload"};
+        && inWindow(mark, openAt(mark)));
+      if (weapon==="pistol" && armed && !chapter.floor6PigDead) {
+        if (mark?.kind==="shoot" && rounds<(goblinFights[id].shots ?? 1)) {
+          return {...mark,kind:"reload"};
+        }
+        if (rounds===0 && !mark && time-lastShotAt>=.16*scale) {
+          return {id,kind:"reload",open:current().start,close:current().end};
+        }
+        const spot=pistolReloadSpots[id];
+        if (spot && rounds<spot.needed) {
+          const open=koba.toStory(spot.open), close=koba.toStory(spot.close);
+          if (time>=open*scale && time<close*scale) return {id,kind:"reload",open,close};
+        }
       }
-      if (rounds===0 && !mark && time-lastShotAt>=.16*scale) {
-        return {id,kind:"reload",open:current().start,close:current().end};
-      }
-      const spot=pistolReloadSpots[id];
-      if (spot && rounds<spot.needed) {
-        const open=koba.toStory(spot.open), close=koba.toStory(spot.close);
-        if (time>=open*scale && time<close*scale) return {id,kind:"reload",open,close};
-      }
-      return mark;
+      return promptFor(mark);
     }
     const held = () => false;
     const reloadReady = () => false;
@@ -612,6 +634,7 @@
 
     function resolveWindow(phase,mark,at) {
       const pressed=taps.has(mark.at);
+      if (!pressed && lastMistap < mark.close * scale) lastMistap = Infinity;
       if (!pressed) events.push({type:"tap-window",id:mark.id,time:at,cause:mark.tapId,value:blockedWindows.has(mark.at) ? 2 : 0});
       if (mark.tactic) {
         if (!pressed) {
@@ -786,6 +809,7 @@
           return false;
         }
         if (result === "miss") {
+          if (shortTapRules) lastMistap = time;
           const phase = current();
           const wallRound = weapon === "shotgun" && chapter.apt601Open && !chapter.kitchenWallBroken ? 1 : 0;
           const reserved = followups.filter(cue => cue.id === phase.id && cue.type === "encounter-shot" && cue.at > time).length + wallRound;
@@ -809,6 +833,7 @@
         startPistolReload(time);
         return true;
       }
+      lastMistap = Infinity;
       taps.add(mark.at);
       if (mark.tapId) events.push({type:"tap-window",id:mark.id,time,cause:mark.tapId,value:1});
       if (mark.tactic) {

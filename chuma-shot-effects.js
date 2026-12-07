@@ -362,7 +362,7 @@
       }
     }
 
-    function shot(camera,aim,boxes,event,{actor}={}) {
+    function shot(camera,aim,boxes,event,{actor,showFlight=false}={}) {
       const serial = event.serial ?? 0;
       if (!event.markOnly && !["shotgun","rotary"].includes(event.weapon)) {
         shells.push({started:performance.now(),variation:(serial*37%11)/10});
@@ -378,14 +378,20 @@
       const spread = shotgun ? [[0,0],[-7,-6],[5,-8],[11,-2],[7,7],[-2,10],[-11,4],[-5,1]] : [[0,0]];
       const center = aim ?? (shotgun ? view.project(...along(eye,aimRay(camera,null,view),1),camera) : null);
       const direction = serial%2 ? 1 : -1;
+      const paths = showFlight ? [] : null;
+      const time = event.time ?? 0;
       for (const [x,y] of spread) {
         const target = shotgun ? { x: center.x + x*direction, y: center.y + y } : aim;
-        const hit = cast(eye,unit(aimRay(camera,target,view)),faces,volumes);
+        const ray = unit(aimRay(camera,target,view));
+        const hit = cast(eye,ray,faces,volumes);
+        if (paths) paths.push({direction:ray,depth:Math.min(hit?.depth ?? 12,12)});
         if (!hit) continue;
         const width = shotgun ? Math.min(.145,Math.max(.076,hit.depth*.029))
           : Math.min(.23,Math.max(.105,hit.depth*.039));
-        leaveMark(hit,{image:shotgun ? pellet : chip,time:event.time ?? 0,width,flip:Boolean(serial%2)});
+        const impactTime = time+(showFlight ? hit.depth/BLAST_SPEED : 0);
+        leaveMark(hit,{image:shotgun ? pellet : chip,time:impactTime,width,flip:Boolean(serial%2)});
       }
+      if (paths) blasts.push({origin:eye,time,paths});
     }
 
     function blast(muzzle,target,boxes,event) {
@@ -418,7 +424,7 @@
           blasts.splice(i,1);
           continue;
         }
-        if (age<FLASH_LIFE) {
+        if (forward && age<FLASH_LIFE) {
           const size=.49-.23*age/FLASH_LIFE;
           const [x,y,z]=along(origin,forward,.13);
           drawn.push({x,y:y-size/2,z,width:size,height:size,image:flash,shade:1.65});

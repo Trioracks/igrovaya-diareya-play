@@ -222,7 +222,7 @@
       if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
     }
     frame.addEventListener("load", frameLoaded);
-    frame.src = "chuma.html?v=finish-preload";
+    frame.src = "chuma.html?v=short-tap";
     chumaPreparation = { load, startChapter, releaseMedia, frameLoaded };
     return chumaPreparation;
   }
