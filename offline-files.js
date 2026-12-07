@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "c799b1e3ac09c874",
+  "version": "3346faf134a15c9b",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",
@@ -196,6 +196,8 @@ self.OFFLINE_BUNDLE = {
     "./game-interlude.css",
     "./game-interlude.js",
     "./game-jungle.js",
+    "./game-level-loading.css",
+    "./game-level-loading.js",
     "./game-opening.js",
     "./game-protest.js",
     "./game-pumpkin-city.js",

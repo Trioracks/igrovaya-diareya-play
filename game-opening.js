@@ -341,29 +341,37 @@
     }
 
 
-    function startTitle(level, heading, next, assets) {
-      const levelName = `Уровень ${level}`;
+    function startTitle(level, heading, next, assets, onLoadFailure) {
+      const levelName = "Уровень " + level;
       title.querySelector("p").textContent = levelName;
       title.querySelector("h2").textContent = heading;
       title.setAttribute("aria-label", levelName + ". " + heading);
       title.style.setProperty("--shade", "1");
       setPhase("level-title", level);
-      startTime = performance.now();
-      let waiting = Boolean(assets);
-      levelLoading.hidden = !waiting;
-      assets?.then(() => {
-        waiting = false;
+      const titleStart = performance.now();
+      const fadeStart = 2.24;
+      let readyAt = assets?.pending ? Infinity : titleStart;
+      levelLoading.hidden = readyAt !== Infinity;
+      const stopProgress = levelLoading.hidden ? undefined : root.GameLevelLoading.bind(levelLoading, assets);
+      assets?.ready.then(() => {
+        if (readyAt === Infinity) readyAt = performance.now();
+        stopProgress?.();
         levelLoading.hidden = true;
       }, () => {
+        cancelAnimationFrame(frame);
+        stopProgress?.();
+        onLoadFailure?.();
         enterMenu();
-        onError("Файлы первого уровня не открылись. Повторите запуск.");
+        const chapter = level === 1 ? "первого" : "второго";
+        onError("Файлы " + chapter + " уровня не открылись. Повторите запуск.");
       });
       function tick(now) {
-        const elapsed = (now - startTime) / 1000;
-        const time = waiting ? Math.min(elapsed, 2.24) : elapsed;
-        const shade = Math.max(1 - clamp(time / .18), clamp((time - 2.24) / .26));
+        const held = Math.min((now - titleStart) / 1000, fadeStart);
+        const fadeTime = Math.max(0, now - Math.max(titleStart + fadeStart * 1000, readyAt)) / 1000;
+        const time = held + fadeTime;
+        const shade = Math.max(1 - clamp(time / .18), clamp((time - fadeStart) / .26));
         title.style.setProperty("--shade", shade);
-        if (waiting || time < TITLE_END) frame = requestAnimationFrame(tick);
+        if (time < TITLE_END) frame = requestAnimationFrame(tick);
         else next();
       }
       frame = requestAnimationFrame(tick);
@@ -484,7 +492,6 @@
         return;
       }
       const assets = prepareLevel();
-      assets.catch(() => {});
       clearInterval(rainTimer);
       rainTimer = null;
       opening.classList.remove("menu-impact");
@@ -498,7 +505,7 @@
       playScenes([introShot], "Вступительная катсцена", () => startTitle(1, "Годы на бис", onRun, assets));
     }
 
-    function startInterlude(onNextLevel) {
+    function startInterlude(onNextLevel, assets, onLoadFailure) {
       playingInterlude = true;
       finishStarted = false;
       skip.disabled = false;
@@ -511,7 +518,7 @@
         playingInterlude = false;
         art.hidden = true;
         openingPortrait.hidden = false;
-        startTitle(2, "Чума во время пира", onNextLevel);
+        startTitle(2, "Чума во время пира", onNextLevel, assets, onLoadFailure);
       });
     }
 

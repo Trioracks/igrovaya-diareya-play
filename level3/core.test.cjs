@@ -1500,6 +1500,30 @@ test('one jump clears the charged dive and breaks the wall on the impact beat', 
   assert.equal(watch.frame().results.wall, 'success');
 });
 
+test('a missed Malenia blast takes exactly one heart and survivors cross the wall', () => {
+  const chart = require('./chart.js');
+  const cues = chart.events.filter(event => event.section === 'chase' && !event.pursuitBurst);
+  for (const before of [3, 2, 1]) {
+    const run = createRun(chart, { checkpoint: { section: 'chase' }, runnerTapRules: true });
+    const missed = ['chase-ignition', 'chase-cross'].slice(0, 3 - before);
+    for (const cue of cues) {
+      if (missed.includes(cue.id)) continue;
+      run.tap(((cue.inputStart ?? cue.start) + (cue.inputEnd ?? cue.end)) / 2);
+    }
+    run.advance(chart.pursuitBurst.hit - .001);
+    assert.equal(run.frame().hearts, before);
+    run.takeSignals();
+    run.advance(chart.pursuitBurst.hit);
+    assert.equal(run.frame().hearts, before - 1);
+    const [hit] = run.takeSignals().filter(signal => signal.event?.pursuitBurst);
+    assert.equal(hit.damage, 1);
+    assert.equal(hit.at, chart.moments.wallBreak);
+    run.advance(62.65);
+    assert.equal(run.frame().section.id, before > 1 ? 'intro' : 'chase');
+    assert.equal(run.frame().phase, before > 1 ? 'running' : 'defeated');
+  }
+});
+
 test('the previous route preserves the wall input window for old score replays', () => {
   const shipping = require('./chart.js');
   const wall = shipping.previousWall;

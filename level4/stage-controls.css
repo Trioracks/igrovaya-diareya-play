@@ -1,23 +1,4 @@
-.ride-title {
-  position: absolute;
-  z-index: 4;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: #070a07;
-  color: #e1efc9;
-  text-align: center;
-  text-transform: uppercase;
-  pointer-events: none;
-  font: normal 4.1cqw/1.45 "Press Start 2P", ui-monospace, monospace;
-}
-.ride-title h1 { margin: 0; font: inherit; text-shadow: none; }
-.ride-title p { margin: 0 0 .85em; font-size: 2.35cqw; color: #a4c88b; }
-.ride-title .ride-loading { position: absolute; bottom: 12%; margin: 0; font-size: max(10px, 1.65cqw); }
-@media (prefers-reduced-motion: no-preference) {
-  .stage[data-state="title"] .ride-title > div { animation: level-signal .58s steps(2, end) infinite; }
-  @keyframes level-signal { 0%, 74% { opacity: 1; } 75%, 100% { opacity: .25; } }
-}
+.ride-title { z-index: 4; pointer-events: none; }
 .stage .campaign-score { z-index: 5; }
 .ride-controls {
   position: absolute;

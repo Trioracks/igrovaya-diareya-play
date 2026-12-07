@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#090c09">
   <title>Чума во время пира · Игровая Диарея</title>
   <link rel="stylesheet" href="chuma.css?v=street-taps">
+  <link rel="stylesheet" href="game-level-loading.css?v=level-loading">
   <link rel="stylesheet" href="game-continue.css?v=shared-defeat">
   <link rel="stylesheet" href="campaign-score.css">
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
@@ -54,10 +55,11 @@
   <script defer src="game-viewport.js?v=landscape"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
   <script defer src="game-continue.js?v=shared-defeat"></script>
-  <script defer src="chuma-game.js?v=ios-offline"></script>
+  <script defer src="game-level-loading.js?v=level-loading"></script>
+  <script defer src="chuma-game.js?v=level-loading"></script>
 </head>
 <body>
-  <main class="stage game-viewport" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
+  <main class="stage game-viewport" data-state="loading" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
     <canvas id="world" width="384" height="216" aria-hidden="true"></canvas>
     <canvas id="overlay" width="384" height="216" tabindex="-1" aria-label="Игровая сцена. Нажми на экран или пробел при подсказке. Escape — пауза."></canvas>
     <div class="campaign-score" hidden><span>SCORE</span><strong id="campaign-score-value">0000</strong></div>
@@ -67,8 +69,10 @@
     <button class="pause" id="pause" type="button" aria-label="Пауза" title="Пауза" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
     </button>
-    <section class="veil" id="loading-panel" hidden>
-      <div class="panel" role="status">Загрузка уровня…</div>
+    <section class="level-title" id="loading-panel" aria-label="Уровень 2. Чума во время пира">
+      <div class="level-title-text"><p>Уровень 2</p><h2>Чума во время пира</h2></div>
+      <p class="level-loading" id="level-loading" role="status">Загрузка уровня…</p>
+      <p class="level-loading level-load-error" id="loading-error" role="alert" hidden></p>
     </section>
     <section class="veil" id="launch-panel" hidden>
       <div class="panel">

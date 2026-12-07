@@ -67,6 +67,10 @@
   const coarsePointer = matchMedia("(pointer: coarse)");
   const launchPanel = document.querySelector("#launch-panel");
   const loadingPanel = document.querySelector("#loading-panel");
+  const loadingStatus = document.querySelector("#level-loading");
+  const loadingError = document.querySelector("#loading-error");
+  const levelLoad = campaignFrame?.campaignLoad ?? window.GameLevelLoading.create();
+  const stopProgress = window.GameLevelLoading.bind(loadingStatus, levelLoad);
   const pausePanel = document.querySelector("#pause-panel");
   const resultPanel = document.querySelector("#result-panel");
   const defeatPanel = document.querySelector("#defeat-panel");
@@ -122,8 +126,10 @@
   let defeat;
 
   function displayError(message) {
-    error.textContent = message;
-    error.hidden = false;
+    const output = stage.dataset.state === "loading" ? loadingError : error;
+    if (output === loadingError) loadingStatus.hidden = true;
+    output.textContent = message;
+    output.hidden = false;
   }
 
   function setStatus(status) {
@@ -140,8 +146,7 @@
     if (status !== "running") tapHint.hidden = true;
   }
 
-  if (campaignFrame) loadingPanel.querySelector(".panel").append(error);
-  setStatus(campaignFrame ? "loading" : "ready");
+  setStatus("loading");
 
   try {
     view = window.ChumaView.create(world, map);
@@ -154,6 +159,7 @@
   } catch (reason) {
     console.error(reason);
     launch.disabled = true;
+    levelLoad.fail(reason);
     displayError("Не удалось открыть карту. Для этого уровня нужен WebGL.");
     return;
   }
@@ -941,7 +947,7 @@
       telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=shared-defeat";
+    dungeon.src = "level3/index.html?v=level-loading";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {
@@ -1086,6 +1092,7 @@
     const restart = previousState !== "paused";
     try {
       error.hidden = true;
+      loadingError.hidden = true;
       if (!restart && inputHold) {
         setStatus("running");
         startReloadClock();
@@ -1478,17 +1485,20 @@
     "chuma-koba-flight": window.ChumaKobaFlight.ready,
     "chuma-audio": Promise.all([streetAudio.prepare(), ...trackCues.map(window.GameAssets.loadAudio)]),
   };
-  Promise.all(Object.entries(graphics).map(async ([moduleName, ready]) => {
+  levelLoad.run(Object.entries(graphics).map(([moduleName, ready]) => async () => {
     try { await ready; }
     catch (reason) { throw new Error(`${moduleName}: ${reason?.message ?? reason}`, { cause: reason }); }
-  })).then(() => {
+  }), () => {
     window.ChumaKobaStreet.prepare(view);
     window.ChumaKobaFlight.prepare(view,opening.storySprites(),art);
     if (inspectPhase) showInspection();
+    else if (!campaignFrame) setStatus("ready");
     paint();
     launch.disabled = false;
     watch.disabled = false;
   }).then(async () => {
+    stopProgress();
+    loadingStatus.textContent = "Загрузка уровня…";
     if (!campaignFrame) return;
     try {
       await campaignFrame.campaignStart;
@@ -1499,6 +1509,7 @@
       displayError("Не удалось запустить второй уровень. Обнови страницу.");
     }
   }, reason => {
+    stopProgress();
     console.error("Could not prepare Chuma graphics", reason);
     displayError("Не удалось загрузить файлы второго уровня. Обнови страницу.");
   });

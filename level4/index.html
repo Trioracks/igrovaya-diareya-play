@@ -7,7 +7,8 @@
   <link rel="stylesheet" href="level4.css?v=shared-defeat">
   <link rel="stylesheet" href="../game-tap.css">
   <link rel="stylesheet" href="../campaign-score.css">
-  <link rel="stylesheet" href="stage-controls.css?v=touch-controls">
+  <link rel="stylesheet" href="stage-controls.css?v=level-loading">
+  <link rel="stylesheet" href="../game-level-loading.css?v=level-loading">
   <link rel="stylesheet" href="../game-continue.css?v=shared-defeat">
   <script defer src="../game-assets.js?v=ios-audio"></script>
   <script defer src="../game-core.js"></script>
@@ -41,7 +42,8 @@
   <script defer src="street.js?v=white-walls"></script>
   <script defer src="stage-controls.js"></script>
   <script defer src="../game-continue.js?v=shared-defeat"></script>
-  <script defer src="game.js?v=shared-defeat"></script>
+  <script defer src="../game-level-loading.js?v=level-loading"></script>
+  <script defer src="game.js?v=level-loading"></script>
 </head>
 <body>
   <main class="stage" data-state="ready" aria-label="Уровень 4 — Белых стен">
@@ -94,12 +96,12 @@
       <button class="rhythm" type="button" data-target="-1" aria-label="Прыгнуть влево"><span class="tap-hand" aria-hidden="true"></span></button>
       <button class="rhythm" type="button" data-target="1" aria-label="Прыгнуть вправо"><span class="tap-hand" aria-hidden="true"></span></button>
     </div>
-    <section class="ride-title" id="stage-title" aria-labelledby="title">
-      <div>
+    <section class="ride-title level-title" id="stage-title" aria-labelledby="title">
+      <div class="level-title-text">
         <p>Уровень 4</p>
         <h1 id="title">Белых стен</h1>
       </div>
-      <p class="ride-loading" id="level-loading" role="status">Загрузка уровня…</p>
+      <p class="level-loading" id="level-loading" role="status">Загрузка уровня…</p>
     </section>
     <p class="ride-paused" id="paused-label" hidden>Пауза</p>
     <button class="audio-activation" id="audio-activation" type="button" hidden>Включить звук</button>

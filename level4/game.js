@@ -968,7 +968,6 @@
         setState('title');
         await new Promise(resolve => setTimeout(resolve, window.Level4Stage.titleDuration));
         if (state !== 'title') return;
-        setState('starting');
       }
       await track.play();
       if (!track.muted) riderEngine.start();
@@ -1146,21 +1145,24 @@
   const time = still === null ? openingAt : Number(still);
   setState('loading');
   const loading = document.querySelector('#level-loading');
+  const levelLoad = window.GameLevelLoading.create();
+  const stopProgress = window.GameLevelLoading.bind(loading, levelLoad);
   function prepareSound(sound) {
     return window.GameAssets.loadAudio(sound).catch(error => console.warn(error));
   }
 
   const openingSounds = new Set([crashHit, crashMetal, crashRoad, crashLand]);
-  const media = still === null ? Array.from(openingSounds, prepareSound) : [];
+  const media = still === null ? Array.from(openingSounds, sound => () => prepareSound(sound)) : [];
   if (still === null) {
     for (const sound of document.querySelectorAll('audio[data-src]')) {
       if (sound !== localTrack && !openingSounds.has(sound)) void prepareSound(sound);
     }
   }
-  Promise.all([window.Level4Art.ready, ...media]).then(async () => {
+  levelLoad.run([() => window.Level4Art.ready, ...media], () => {
     window.Level4Street.prepare();
     window.Level4Club.prepare();
     if (openingAt) prepareOpening(ride);
+  }).then(async () => {
     setState(still !== null ? 'preview' : 'ready');
     const taps = new Set((review.get('taps') ?? '').split(','));
     if (review.get('tap') === '1' || taps.has('car')) ride.tap(contact - .24);
@@ -1209,5 +1211,8 @@
     console.error(loadError);
     error.textContent = 'Не удалось загрузить уровень. Обновите страницу.';
     error.hidden = false;
-  }).finally(() => { loading.hidden = true; });
+  }).finally(() => {
+    stopProgress();
+    loading.hidden = true;
+  });
 })();

@@ -1,0 +1,33 @@
+.level-title {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #e1efc9;
+}
+
+.level-title-text {
+  text-align: center;
+  font-family: "Press Start 2P", ui-monospace, monospace;
+  text-transform: uppercase;
+}
+
+.level-title-text p { margin: 0 0 .85em; font-size: clamp(11px, 2.45cqw, 24px); color: #90b877; }
+.level-title-text :is(h1, h2) { margin: 0; font-size: clamp(14px, 4.2cqw, 42px); font-weight: normal; }
+
+.level-loading {
+  position: absolute;
+  bottom: 17%;
+  margin: 0;
+  color: #d3efaa;
+  font: normal clamp(9px, 1.4cqw, 15px)/1.4 "Press Start 2P", ui-monospace, monospace;
+  text-align: center;
+}
+
+.level-load-error { bottom: 11%; width: 90%; color: #f3cbad; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .level-title .level-title-text { animation: level-signal .58s steps(2, end) infinite; }
+  @keyframes level-signal { 0%, 74% { opacity: 1; } 75%, 100% { opacity: .25; } }
+}

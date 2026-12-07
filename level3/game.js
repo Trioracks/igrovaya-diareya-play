@@ -95,14 +95,9 @@
     audio.step(frame, signals);
   }
 
-  function failedPursuitBreach(frame) {
-    return frame.phase === 'defeated' && frame.last?.at === frame.time && frame.last.result === 'miss' && frame.last.event.pursuitBurst;
-  }
-
   function recordAttempt(outcome, frame = run.frame()) {
     if (!campaignFlow || mode !== 'play' || !campaignStarted || attemptRecorded) return;
     campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps,
-      ...(failedPursuitBreach(frame) && { breachStop: true }),
       ...(runnerTapRules && { model: fireJumps ? 'fire-jumps' : 'checker-jumps' }) }, frame.score);
     attemptRecorded = true;
   }
@@ -123,7 +118,7 @@
   }
 
   function showStageTitle(frame) {
-    const visible = state === 'title' || (state === 'review' && frame.time * 1000 < TITLE_DURATION);
+    const visible = state === 'loading' || state === 'title' || (state === 'review' && frame.time * 1000 < TITLE_DURATION);
     elements['stage-title'].hidden = !visible;
     return visible;
   }
@@ -242,6 +237,11 @@
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function failedPursuitBreach(frame) {
+    return frame.phase === 'defeated' && frame.recovery?.fatal
+      && frame.last?.result === 'miss' && frame.last.event.pursuitBurst;
   }
 
   function paint(frame, ui = true) {
@@ -429,7 +429,7 @@
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
-        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=shared-defeat')), 1700);
+        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=level-loading')), 1700);
         return;
       }
       elements.replay.focus();
@@ -461,7 +461,6 @@
 
   function createLaunchRun(nextMode, checkpoint, breach) {
     const options = { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true, runnerTapRules,
-      stopOnMissedBreach: runnerTapRules,
       checkerJumps: runnerTapRules, fireJumps,
       legacyCheckpoints: Boolean(campaignFlow && !campaignFlow.continueFromGuk) };
     if (!breach) return Level3Core.createRun(chart, options);
@@ -499,7 +498,6 @@
       if (atStart) {
         const title = new Promise(resolve => setTimeout(resolve, TITLE_DURATION));
         await Promise.all([title, audioReady]);
-        panel('waiting');
       } else {
         await audioReady;
       }
@@ -583,7 +581,7 @@
     const goal = Math.min(requested,chart.duration);
     const fire = chart.sections.find(item => item.id === 'fire');
     const reviewFire = goal >= fire.start && goal < fire.end;
-    const sample = Level3Core.createRun(chart, { campaignScoring: true, runnerTapRules: true, stopOnMissedBreach: true,
+    const sample = Level3Core.createRun(chart, { campaignScoring: true, runnerTapRules: true,
       ...(reviewFire && { fireJumps: true, checkpoint: { section: 'fire' } }) });
     const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {
@@ -709,11 +707,15 @@
   }
   if (review && (query.has('at') || query.has('scene') || query.has('event'))) {
     inspect({ at: query.get('at'), scene: query.get('scene'), event: query.get('event'), miss: query.get('miss') });
-  } else if (campaign) panel('loading');
-  else titleScreen();
-  Promise.all([document.fonts.ready, Level3BoxingView.ready, Level3RunnerView.ready, window.Level3RunnerWorld.ready, window.Level3RunnerSprites.ready]).then(() => {
+  } else panel('loading');
+  const levelLoad = window.GameLevelLoading.create();
+  const loading = elements['level-loading'];
+  const stopProgress = window.GameLevelLoading.bind(loading, levelLoad);
+  const resources = [document.fonts.ready, Level3BoxingView.ready, Level3RunnerView.ready,
+    window.Level3RunnerWorld.ready, window.Level3RunnerSprites.ready];
+  levelLoad.run(resources.map(ready => () => ready)).then(() => {
     if (campaign && state === 'loading') return campaign.start.then(() => begin(campaign.mode));
-    if (state === 'ready') paint(run.frame(), false);
+    if (state === 'loading') titleScreen();
     else if (state === 'review') inspect({ at: query.get('at'), scene: query.get('scene'), event: query.get('event'), miss: query.get('miss') });
   }).catch(error => {
     console.error(error);
@@ -721,4 +723,9 @@
     elements.error.hidden = false;
     elements.error.textContent = 'Не удалось загрузить графику Dungeon Rap.';
   });
+  levelLoad.ready.then(hideLoading, hideLoading);
+  function hideLoading() {
+    stopProgress();
+    loading.hidden = true;
+  }
 })();

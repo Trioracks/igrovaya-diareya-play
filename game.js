@@ -55,20 +55,19 @@
   let view, levelLoad, bridgeAudio;
   const levelPlay = document.querySelector("#level-play");
   function prepareLevel() {
-    levelLoad ??= Promise.all([
-      window.RunnerView.loadArt(),
-      prepareEffects(),
-      foundryAudio.prepare(),
-      loadAudio(song),
-    ]).then(([art]) => {
+    if (levelLoad) return levelLoad;
+    const load = levelLoad = window.GameLevelLoading.create();
+    load.run([
+      () => window.RunnerView.loadArt(),
+      prepareEffects,
+      () => foundryAudio.prepare(),
+      () => loadAudio(song),
+    ], ([art]) => {
       view = window.RunnerView.createView(ui.world, art);
       render();
       window.dispatchEvent(new Event("gameplay-ready"));
-    }).catch(error => {
-      levelLoad = null;
-      throw error;
-    });
-    return levelLoad;
+    }).catch(() => { if (levelLoad === load) levelLoad = null; });
+    return load;
   }
 
   let chart = makeLevel();
@@ -191,6 +190,7 @@
     const frame = ui["chuma-campaign"];
     let startChapter;
     frame.campaignStart = new Promise(resolve => { startChapter = resolve; });
+    const load = frame.campaignLoad = window.GameLevelLoading.create();
     frame.campaignAudio = campaignAudio;
     frame.campaignTelemetry = (kind, data) => leaderboard.chapterEvent(kind, data);
     frame.campaignFlow = {
@@ -213,13 +213,19 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=ios-offline";
+    function frameLoaded() {
+      if (frame.contentDocument?.URL === "about:blank") return;
+      frame.removeEventListener("load", frameLoaded);
+      if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
+    }
+    frame.addEventListener("load", frameLoaded);
+    frame.src = "chuma.html?v=level-loading";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
       frame.hidden = false;
       startChapter();
-    });
+    }, load, restoreRunnerTrack);
   }
 
   function returnToMenu(focus = ui.start) {
@@ -228,22 +234,24 @@
     focus.focus({ preventScroll: true });
   }
 
+  function restoreRunnerTrack() {
+    const frame = ui["chuma-campaign"];
+    frame.hidden = true;
+    frame.removeAttribute("src");
+    const next = song.cloneNode(false);
+    next.src = runnerTrack;
+    song.replaceWith(next);
+    song = ui.song = next;
+    tapeStop = window.GameTapeStop.create(song);
+    listenToRunnerTrack();
+    ui.screen.hidden = false;
+  }
+
   function endRun(heading) {
     if (leaderboard.modalOpen) return;
     tapeStop.cancel();
     song.pause();
-    if (phase === "chuma") {
-      const frame = ui["chuma-campaign"];
-      frame.hidden = true;
-      frame.removeAttribute("src");
-      const next = song.cloneNode(false);
-      next.src = runnerTrack;
-      song.replaceWith(next);
-      song = ui.song = next;
-      tapeStop = window.GameTapeStop.create(song);
-      listenToRunnerTrack();
-      ui.screen.hidden = false;
-    }
+    if (phase === "chuma") restoreRunnerTrack();
     displayPhase("records");
     leaderboard.offer(heading, returnToMenu);
   }
@@ -717,7 +725,7 @@
       await opening.prepareBoot(setLaunchProgress);
       opening.setProgress(100);
       bootReady = true;
-      void opening.prepareScene().then(prepareLevel).catch(() => {
+      void opening.prepareScene().then(() => prepareLevel().ready).catch(() => {
         window.dispatchEvent(new Event("gameplay-ready"));
       });
     } catch {

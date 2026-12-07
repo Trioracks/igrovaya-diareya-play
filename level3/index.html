@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100b0b">
   <title>Dungeon Rap · Игровая Диарея</title>
-  <link rel="stylesheet" href="level3.css?v=shared-defeat">
+  <link rel="stylesheet" href="level3.css?v=level-loading">
+  <link rel="stylesheet" href="../game-level-loading.css?v=level-loading">
   <link rel="stylesheet" href="../campaign-score.css">
   <link rel="stylesheet" href="../game-continue.css?v=shared-defeat">
   <link rel="stylesheet" href="../game-interlude.css?v=filya-call">
@@ -28,7 +29,8 @@
   <script defer src="audio.js?v=fire-return"></script>
   <script defer src="../game-interlude.js?v=filya-call"></script>
   <script defer src="../game-continue.js?v=shared-defeat"></script>
-  <script defer src="game.js?v=shared-defeat"></script>
+  <script defer src="../game-level-loading.js?v=level-loading"></script>
+  <script defer src="game.js?v=level-loading"></script>
 </head>
 <body>
   <main class="stage" data-state="loading" aria-label="Уровень 3 — Dungeon Rap">
@@ -50,11 +52,12 @@
         <p id="error" role="alert" hidden></p>
       </div>
     </section>
-    <section class="veil stage-title" id="stage-title" aria-label="Уровень 3. Dungeon Rap" hidden>
-      <div class="stage-lettering">
+    <section class="level-title" id="stage-title" aria-label="Уровень 3. Dungeon Rap">
+      <div class="level-title-text">
         <p>Уровень 3</p>
         <h2>Dungeon Rap</h2>
       </div>
+      <p class="level-loading" id="level-loading" role="status">Загрузка уровня…</p>
     </section>
     <section class="veil" id="pause-panel" aria-labelledby="pause-title" hidden>
       <div class="panel overlay-card">
