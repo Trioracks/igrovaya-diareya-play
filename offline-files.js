@@ -1,5 +1,5 @@
 self.OFFLINE_BUNDLE = {
-  "version": "d0b7821dab0a09a1",
+  "version": "bed9e3bda139ee90",
   "paths": [
     "./",
     "./assets/PressStart2P.ttf",

@@ -168,12 +168,13 @@ export function replayChapter2(attempts, campaignScoring = false, tapRules = fal
     campaignScoring, [0, ChumaKobaCues.highFive, ChumaKobaCues.end]);
 }
 
-function replayDungeon({ end, taps, model }, checkpoint, core, chart, { campaignScoring, cutscenes, dungeon, tapRules, legacyCheckpoints }) {
+function replayDungeon({ end, taps, model, breachStop }, checkpoint, core, chart, { campaignScoring, cutscenes, dungeon, tapRules, legacyCheckpoints }) {
   const checkerJumps = model === 'checker-jumps';
   if (model !== undefined && (!checkerJumps || dungeon < 7 || !tapRules)) return null;
+  if (breachStop !== undefined && (breachStop !== true || !checkerJumps)) return null;
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
   const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4,
-    legacyFatality: dungeon === 4, tapRules, runnerTapRules: dungeon >= 7, legacyCheckpoints, checkerJumps });
+    legacyFatality: dungeon === 4, tapRules, runnerTapRules: dungeon >= 7, legacyCheckpoints, checkerJumps, stopOnMissedBreach: breachStop });
   const start = run.frame().time;
   let lastTime = start;
   for (const tap of taps) {
@@ -185,6 +186,7 @@ function replayDungeon({ end, taps, model }, checkpoint, core, chart, { campaign
   run.advance(end);
   const state = run.frame();
   const failed = state.phase === "defeated" || state.knockout?.winner === "opponent";
+  if (breachStop && (!failed || state.last?.result !== "miss" || !state.last.event.pursuitBurst)) return null;
   return {
     time: state.time,
     played: playTime(start, state.time, cutscenes),

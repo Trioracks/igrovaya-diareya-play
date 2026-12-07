@@ -44,6 +44,7 @@
   let getawayVerified = false;
   let roundsVerified = false;
   let checkerJumpsVerified = false;
+  let breachStopVerified = false;
   let verifiedVersions = [];
   let verificationPending = false;
   let versionCheck;
@@ -139,16 +140,18 @@
   async function canVerify(proof) {
     const needsGetaway = proof.bridge || proof.chapter4?.some(attempt => attempt.model);
     const needsCheckerJumps = proof.chapter3?.some(attempt => attempt.model === 'checker-jumps');
+    const needsBreachStop = proof.chapter3?.some(attempt => attempt.breachStop);
     const needsVersion = proof.version &&
       ![legacyVersion, "runner-campaign-2", "runner-campaign-3"].includes(proof.version);
     const compatible = () => (!needsGetaway || getawayVerified) &&
       (!proof.previousRunId || roundsVerified) && (!needsCheckerJumps || checkerJumpsVerified) &&
-      (!needsVersion || verifiedVersions.includes(proof.version));
+      (!needsBreachStop || breachStopVerified) && (!needsVersion || verifiedVersions.includes(proof.version));
     if (compatible()) return true;
     versionCheck ??= send("scores?rules=1").then(response => response.json()).then(result => {
       getawayVerified = result.getaway === true;
       roundsVerified = result.rounds === true;
       checkerJumpsVerified = result.checkerJumps === true;
+      breachStopVerified = result.breachStop === true;
       verifiedVersions = Array.isArray(result.versions) ? result.versions : [];
     }).finally(() => { versionCheck = undefined; });
     await versionCheck;
