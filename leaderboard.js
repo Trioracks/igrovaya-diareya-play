@@ -44,6 +44,7 @@
   let getawayVerified = false;
   let roundsVerified = false;
   let checkerJumpsVerified = false;
+  let fireJumpsVerified = false;
   let verifiedVersions = [];
   let verificationPending = false;
   let versionCheck;
@@ -136,19 +137,33 @@
     finally { clearTimeout(timeout); }
   }
 
+  function usesFireJumps(proof) {
+    return proof.chapter3?.some(attempt => attempt.model === 'fire-jumps');
+  }
+
+  function scoreQueueKey(proof) {
+    return (usesFireJumps(proof) ? 'fire-score.' : 'score.') + proof.runId;
+  }
+
+  function scoreQueueKeys() {
+    return [...entries('score'), ...entries('fire-score')];
+  }
+
   async function canVerify(proof) {
     const needsGetaway = proof.bridge || proof.chapter4?.some(attempt => attempt.model);
     const needsCheckerJumps = proof.chapter3?.some(attempt => attempt.model === 'checker-jumps');
+    const needsFireJumps = usesFireJumps(proof);
     const needsVersion = proof.version &&
       ![legacyVersion, "runner-campaign-2", "runner-campaign-3"].includes(proof.version);
     const compatible = () => (!needsGetaway || getawayVerified) &&
       (!proof.previousRunId || roundsVerified) && (!needsCheckerJumps || checkerJumpsVerified) &&
-      (!needsVersion || verifiedVersions.includes(proof.version));
+      (!needsFireJumps || fireJumpsVerified) && (!needsVersion || verifiedVersions.includes(proof.version));
     if (compatible()) return true;
     versionCheck ??= send("scores?rules=1").then(response => response.json()).then(result => {
       getawayVerified = result.getaway === true;
       roundsVerified = result.rounds === true;
       checkerJumpsVerified = result.checkerJumps === true;
+      fireJumpsVerified = result.fireJumps === true;
       verifiedVersions = Array.isArray(result.versions) ? result.versions : [];
     }).finally(() => { versionCheck = undefined; });
     await versionCheck;
@@ -160,7 +175,7 @@
   }
 
   function pendingDelivery() {
-    if (!entries("score").length) return "";
+    if (!scoreQueueKeys().length) return "";
     if (sendingScore) return "Отправляем результат…";
     if (!navigator.onLine) return "Результат на устройстве. Отправим при подключении.";
     if (verificationPending) return "Результат сохранён на устройстве. Сервер рекордов ещё обновляется.";
@@ -171,7 +186,7 @@
     if (sendingScore || (!force && !navigator.onLine)) return;
     clearTimeout(scoreRetry);
     scoreRetry = undefined;
-    const scores = entries("score").map(key => [key, read(key)]).filter(([, score]) => score);
+    const scores = scoreQueueKeys().map(key => [key, read(key)]).filter(([, score]) => score);
     if (!scores.length) return;
     scores.sort(([, a], [, b]) => (a.round ?? 1) - (b.round ?? 1));
     sendingScore = true;
@@ -243,7 +258,7 @@
     } finally {
       sendingScore = false;
       if (screen) renderBoard();
-      if (navigator.onLine && entries("score").length) scoreRetry = setTimeout(flushScores, wait);
+      if (navigator.onLine && scoreQueueKeys().length) scoreRetry = setTimeout(flushScores, wait);
     }
   }
 
@@ -607,7 +622,7 @@
       return;
     }
     const { proof, cleared, score, round } = screen.proposal;
-    if (!write("score." + proof.runId, { ...proof, name, round })) {
+    if (!write(scoreQueueKey(proof), { ...proof, name, round })) {
       formError.textContent = "Браузер не смог сохранить результат на устройстве.";
       return;
     }
@@ -652,10 +667,10 @@
   for (const key of entries("rejected")) {
     const record = read(key);
     if (record?.version !== version || record.checkedAfterUpdate || key !== "rejected." + record.runId) continue;
-    const queued = "score." + record.runId;
+    const queued = scoreQueueKey(record);
     if (read(queued) || write(queued, record)) write(key, { ...record, checkedAfterUpdate: true });
   }
-  if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
+  if (scoreQueueKeys().length) status.textContent = "Есть рекорды, ожидающие отправки";
   window.GameLeaderboard = { start, continuation, startAttempt, tap, trace, finishAttempt, chapterAttempt, chapterEvent, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,
     get modalOpen() { return !board.hidden; } };
   queueEvent(crypto.randomUUID(), { seq: 1, attempt: 1, at: 0, kind: "visit", cause: cohort, value: null });

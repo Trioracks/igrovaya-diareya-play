@@ -12,6 +12,7 @@
   const CEILING_CLEARANCE = .24;
   const LOW_SWORD_CLEARANCE = .44;
   const HIT_RECOVERY = .40;
+  const FIRE_MISTAP_RECOVERY = .24;
   const HIT_FADE = .84;
   const EXTRA_RUNNER_PROTECTION = 1;
   const RUNNER_DEFEAT_HOLD = .88;
@@ -43,6 +44,7 @@
     const blockedWindows = new Set();
     const mode = options.mode === 'watch' ? 'watch' : 'play';
     const checkerJumps = mode === 'play' && options.checkerJumps === true && Boolean(chart.checkerJumpRoute);
+    const fireJumps = mode === 'play' && options.fireJumps === true && Boolean(chart.skullJumpRoute);
     const opening = sections.findIndex(section => section.id === options.checkpoint?.section);
     let sectionIndex = Math.max(0, opening);
     let section = sections[sectionIndex];
@@ -67,6 +69,8 @@
     let pickup = null;
     let last = null;
     let jump = null;
+    let lastFireMistap = -Infinity;
+    const fireReturns = Object.create(null);
     let queuedJump = null;
     let checkerApproachPress = -Infinity;
     let checkerExitPress = Infinity;
@@ -98,15 +102,20 @@
     function resolve(event, result) {
       if (event.action === 'box' && knockout) return;
       const checkerStep = checkerJumps && event.platform;
-      if (!checkerStep && event.action !== 'box' && result === 'miss' && !event.pursuitBurst && time < (recovery?.protectedUntil ?? -Infinity)) {
+      const fireStep = fireJumps && event.skull;
+      if (!checkerStep && !fireStep && event.action !== 'box' && result === 'miss' && !event.pursuitBurst && time < (recovery?.protectedUntil ?? -Infinity)) {
         result = 'skipped';
       }
       results[event.id] = result;
-      if (result === 'skipped') return;
+      if (result === 'skipped') {
+        if (fireStep && recovery?.fireReturn?.deck === event) queuedSignals.push({ type: 'fire-return', at: time });
+        return;
+      }
       last = { event, result, at: time };
       const signal = { type: 'exchange', ...last };
       if (!event.optional && !event.punishFailed && event.action !== 'run-under') {
-        signal.tapResult = inputs[event.id] !== undefined || result === 'success' ? 1 : blockedWindows.has(event.id) ? 2 : 0;
+        const accepted = result === 'success' || !fireStep && inputs[event.id] !== undefined;
+        signal.tapResult = accepted ? 1 : blockedWindows.has(event.id) ? 2 : 0;
       }
       queuedSignals.push(signal);
 
@@ -167,10 +176,13 @@
             eventIndex += 1;
           }
         }
-        const until = fatal ? runnerLossAt : respawn?.at ?? time + (event.recoverFor ?? HIT_RECOVERY);
+        const fireReturn = fireStep && !fatal ? chart.skullReturn(event) : null;
+        if (fireReturn) fireReturns[event.id] = fireReturn;
+        const until = fatal ? runnerLossAt : respawn?.at ?? fireReturn?.at ?? time + (event.recoverFor ?? HIT_RECOVERY);
         const fadeUntil = until + HIT_FADE;
+        const protectedUntil = respawn ? until + .24 : fireReturn ? until : fatal ? fadeUntil : fadeUntil + EXTRA_RUNNER_PROTECTION;
         recovery = {
-          at: time, until, fadeUntil, protectedUntil: respawn ? until + .24 : fatal ? fadeUntil : fadeUntil + EXTRA_RUNNER_PROTECTION, fatal, lift,
+          at: time, until, fadeUntil, protectedUntil, fatal, lift, fireReturn,
           kind: event.recoverFor || event.platform || event.skull ? 'pit' : 'hit',
           supportLoss: Boolean(event.platform || event.skull),
           direction: -(event.arrowSide ?? 1)
@@ -216,6 +228,10 @@
     function resolutionFor(event) {
       if (!event || runnerLossAt < Infinity) return { at: Infinity };
       if (checkerJumps && event.platform) return chart.checkerResolution(event, inputs[event.id]);
+      if (fireJumps && event.skull) {
+        if (recovery?.fireReturn?.deck === event) return { at: recovery.fireReturn.at, result: 'skipped' };
+        return chart.skullJumpResolution(event, inputs[event.id]);
+      }
       if (event.punishFailed) return { at:event.hit, result:results[event.punishFailed]==='success' ? 'skipped' : 'miss' };
       if (event.requiresSuccess && results[event.requiresSuccess]!=='success') return { at:event.hit, result:'miss' };
       if (event.afterDefense) {
@@ -278,11 +294,15 @@
       if (phase === 'running') time = limit;
     }
 
+    function physicalFireCourse() {
+      return fireJumps && section.id === 'fire' && time >= chart.skullTakeoffStart;
+    }
+
     function prompt() {
-      if (mode === 'watch' || checkerJumps && section.id === 'turn' || phase !== 'running' || runnerLossAt < Infinity || gukHP === 0
+      if (mode === 'watch' || checkerJumps && section.id === 'turn' || physicalFireCourse() || phase !== 'running' || runnerLossAt < Infinity || gukHP === 0
           || time < (recovery?.until ?? -Infinity)) return null;
       return sectionEvents.get(section.id).find(event => {
-        if (event.action === 'run-under') return false;
+        if (event.action === 'run-under' || fireJumps && event.skull) return false;
         if (event.punishFailed || event.requiresSuccess && results[event.requiresSuccess]!=='success') return false;
         if (event.afterDefense && results[event.afterDefense] !== 'success') return false;
         if (event.previousSupport && inputs[event.previousSupport] === undefined && !results[event.previousSupport]) return false;
@@ -374,6 +394,18 @@
         queuedSignals.push({ type: 'tap', event: step, at: time });
         return true;
       }
+      if (physicalFireCourse()) {
+        advance(time);
+        const step = events[eventIndex];
+        if (!runnerReady() || !step?.skull) return false;
+        if (inputs[step.id] !== undefined || airborne() || time-lastFireMistap<FIRE_MISTAP_RECOVERY) {
+          lastFireMistap = time;
+          return false;
+        }
+        inputs[step.id] = time;
+        queuedSignals.push({ type: 'tap', event: step, at: time });
+        return true;
+      }
       const event = prompt();
       const airJump = runnerGate && canJump(event) && airborne();
       const bufferJump = airJump && event && jump?.cue && !queuedJump &&
@@ -404,9 +436,12 @@
         || (last?.event.section === section.id && time - last.at < .64 ? last.event : null)
         || activity.reduce((near, item) => !near || Math.abs(item.hit - time) < Math.abs(near.hit - time) ? item : near, null);
       const checker = checkerJumps && section.id === 'turn' ? checkerPose() : null;
-      const outcome = event && (results[event.id] || (checker || inputs[event.id] === undefined ? null : 'success'));
+      const fire = physicalFireCourse() ? chart.skullJumpRoute(time, inputs, fireReturns) : null;
+      const pyroRecovered = results.pyro === 'skipped' && Object.values(fireReturns).some(respawn => respawn.deck?.id === 'pyro');
+      const outcome = event && (results[event.id] || (checker || fire || inputs[event.id] === undefined ? null : 'success'));
       return {
-        time, phase, mode, section, sectionEnteredAt, checker, checkerJumps, progress: clamp((time - section.start) / (section.end - section.start), 0, 1),
+        time, phase, mode, section, sectionEnteredAt, checker, checkerJumps, fire, pyroRecovered,
+        progress: clamp((time - section.start) / (section.end - section.start), 0, 1),
         event, current: event, events: activity, outcome, last, results, inputs, collected, hearts, score: totalScore(), gukHP, opponentHP,
         recovery: time < (recovery?.protectedUntil ?? -Infinity) ? recovery : null,
         knockout, jumpPower: jumpPower(), jumpRotation: jumpRotation(), jumpAt: jump?.at, promptId: activePrompt?.id ?? null,

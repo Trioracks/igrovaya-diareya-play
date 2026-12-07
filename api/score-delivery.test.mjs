@@ -35,16 +35,18 @@ async function setup(fetch, localStorage = {}, search = "") {
     addEventListener() {},
   };
   let uuid = 0;
+  const scheduled = [];
   runInNewContext(source, {
     window, localStorage, document: { querySelector: element, addEventListener() {} },
     navigator: { onLine: true }, crypto: { randomUUID: () => String(++uuid) },
-    AbortController, URLSearchParams, location: {search}, setTimeout: () => 1, clearTimeout() {}, fetch,
+    AbortController, URLSearchParams, location: {search}, fetch,
+    setTimeout(callback, delay) { return scheduled.push({ callback, delay }); }, clearTimeout() {},
   });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   await settle();
   window.GameLeaderboard.openBoard("Рекорды", () => {});
   await settle();
-  return { element, rows, settle, leaderboard: window.GameLeaderboard };
+  return { element, rows, settle, scheduled, leaderboard: window.GameLeaderboard };
 }
 
 test("test cohort, fatal obstacle and game score remain in the offline queue under the same run ID", async () => {
@@ -360,4 +362,33 @@ test("records rejected during the format rollout return to the queue once", asyn
   assert.equal(submissions, 2);
   assert.equal(storage[queue], undefined);
   assert.equal(storage[reject], undefined);
+});
+
+
+test("physical fireball records wait until the worker supports their replay model", async () => {
+  const runId = "fe29ac4b-b534-4e98-b9e0-c3bbca29719d";
+  const key = "igrovaya.leaderboard.fire-score." + runId;
+  const version = globalThis.CampaignScore.version;
+  const record = { runId, name: "КОБА", version, chapter3: [{ model: "fire-jumps" }] };
+  const storage = { [key]: JSON.stringify(record) };
+  let fireJumps = false;
+  let submissions = 0;
+  const { scheduled, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") return Response.json({ versions: [version], checkerJumps: true, fireJumps });
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions++;
+      assert.deepEqual(JSON.parse(options.body), record);
+      return Response.json({ saved: true, score: 100, place: 2 });
+    }
+    return Response.json({ scores: [], more: false });
+  }, storage);
+  assert.equal(submissions, 0);
+  assert.ok(storage[key]);
+  fireJumps = true;
+  const retry = scheduled.find(timer => timer.delay === 60_000);
+  assert.ok(retry);
+  retry.callback();
+  await settle();
+  assert.equal(submissions, 1);
+  assert.equal(storage[key], undefined);
 });

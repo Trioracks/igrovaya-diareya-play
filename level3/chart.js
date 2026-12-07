@@ -253,15 +253,15 @@
     movement("step-three", "turn", 26.47, 26.99, 27.06, "jump",
       { platform: {lane:0,height:56,width:.67,length:3.20}, reward: "heart" }),
     movement("flame", "fire", 29.79, 30.42, 30.59, "jump",
-      { skull: { release:29.78, side:-1, height:23 } }),
+      { skull: { release:29.78, side:-1, height:23, deck:{near:-.35,far:2.00} } }),
     movement("skull-two", "fire", 30.62, 30.85, 30.95, "jump",
-      { skull: { release:30.21, side:1, height:31 } }),
+      { skull: { release:30.21, side:1, height:31, deck:{near:-.35,far:2.00} } }),
     movement("skull-three", "fire", 31.01, 31.28, 31.37, "jump",
-      { skull: { release:30.64, side:-1, height:39 } }),
+      { skull: { release:30.64, side:-1, height:39, deck:{near:-.35,far:2.85} } }),
     movement("skull-four", "fire", 31.43, 31.71, 31.80, "jump",
-      { skull: { release:31.07, side:1, height:47 } }),
+      { skull: { release:31.07, side:1, height:47, deck:{near:-.35,far:1.55} } }),
     movement("pyro", "fire", 31.85, 32.13, 32.25, "jump",
-      { skull: { release:31.49, side:-1, height:56 } }),
+      { skull: { release:31.49, side:-1, height:56, deck:{near:-.35,far:1.70} } }),
     movement("water-heart", "water", 34.46, 35.13, 35.13, "jump", {
       inputEnd: 34.99, river: "heart", height: 50, reward: "heart", rewardAt: 35.13,
       landAt: 35.57, optional: true, score: 0
@@ -787,9 +787,10 @@
     return {lane:0,height,progress,power:.21+.44*Math.sin(Math.PI*progress)};
   }
 
-  function skullDeck(event,time) {
-    const contact=fireTravel(event.hit)-fireTravel(time);
-    return {near:contact-.29,far:contact+1.57,lane:event.skull.side*.30};
+  function skullDeck(event,time,physical=false) {
+    const contact=fireTravel(physical ? skullPlatformAt.get(event) : event.hit)-fireTravel(time);
+    const {near,far}=physical ? event.skull.deck : legacySkullDeck;
+    return {near:contact+near,far:contact+far,lane:event.skull.side*.30};
   }
 
   const skullEdgeMargin=.11;
@@ -908,8 +909,101 @@
       airborne:false,launchAt,landAge:time>=landedAt && stepDown===0 ? time-landedAt : Infinity,
     };
   }
-  limitCourseTap(events.filter(event=>event.skull),moments.bloodAbyss,cue=>
+  const skullCourse=events.filter(event=>event.skull);
+  const legacySkullDeck={near:-.29,far:1.57};
+  const firstSkull=skullCourse[0];
+  const lastSkull=skullCourse.at(-1);
+  const skullBeat=(lastSkull.hit-firstSkull.hit)/(skullCourse.length-1);
+  const skullPlatformAt=new Map(skullCourse.map((event,index)=>[event,firstSkull.hit+index*skullBeat]));
+  const skullFlightTime=.29;
+  const skullTakeoffStart=firstSkull.skull.release;
+  const skullLandingInset=.17;
+  limitCourseTap(skullCourse,moments.bloodAbyss,cue=>
     cue.hit+(skullDeck(cue,cue.hit).far-skullEdgeMargin+skullSupportDrift)/runnerSpeed);
+
+  function skullDeparture(support) {
+    return support ? skullPlatformAt.get(support)+support.skull.deck.far/runnerSpeed : moments.bloodAbyss;
+  }
+
+  function skullTakeoffWindow(event) {
+    const {near,far}=event.skull.deck;
+    const position=skullPlatformAt.get(event);
+    return {start:position+(near+skullLandingInset)/runnerSpeed-skullFlightTime,
+      end:position+(far-skullLandingInset)/runnerSpeed-skullFlightTime};
+  }
+
+  function skullJumpResolution(event,press) {
+    if (press===undefined) {
+      const source=skullCourse[skullCourse.indexOf(event)-1];
+      return {at:skullDeparture(source),result:'miss',fall:'edge'};
+    }
+    const {start,end}=skullTakeoffWindow(event);
+    const fall=press<start ? 'short' : press>end ? 'long' : null;
+    const touchAt=press+skullFlightTime;
+    const approach=event===firstSkull && fall==='short' && touchAt<moments.bloodAbyss;
+    return {at:approach ? moments.bloodAbyss : touchAt,touchAt,result:fall ? 'miss' : 'success',fall,approach};
+  }
+
+  function skullReturn(event) {
+    const deck=skullCourse[skullCourse.indexOf(event)+1];
+    return {deck,at:deck?.hit ?? moments.pyroSplash};
+  }
+
+  function skullSupport(event) {
+    return {height:event.skull.height,lane:event.skull.side*.30};
+  }
+
+  function skullJumpRoute(time,inputs,returns={}) {
+    let source={height:0,lane:0}, landedAt=Infinity, launchAt=-Infinity, onDeck;
+    for (let index=0;index<skullCourse.length;index++) {
+      const event=skullCourse[index];
+      const press=inputs[event.id];
+      const contact=skullJumpResolution(event,press);
+      const target=skullSupport(event);
+      if (press!==undefined && time>=press) {
+        launchAt=press;
+        if (time<contact.touchAt) return skullLeap(time,press,contact.touchAt,source,contact.approach ? source : target,34);
+      }
+      if (time<contact.at) break;
+      if (contact.fall) {
+        const respawn=returns[event.id];
+        if (respawn?.deck && time>=respawn.at) {
+          onDeck=respawn.deck;
+          source=skullSupport(onDeck);
+          landedAt=respawn.at;
+          index++;
+          continue;
+        }
+        const returnDuration=respawn?.deck ? Math.min(.145,(respawn.at-contact.at)*.45) : 0;
+        const returnStart=(respawn?.at ?? Infinity)-returnDuration;
+        if (respawn?.deck && time>=returnStart) {
+          const {height,lane}=skullSupport(respawn.deck);
+          const progress=(time-returnStart)/returnDuration;
+          return {height:height+41*(1-progress**2),lane,offset:0,
+            returning:true,progress,fall:contact.fall,landAge:Infinity};
+        }
+        const {height,lane}=press===undefined || contact.approach ? source : target;
+        const fallAge=time-contact.at;
+        const visibility=Math.max(0,Math.min(1,(returnStart-time-.018)/.06));
+        return {...unsupportedDrop(fallAge,height,lane),visibility,fall:contact.fall,launchAt,landAge:Infinity};
+      }
+      source=target;
+      onDeck=event;
+      landedAt=contact.at;
+    }
+    if (onDeck===lastSkull) {
+      const lift=Math.min(moments.pyroKick-.045,Math.max(lastSkull.hit+.18,landedAt+.105));
+      if (time>=lift) return {...skullLeap(time,lift,moments.pyroKick,source,{height:24,lane:0},34),finishing:true};
+    }
+    return {...source,onDeck,offset:0,launchAt,landAge:onDeck ? time-landedAt : Infinity};
+  }
+
+  function skullLeap(time,start,end,from,to,arc) {
+    const progress=Math.min(1,(time-start)/(end-start));
+    const blend=progress*progress*(3-2*progress);
+    return {height:from.height+(to.height-from.height)*blend+arc*Math.sin(Math.PI*progress),
+      offset:0,lane:from.lane+(to.lane-from.lane)*blend,progress,airborne:true,landAge:Infinity,launchAt:start};
+  }
 
   function skullRoute(time,steps,inputs,results,watching) {
     const unit=value=>Math.max(0,Math.min(1,value));
@@ -960,7 +1054,7 @@
     return {...footing,progress:0,airborne:false,landAge:footing.onDeck ? Math.max(0,time-land) : Infinity,launchAt};
   }
 
-  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, checkerGap, checkerTile, checkerFlight, checkerTakeoffStart, checkerExit, checkerResolution, checkerReturn, checkerJumpRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute };
+  const chart = { duration, runnerSpeed, sections, events, moments, ringIntro, bulldogDecision, bulldogVerdict, bulldogFeedback, bulldogFall, clubMoments, clubRoute, clubExit, clubCounterHop, duelIntro, duelOpening, duelVolley, boxingContacts, mineEntrance, fogGate, fogTraversal, guardDash, guardFlamePressure, stepPlatformLanding, stepPlatformPose, stepRoute, checkerGap, checkerTile, checkerFlight, checkerTakeoffStart, checkerExit, checkerResolution, checkerReturn, checkerJumpRoute, guardBurnPose, guardRollMotion, mineLogMotion, fireTravel, pyroWaterPose, riverTakeoff, riverWatchInput, riverJump, swampBlade, swampSlashes, swampStrikeOffsets, swampEvade, swampEvadeTiming, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit, swampChaseStride, pursuitBurst, skullDeck, skullRoute, skullJumpRoute, skullJumpResolution, skullTakeoffStart, skullTakeoffWindow, skullReturn };
   chart.previousWall = previousWall;
   if (typeof module !== "undefined" && module.exports) module.exports = chart;
   globalThis.Level3Chart = chart;

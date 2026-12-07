@@ -169,11 +169,12 @@ export function replayChapter2(attempts, campaignScoring = false, tapRules = fal
 }
 
 function replayDungeon({ end, taps, model }, checkpoint, core, chart, { campaignScoring, cutscenes, dungeon, tapRules, legacyCheckpoints }) {
-  const checkerJumps = model === 'checker-jumps';
+  const fireJumps = model === 'fire-jumps';
+  const checkerJumps = fireJumps || model === 'checker-jumps';
   if (model !== undefined && (!checkerJumps || dungeon < 7 || !tapRules)) return null;
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
   const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4,
-    legacyFatality: dungeon === 4, tapRules, runnerTapRules: dungeon >= 7, legacyCheckpoints, checkerJumps });
+    legacyFatality: dungeon === 4, tapRules, runnerTapRules: dungeon >= 7, legacyCheckpoints, checkerJumps, fireJumps });
   const start = run.frame().time;
   let lastTime = start;
   for (const tap of taps) {

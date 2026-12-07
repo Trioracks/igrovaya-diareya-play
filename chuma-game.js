@@ -944,7 +944,7 @@
       telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=checker-pace";
+    dungeon.src = "level3/index.html?v=dungeon-fire-jumps";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

@@ -783,17 +783,19 @@
           if (stepPose.falling && frame.time-stepPose.fallAge>lastTime+.00001) play('fall',.63);
         }
         if (scene==='fire') {
-          const route=skullRoute(frame.time,skulls,frame.inputs,frame.results,frame.mode==='watch');
+          const route=frame.fire ?? skullRoute(frame.time,skulls,frame.inputs,frame.results,frame.mode==='watch');
           if (route.falling && frame.time-route.fallAge>lastTime+.00001) play('fall',.73);
-          if (lastTime<moments.pyroKick && frame.time>=moments.pyroKick && frame.results.pyro==='success') play('bodyThud',1);
+          if (lastTime<moments.pyroKick && frame.time>=moments.pyroKick && (frame.results.pyro==='success' || frame.pyroRecovered)) play('bodyThud',1);
           if(!down) {
             const landing=frame.time-route.landAge;
-            if(landing>lastTime+.00001) play('skullLand',.94);
+            if(!frame.fire && landing>lastTime+.00001) play('skullLand',.94);
             if(route.onDeck && lastTime<landing+.046 && landing+.046<=frame.time) play('step',.51);
-            if(lastTime<route.launchAt && route.launchAt<=frame.time) play('jump',.86);
+            if((!frame.fire || route.finishing) && lastTime<route.launchAt && route.launchAt<=frame.time) play('jump',.86);
           }
           for (const skull of skulls) {
-            if(lastTime<skull.end && frame.time>=skull.end && frame.results[skull.id]==='miss') play('flameBurst',.88);
+            const contact=frame.fire && frame.last?.event===skull ? frame.last.at : -Infinity;
+            const burstAt=Math.max(skull.end,contact);
+            if(lastTime<burstAt && frame.time>=burstAt && frame.results[skull.id]==='miss') play('flameBurst',.88);
           }
         }
         for (const move of dodges) {
@@ -830,17 +832,22 @@
       }
       lastTime = frame.time;
       for (const signal of signals) {
-        if (signal.type === 'tap' && signal.event.action !== 'box' && !signal.event.skull && !signal.event.platform
+        if (signal.type === 'tap' && frame.fire && signal.event.skull) {
+          play('jump', .86);
+        } else if (signal.type === 'tap' && signal.event.action !== 'box' && !signal.event.skull && !signal.event.platform
           && !signal.event.river && !signal.event.blade && !signal.event.trench && !signal.event.breach) {
           play(signal.event.action === 'dash' ? 'dash' : 'jump', .91);
         } else if (signal.type === 'jump') {
           play('jump', .81);
         } else if (signal.type === 'land') {
           play(scene==='water' ? 'splash' : 'runnerLand',.90);
+        } else if (signal.type === 'fire-return') {
+          play('skullLand', .94);
         } else if (signal.type === 'reward') {
           play('reward', .70);
         } else if (signal.type === 'exchange') {
           const move = signal.event;
+          if (frame.fire && move.skull && signal.result === 'success') play('skullLand', .94);
           const feedback = bulldogFeedback(signal);
           if (feedback) {
             const knockout = frame.knockout?.event === move;

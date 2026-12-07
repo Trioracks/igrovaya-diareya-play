@@ -209,6 +209,7 @@
     frame.campaignFlow = {
       continueFromGuk: window.CampaignScore.continueFromGuk,
       dungeonVersion: window.CampaignScore.dungeonVersion,
+      fireJumps: true,
       remaining: () => continues,
       consume() {
         if (!continues) return false;
@@ -225,7 +226,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=checker-pace";
+    frame.src = "chuma.html?v=dungeon-fire-jumps";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;

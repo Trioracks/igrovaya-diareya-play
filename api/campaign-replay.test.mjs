@@ -532,3 +532,38 @@ test("the full getaway checks its own input format and result", async () => {
   assert.equal(replayChapter4([{ ...exit, opening: 50 }]), null);
   assert.equal(replayChapter4([{ ...exit, taps: [2.87] }]), null);
 });
+
+
+test("Dungeon fireball proofs replay the actual landing or fall while old proofs keep their buffered jumps", async () => {
+  const { replayChapter3 } = await import("./campaign-replay.mjs");
+  const { Level3Core, Level3Chart, CampaignScore } = globalThis;
+  const checker = { "step-one": 25.16, "step-two": 25.93, "step-three": 26.70 };
+  const jumps = { flame: 30.13, "skull-two": 30.56, "skull-three": 30.99, "skull-four": 31.42, pyro: 31.84 };
+  const normalTaps = Level3Chart.events.filter(cue => cue.start < 34.15 && cue.action !== "run-under")
+    .map(cue => {
+      const open = cue.inputStart ?? cue.start;
+      return checker[cue.id] ?? jumps[cue.id] ?? open + ((cue.inputEnd ?? cue.end) - open) * .26;
+    });
+  const oldChecker = { end: 34.15, taps: normalTaps, model: "checker-jumps", outcome: "exit" };
+  const fire = { ...oldChecker, model: "fire-jumps" };
+  const dungeon = CampaignScore.dungeonVersion;
+  const replay = attempt => replayChapter3([attempt], dungeon, true, true, false);
+  assert.equal(replay(fire)?.score, 2740);
+  assert.deepEqual(replay(oldChecker), replay(fire));
+
+  const run = Level3Core.createRun(Level3Chart, {
+    checkerJumps: true, fireJumps: true, campaignScoring: true, tapRules: true, runnerTapRules: true,
+  });
+  const earlyTaps = [...normalTaps.filter(time => time < 29), 29.89, 30.73, 30.99, 31.42, 31.84];
+  for (const tap of earlyTaps) run.tap(tap);
+  run.advance(34.15);
+  assert.equal(run.frame().section.id, "water");
+  assert.equal(run.frame().hearts, 2);
+  assert.equal(run.frame().results.flame, "miss");
+  assert.equal(run.frame().results['skull-two'], "skipped");
+  const recovered = { ...fire, end: run.frame().time, taps: earlyTaps };
+  assert.equal(replay(recovered)?.score, run.frame().score);
+  assert.notDeepEqual(replay({ ...recovered, model: "checker-jumps" }), replay(recovered));
+  assert.equal(replayChapter3([fire], 6, true, true, false), null);
+  assert.equal((await (await setup().call(undefined, "?rules=1")).json()).fireJumps, true);
+});

@@ -10,6 +10,7 @@
   const campaign = window.frameElement?.campaign;
   const campaignFlow = campaign?.flow;
   const runnerTapRules = !campaignFlow || campaignFlow.dungeonVersion >= 7;
+  const fireJumps = !campaignFlow || campaignFlow.fireJumps === true;
   const track = campaign?.track ?? elements.track;
   const trackSource = new URL(elements.track.dataset.src, location.href).href;
   if (campaign) document.documentElement.dataset.campaign = 'true';
@@ -18,6 +19,7 @@
   const review = query.get('review') === '1';
   const previewInterlude = !campaign && review && query.get('interlude') === '1';
   const previewChecker = !campaign && review && query.get('from') === 'checker';
+  const previewFire = !campaign && review && query.get('from') === 'fire';
   const BOXING = new Set(['intro', 'bulldog', 'doberman', 'efim', 'victory']);
   const BOX_ACTIONS = {
     slip: 'УКЛОН', parry: 'ОТБИВ', pull: 'ОТХОД', duck: 'НЫРОК', strike: 'УДАР',
@@ -94,7 +96,7 @@
   function recordAttempt(outcome, frame = run.frame()) {
     if (!campaignFlow || mode !== 'play' || !campaignStarted || attemptRecorded) return;
     campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps,
-      ...(runnerTapRules && { model: 'checker-jumps' }) }, frame.score);
+      ...(runnerTapRules && { model: fireJumps ? 'fire-jumps' : 'checker-jumps' }) }, frame.score);
     attemptRecorded = true;
   }
 
@@ -205,7 +207,7 @@
   }
 
   function drawTapConfirmation(frame) {
-    if (frame.mode !== 'play' || frame.checker) return;
+    if (frame.mode !== 'play' || frame.checker || frame.fire) return;
     const cue = frame.events.findLast(event => (event.platform || event.skull || event.blade || event.breach || event.action === 'box')
       && frame.time - (frame.inputs[event.id] ?? -Infinity) < .15);
     if (!cue) return;
@@ -383,7 +385,7 @@
         campaignFlow.end('Game Over');
         return;
       }
-      elements['defeat-title'].textContent = frame.checker?.fall ? 'Падение с платформы' : runner ? 'Жизни закончились'
+      elements['defeat-title'].textContent = (frame.checker?.fall || frame.fire?.fall) ? 'Падение с платформы' : runner ? 'Жизни закончились'
         : frame.knockout?.kind === 'soul-drain' ? 'Фаталити Ефима' : 'Нокаут';
       elements['defeat-score'].value = points(frame.score);
       elements.exit.textContent = frame.knockout?.kind === 'soul-drain' ? 'End' : 'Exit';
@@ -452,7 +454,7 @@
 
   function createLaunchRun(nextMode, checkpoint, breach) {
     const options = { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true, runnerTapRules,
-      checkerJumps: runnerTapRules,
+      checkerJumps: runnerTapRules, fireJumps,
       legacyCheckpoints: Boolean(campaignFlow && !campaignFlow.continueFromGuk) };
     if (!breach) return Level3Core.createRun(chart, options);
     const wall = chart.events.find(cue => cue.breach);
@@ -513,7 +515,7 @@
     tapeStop?.cancel();
     track.pause();
     track.playbackRate = 1;
-    run = createLaunchRun('watch', previewBreach || previewChecker ? previewCheckpoint : undefined, previewBreach);
+    run = createLaunchRun('watch', previewBreach || previewChecker || previewFire ? previewCheckpoint : undefined, previewBreach);
     stage.dataset.prompt = '';
     panel('ready');
     paint(run.frame(), false);
@@ -556,7 +558,7 @@
     if (!run.tap(time)) return;
     const frame = run.frame();
     const accepted = frame.events.find(event => frame.inputs[event.id] === frame.time);
-    if (frame.checker) showFrame(frame);
+    if (frame.checker || frame.fire) showFrame(frame);
     else if (accepted?.action === 'box' || accepted?.blade || accepted?.breach) {
       audio.play('courseTap', .52);
       showFrame(frame);
@@ -571,15 +573,19 @@
     const event = chart.events.find(item => item.id === eventId);
     const requested = Math.max(0,Number(at ?? event?.hit ?? (section ? (section.start + section.end) / 2 : 0)));
     const goal = Math.min(requested,chart.duration);
-    const sample = Level3Core.createRun(chart, { campaignScoring: true, runnerTapRules: true });
+    const fire = chart.sections.find(item => item.id === 'fire');
+    const reviewFire = goal >= fire.start && goal < fire.end;
+    const sample = Level3Core.createRun(chart, { campaignScoring: true, runnerTapRules: true,
+      ...(reviewFire && { fireJumps: true, checkpoint: { section: 'fire' } }) });
     const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {
+      if (reviewFire && !cue.skull) continue;
       if (cue.action === 'run-under') {
         if (misses.has(cue.id) && cue.hit - .09 <= goal) sample.tap(cue.hit - .09);
         continue;
       }
       const open = cue.inputStart ?? cue.start;
-      const inputTime = open + Math.min(.035, (cue.end - open) / 3);
+      const inputTime = reviewFire ? cue.hit-.29 : open + Math.min(.035, (cue.end - open) / 3);
       if (inputTime > goal) break;
       if (!misses.has(cue.id)) sample.tap(inputTime);
     }
@@ -597,7 +603,7 @@
   }
 
   const previewBreach = !campaign && review && query.get('from') === 'breach';
-  const previewSection = previewChecker ? 'turn' : previewBreach ? chart.events.find(cue => cue.breach).section
+  const previewSection = previewChecker ? 'turn' : previewFire ? 'fire' : previewBreach ? chart.events.find(cue => cue.breach).section
     : !campaign && review && ['chase', 'intro', 'bulldog', 'doberman', 'efim'].includes(query.get('from')) ? query.get('from') : null;
   const previewCheckpoint = previewSection ? { section: previewSection, score: 0, gukHP: 100 } : undefined;
   elements.play.addEventListener('click', () => {
@@ -620,6 +626,10 @@
     elements['result-title'].textContent = 'Участок пройден';
     elements['result-title'].removeAttribute('lang');
     document.querySelector('#result-panel [role="status"] p').hidden = true;
+  }
+  if (previewFire) {
+    document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. Отталкивайся ближе к краю площадки.';
+    elements.title.textContent = 'Пиромант';
   }
   function exit(event) {
     if (!campaignFlow) {

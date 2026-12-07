@@ -2,7 +2,7 @@
   "use strict";
 
   const { goblin, swampSwordswoman, pyromancer, pyromancerImpact, pyromancerBody, pyromancerSkeleton, fireSkull, shadow, stroke } = window.Level3RunnerSprites;
-  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute, checkerGap, checkerTile, fireTravel, pyroWaterPose, skullDeck, skullRoute, riverJump, riverWatchInput, swampBlade, swampStrikeOffsets, swampEvade, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit } = window.Level3Chart;
+  const { guardDash, guardFlamePressure, guardBurnPose, guardRollMotion, stepPlatformPose, stepRoute, checkerGap, checkerTile, fireTravel, pyroWaterPose, skullDeck, skullRoute, skullTakeoffWindow, riverJump, riverWatchInput, swampBlade, swampStrikeOffsets, swampEvade, swampEvadeLead, swampDeck, swampBloomPose, swampPursuit } = window.Level3Chart;
   const { draw: drawGuard, drawHammer, drawHammerGlow, drawFirePlume, drawBurningGuard, drawRollingHit, drawRollingDebris, hammerPose } = window.Level3GuardSprites;
   const { project, fireProject, runnerFoot:FOOT, shape, plane, hash, rockFace, material, materialFacet, palettes, mineLens, mineHorizon, mineRidge, clipMineRidge, mineCorner, platformWellFloor, drawMineDoor, mineEntranceLamps, mineLightAt, drawMineLighting, mineWallLane, mineTexture, rollingLogMesh, draw: drawWorld } = window.Level3RunnerWorld;
   const SPEED = window.Level3Chart.runnerSpeed;
@@ -73,7 +73,7 @@
       crouch:smooth((time-31.89)/.46)};
   }
 
-  function skullFlight(time,event,sample=time) {
+  function skullFlight(time,event,sample,physical) {
     const {release,side,height}=event.skull;
     const u=clamp((sample-release)/(event.hit-release-.18));
     const merge=u*u*(3-2*u);
@@ -81,7 +81,7 @@
     const startZ=caster.z-.33+fireTravel(release)-fireTravel(time);
     const startLane=caster.lane+side*.24;
     const startHeight=caster.height+44;
-    const deck=skullDeck(event,time);
+    const deck=skullDeck(event,time,physical);
     const arc=Math.sin(Math.PI*u);
     return {z:startZ*(1-merge)+(FOOT+deck.near+.22)*merge,
       lane:startLane*(1-merge)+deck.lane*merge+side*.28*arc,
@@ -102,17 +102,17 @@
     ctx.restore();
   }
 
-  function drawSkullShot(ctx,time,event) {
+  function drawSkullShot(ctx,time,event,physical) {
     const {release,side}=event.skull;
     const opacity=smooth((time-release)/.075)*(1-smooth((time-event.hit+.27)/.15));
     if (opacity<=0) return;
-    const point=skullFlight(time,event);
+    const point=skullFlight(time,event,time,physical);
     ctx.save();
     ctx.globalAlpha*=opacity;
     for(let i=8;i>=1;i--) {
       const t=time-i*.019;
       if(t<release) continue;
-      const sample=skullFlight(time,event,t);
+      const sample=skullFlight(time,event,t,physical);
       const [x,y,s]=fireProject(sample.z,sample.lane,sample.height);
       const spark=hash(i*107+Math.floor(time*15)*71);
       const w=(2.7+spark*3.1)*s*(1-i*.064);
@@ -125,11 +125,11 @@
     ctx.restore();
   }
 
-  function drawSkullDeck(ctx,time,event,miss) {
-    const deck=skullDeck(event,time);
+  function drawSkullDeck(ctx,time,event,miss,physical,next) {
+    const deck=skullDeck(event,time,physical);
     const near=FOOT+deck.near, far=FOOT+deck.far;
     const age=time-event.end;
-    if (miss && age>=0) {
+    if (miss && !physical && age>=0) {
       if (age<.24) {
         const [x,y,s]=fireProject(FOOT,deck.lane,event.skull.height-12);
         dust(ctx,x,y,age,1.3*s,["#bd3546","#ef7341","#ffe49e"]);
@@ -137,7 +137,8 @@
       return;
     }
     if (far<-.4) return;
-    const light=smooth((time-event.hit+.37)/.18)*(1-smooth((.5-far)/.9));
+    const exitLight=physical ? smooth((far+.45)/.45) : 1-smooth((.5-far)/.9);
+    const light=smooth((time-event.hit+.37)/.18)*exitLight;
     if (light<=0) return;
     const {height,side}=event.skull;
     const z=(a)=>Math.max(-2.6,near+(far-near)*a);
@@ -187,6 +188,17 @@
       ctx.fillStyle=i%3===0 ? "#fff5bd" : "#b44b39";
       ctx.fillRect(Math.round(sx),Math.round(sy),i%4===0 ? Math.max(1,Math.round(ss*3)) : 1,1);
     }
+    if (physical && next) {
+      const {start,end}=skullTakeoffWindow(next);
+      const lift=clamp((FOOT+(start-time)*SPEED-near)/(far-near));
+      const limit=clamp((FOOT+(end-time)*SPEED-near)/(far-near));
+      for (const side of [-1,1]) {
+        const tip=at(lift,side*.17,1);
+        const path=[tip,at(Math.min(lift+.09,limit),side*.255,1),at(Math.min(lift+.24,limit),side*.21,1)];
+        stroke(ctx,"#622334",3,path);
+        stroke(ctx,"#fff6b8",1,path);
+      }
+    }
     ctx.restore();
   }
 
@@ -209,7 +221,7 @@
     ctx.restore();
   }
 
-  function pyroDescent(ctx,time,travel,lens,riding) {
+  function pyroDescent(ctx,time,travel,lens,riding,showRunner) {
     const age=time-pyroKick;
     const fallAge=Math.max(0,time-pyroDrop);
     const fall=clamp(fallAge/(waterStart-pyroDrop));
@@ -280,7 +292,7 @@
     const riderScale=.90*((1-surfaceBlend)+surface.s/project(FOOT)[2]*surfaceBlend);
     if (!riding) {
       pyromancerBody(ctx,x+37*(1-surfaceBlend),y-13*(1-surfaceBlend),s,angle+.27*(1-fall));
-      goblin(ctx,x-31*(1-surfaceBlend),y-8-20*(1-surfaceBlend),riderScale,"back",time,"fall",.73);
+      if (showRunner) goblin(ctx,x-31*(1-surfaceBlend),y-8-20*(1-surfaceBlend),riderScale,"back",time,"fall",.73);
       return;
     }
     const [riderX,riderY]=raftFoot({x,y,s,angle},0);
@@ -2010,7 +2022,8 @@
     if(id==="fire") {
       gap={near:FOOT+fireTravel(bloodAbyss)-travel,far:Infinity};
       if(time>=pyroKick && !fatal) {
-        pyroDescent(ctx,time,travel,lens,frame.results?.pyro==="success" || frame.mode==="watch");
+        const waitingForWater=frame.recovery?.fireReturn && !frame.recovery.fireReturn.deck;
+        pyroDescent(ctx,time,travel,lens,frame.results?.pyro==="success" || frame.pyroRecovered || frame.mode==="watch",!waitingForWater);
         ctx.restore();
         return;
       }
@@ -2024,7 +2037,7 @@
     }
     drawWorld(ctx,id,time,travel,camera,front,Infinity,lens,gap,arrowPorts,redFloorStart,inTunnel ? corner : null);
     if (id==="water" && time<surfLaunch && !fatal) {
-      pyroWaterEntry(ctx,time,camera,frame.results?.pyro==="success" || frame.mode==="watch");
+      pyroWaterEntry(ctx,time,camera,frame.results?.pyro==="success" || frame.pyroRecovered || frame.mode==="watch");
       ctx.restore();
       return;
     }
@@ -2288,10 +2301,11 @@
       for(let i=skullAttacks.length-1;i>=0;i--) {
         const skull=skullAttacks[i];
         if(time<skull.skull.release) continue;
-        drawSkullShot(ctx,time,skull);
-        drawSkullDeck(ctx,time,skull,outcome(skull)==="miss");
+        drawSkullShot(ctx,time,skull,Boolean(frame.fire));
+        drawSkullDeck(ctx,time,skull,outcome(skull)==="miss",Boolean(frame.fire),skullAttacks[i+1]);
       }
-      if(time>=skullAttacks[0].inputStart) {
+      skullRun=frame.fire;
+      if(!skullRun && time>=skullAttacks[0].inputStart) {
         skullRun=skullRoute(time,skullAttacks,frame.inputs ?? {},frame.results,frame.mode==="watch");
       }
       if(fireArrival<1) bloodVeil(ctx,corner,time,frame.jumpAt);
@@ -2402,7 +2416,7 @@
         chasingSwordswoman(ctx,time,actorAt,outcome);
       }
     }
-    const onSkullCourse=skullRun && (skullRun.airborne || skullRun.onDeck || time>=bloodAbyss);
+    const onSkullCourse=skullRun && (skullRun.airborne || skullRun.onDeck || skullRun.falling || skullRun.returning || time>=bloodAbyss);
     const swampDodgeOverridesJump=swampMove && (frame.jumpAt ?? -Infinity)<=swampMove.launchAt;
     const jumpPower=onSkullCourse || onRiver || frame.checker || platformRun?.falling || swampDodgeOverridesJump || swampPlatformMove?.air ? 0 : frame.jumpPower ?? 0;
     if (jumpPower>0) vertical=Math.max(vertical,(swampPlatformMove?.ride ? vertical : 0)+jumpPower*35);
@@ -2443,9 +2457,9 @@
       vertical=actorAt(depth,skullRun.lane,0)[1]-skullFoot[1];
       lateral=skullRun.finishing ? -17*smooth(skullRun.progress) : 0;
       move=skullRun.airborne ? "jump" : skullRun.onDeck ? "run" : "fall";
-      power=skullRun.falling ? .24+.69*smooth(skullRun.fallAge/.24)
-        : skullRun.finishing ? .07 : Math.sin(Math.PI*skullRun.progress);
-      flip=skullRun.progress;
+      power=skullRun.returning ? .54*(1-skullRun.progress) : skullRun.falling ? .24+.69*smooth(skullRun.fallAge/.24)
+        : skullRun.finishing ? .07 : Math.sin(Math.PI*(skullRun.progress ?? 0));
+      flip=skullRun.progress ?? 0;
     }
     const onFlower=bloomScene?.jumping && !frame.recovery;
     if (onFlower) {
@@ -2472,7 +2486,7 @@
     const groundY=platformRun ? corner.at(footDepth,platformRun.lane,deck?.platform.height ?? groundLevel)[1] : baseY;
     const jumpLift=Math.max(0,groundY-baseY)+vertical;
     let shadowX=x,shadowY=groundY+1,shadowWidth=18-jumpLift*.13;
-    const recovery=frame.recovery && (fatal || !frame.checker && frame.time<frame.recovery.until) ? frame.recovery : null;
+    const recovery=frame.recovery && (fatal || !frame.checker && !frame.recovery.fireReturn && frame.time<frame.recovery.until) ? frame.recovery : null;
     const supportDrop=platformRun?.falling ? platformRun : skullRun?.falling ? skullRun : null;
     let recoveryScale=1, reentry=0, falling=Boolean(supportDrop), hidden=supportDrop?.fallAge>.31;
     if (recovery) {
@@ -2557,6 +2571,8 @@
     if (!hidden && !bloomScene?.inside) {
       ctx.save();
       if (onFlower && !pursuing) ctx.globalAlpha*=1-bloomScene.cover;
+      if (skullRun?.returning) ctx.globalAlpha*=smooth(skullRun.progress/.28);
+      if (skullRun?.visibility!==undefined) ctx.globalAlpha*=skullRun.visibility;
       const fallLip=well?.near ?? gap?.near;
       if (falling && fallLip>-.1) {
         const [,rimY]=well ? corner.at(fallLip,platformRun?.lane ?? 0,0) : project(fallLip,0,0,camera,lens);
@@ -2564,7 +2580,7 @@
         ctx.rect(0,0,384,rimY+1);
         ctx.clip();
       }
-      if (frame.recovery && !fatal && (!recovery || reentry>0) && (!frame.checker || !falling && !platformRun?.returning)
+      if (frame.recovery && !frame.recovery.fireReturn && !fatal && (!recovery || reentry>0) && (!frame.checker || !falling && !platformRun?.returning)
         && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
         && Math.floor((frame.time-frame.recovery.at)/.075)%2===0) ctx.globalAlpha*=.26;
       if (dodge && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {

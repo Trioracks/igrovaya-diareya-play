@@ -2140,3 +2140,161 @@ test('score adds ten per whole track second in the runner and in fights, plus ac
   assert.equal(run.frame().score, entryScore + 10);
   assert.equal(retry.frame().score, run.frame().score);
 });
+
+function fireRun(options = {}) {
+  const chart = require('./chart.js');
+  return createRun(chart, {
+    checkpoint: { section: 'fire' }, fireJumps: true, tapRules: true, runnerTapRules: true, ...options,
+  });
+}
+
+test('evenly spaced fireball jumps still fit the original score and attack beats', () => {
+  const {events,moments,runnerSpeed,skullDeck,skullJumpResolution,skullRoute}=require('./chart.js');
+  const shots=events.filter(event=>event.skull);
+  const tolerance=1e-8;
+  assert.deepEqual(shots.map(event=>event.skull.release),[29.78,30.21,30.64,31.07,31.49]);
+  assert.deepEqual(shots.map(event=>event.hit),[30.42,30.85,31.28,31.71,32.13]);
+  assert.equal(moments.pyroKick,32.56);
+  assert.equal(moments.pyroDrop,32.90);
+  assert.equal(moments.pyroSplash,34);
+  assert.equal(moments.surfLaunch,34.29);
+  const previousStep=(shots.at(-1).hit-shots[0].hit)*runnerSpeed/4;
+  const depths=shots.map(event=>skullDeck(event,shots[0].hit,true).near);
+  for (const [i,event] of shots.entries()) {
+    const press=event.hit-.29;
+    const landing=skullJumpResolution(event,press);
+    assert.equal(landing.result,'success');
+    assert.ok(Math.abs(landing.at-event.hit)<tolerance);
+    assert.ok(skullRoute(event.hit,shots,{},Object.create(null),true).landAge<tolerance);
+    if (i) assert.ok(Math.abs(depths[i]-depths[i-1]-previousStep)<tolerance);
+  }
+});
+
+test('fireball jumps only score on landing and require all five physical supports before the kick', () => {
+  const run = fireRun();
+  run.advance(29.95);
+  assert.equal(run.frame().promptId, null);
+  const steps = ['flame', 'skull-two', 'skull-three', 'skull-four', 'pyro'];
+  for (const [i, press] of [30.13, 30.56, 30.99, 31.42, 31.84].entries()) {
+    const id = steps[i];
+    assert.equal(run.tap(press), true, id);
+    assert.equal(run.frame().fire.airborne, true, id);
+    assert.equal(run.frame().fire.launchAt, press, id);
+    assert.equal(run.frame().results[id], undefined, id);
+    assert.equal(run.tap(press + .065), false, id);
+    run.advance(press + .291);
+    assert.equal(run.frame().results[id], 'success', id);
+    assert.equal(run.frame().fire.onDeck?.id, id);
+  }
+  run.advance(32.49);
+  assert.equal(run.frame().fire.finishing, true);
+  run.advance(34.15);
+  assert.equal(run.frame().section.id, 'water');
+  assert.equal(run.frame().hearts, 3);
+});
+
+test('fireball jumps from a deck can fall short, overshoot, or run off the edge', () => {
+  for (const [press, reason] of [[30.45, 'short'], [30.615, null], [30.68, 'edge']]) {
+    const run = fireRun();
+    assert.equal(run.tap(30.12), true);
+    run.advance(30.44);
+    assert.equal(run.frame().fire.onDeck?.id, 'flame');
+    assert.equal(run.tap(press), reason !== 'edge');
+    run.advance(30.97);
+    if (reason === null) {
+      assert.equal(run.frame().results['skull-two'], 'success');
+      assert.equal(run.frame().hearts, 3);
+      continue;
+    }
+    assert.equal(run.frame().fire.fall, reason);
+    assert.equal(run.frame().results['skull-two'], 'miss');
+    assert.equal(run.frame().hearts, 2);
+    assert.equal(run.tap(31.08), false);
+    assert.equal(run.frame().inputs['skull-three'], undefined);
+  }
+
+  const long = fireRun();
+  for (const press of [30.13, 30.56, 30.99, 31.590]) {
+    assert.equal(long.tap(press), true, press);
+  }
+  long.advance(31.95);
+  assert.equal(long.frame().fire.fall, 'long');
+  assert.equal(long.frame().results['skull-four'], 'miss');
+  long.advance(32.23);
+  assert.equal(long.frame().fire.onDeck?.id, 'pyro');
+  assert.equal(long.frame().results.pyro, 'skipped');
+  long.advance(32.56);
+  assert.equal(long.frame().fire.finishing, true);
+  long.advance(34.15);
+  assert.equal(long.frame().section.id, 'water');
+  assert.equal(long.frame().hearts, 2);
+});
+
+test('a fall skips the missed fireball and returns the runner onto the following support', () => {
+  const run = fireRun({ campaignScoring: true });
+  assert.equal(run.tap(29.89), true);
+  run.advance(30.28);
+  assert.equal(run.frame().hearts, 2);
+  assert.equal(run.frame().results.flame, 'miss');
+  run.advance(30.66);
+  assert.equal(run.frame().fire.returning, undefined);
+  assert.equal(run.frame().fire.onDeck, undefined);
+  run.advance(30.77);
+  assert.equal(run.frame().fire.returning, true);
+  assert.equal(run.frame().fire.offset, 0);
+  assert.equal(run.tap(30.79), false);
+  assert.equal(run.frame().results['skull-two'], undefined);
+  run.advance(30.85);
+  assert.equal(run.frame().fire.onDeck?.id, 'skull-two');
+  assert.equal(run.frame().results['skull-two'], 'skipped');
+  assert.ok(run.frame().score < 100);
+  for (const press of [30.99, 31.42, 31.84]) assert.equal(run.tap(press), true);
+  run.advance(34.15);
+  assert.equal(run.frame().hearts, 2);
+  assert.equal(run.frame().section.id, 'water');
+  assert.equal(run.frame().results.pyro, 'success');
+});
+
+test('the last fireball fall returns at the water transition if a heart remains', () => {
+  const run = fireRun();
+  for (const press of [30.13, 30.56, 30.99, 31.42]) assert.equal(run.tap(press), true);
+  run.advance(32.4);
+  assert.equal(run.frame().hearts, 2);
+  assert.equal(run.frame().results.pyro, 'miss');
+  assert.equal(run.frame().fire.finishing, undefined);
+  run.advance(34);
+  assert.equal(run.frame().phase, 'running');
+  assert.equal(run.frame().section.id, 'water');
+  assert.equal(run.frame().hearts, 2);
+});
+
+test('an immediate tap on the blood approach falls short and sustained spam cannot cross', () => {
+  const run = fireRun();
+  assert.equal(run.tap(29.83), true);
+  run.advance(30.24);
+  assert.equal(run.frame().hearts, 3);
+  assert.equal(run.frame().fire.height, 0);
+  assert.equal(run.tap(30.25), false);
+  run.advance(30.28);
+  assert.equal(run.frame().fire.fall, 'short');
+  assert.equal(run.frame().hearts, 2);
+
+  const spam = fireRun();
+  for (let i = 0; i < 50; i++) spam.tap(29.81 + i / 10);
+  assert.equal(spam.phase, 'defeated');
+  assert.equal(spam.frame().results.pyro, 'miss');
+
+  const repeated = fireRun();
+  assert.equal(repeated.tap(30.158), true);
+  for (let i = 1; i < 50; i++) repeated.tap(30.158 + i / 10);
+  assert.equal(repeated.frame().hearts, 1);
+  assert.equal(repeated.frame().results.flame, 'success');
+  assert.equal(repeated.frame().results['skull-two'], 'miss');
+  assert.equal(repeated.frame().results['skull-four'], 'miss');
+  assert.equal(repeated.frame().results.pyro, 'skipped');
+
+  const watch = fireRun({ mode: 'watch' });
+  watch.advance(32.3);
+  assert.equal(watch.frame().results.pyro, 'success');
+  assert.equal(watch.frame().fire, null);
+});

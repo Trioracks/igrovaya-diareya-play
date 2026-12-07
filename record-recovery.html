@@ -53,6 +53,7 @@
             const previous = JSON.parse(localStorage.getItem(prefix + "personal"));
             localStorage.setItem(prefix + "personal", JSON.stringify(CampaignScore.best(previous, candidate)));
             localStorage.removeItem(prefix + "score." + request.runId);
+            localStorage.removeItem(prefix + "fire-score." + request.runId);
             localStorage.removeItem(prefix + "rejected." + request.runId);
             status.textContent = "Рекорд опубликован. Место " + place + " · Очки " + score + ".";
           } else {
@@ -65,7 +66,7 @@
         }
         const displayed = new Set();
         const keys = Object.keys(localStorage).filter(key => key.startsWith(prefix + "score.") ||
-          key.startsWith(prefix + "rejected.")).sort((a, b) => Number(a.startsWith(prefix + "rejected.")) -
+          key.startsWith(prefix + "fire-score.") || key.startsWith(prefix + "rejected.")).sort((a, b) => Number(a.startsWith(prefix + "rejected.")) -
             Number(b.startsWith(prefix + "rejected.")));
         for (const key of keys) {
           let score;
