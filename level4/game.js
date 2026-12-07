@@ -861,7 +861,11 @@
   const still = review.get('frame');
   const time = still === null ? openingAt : Number(still);
   setState('loading');
-  window.Level4Art.ready.then(() => {
+  const loading = document.querySelector('#level-loading');
+  const media = still === null
+    ? Array.from(document.querySelectorAll('audio'), sound => window.GameAssets.loadAudio(sound))
+    : [];
+  Promise.all([window.Level4Art.ready, ...media]).then(() => {
     window.Level4Street.prepare();
     window.Level4Club.prepare();
     setState(still !== null && time > 0 ? 'preview' : 'ready');
@@ -910,8 +914,12 @@
     draw(Number.isFinite(time) ? Math.max(time, 0) : 0);
     startButton.disabled = false;
     if (still === null) idleHandle = requestAnimationFrame(idleSnow);
+    if (still === null && (!openingAt || startsAsGoblin || review.get('from') === 'fall')) {
+      window.GameAssets.warmCampaign("intro");
+    }
   }).catch(loadError => {
-    error.textContent = loadError.message;
+    console.error(loadError);
+    error.textContent = 'Не удалось загрузить уровень. Обновите страницу.';
     error.hidden = false;
-  });
+  }).finally(() => { loading.hidden = true; });
 })();

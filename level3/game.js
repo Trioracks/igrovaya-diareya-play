@@ -369,6 +369,7 @@
   ]).then(() => {
     elements.play.disabled = false;
     elements.watch.disabled = false;
+    if (!review) window.GameAssets.warmCampaign("4");
     if (state === 'ready') paint(run.frame(), false);
     else if (state === 'review') inspect({ at: query.get('at'), scene: query.get('scene'), event: query.get('event'), miss: query.get('miss') });
   }).catch(error => {

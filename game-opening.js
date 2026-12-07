@@ -144,6 +144,7 @@
     let bootActive = false;
     let preparingScene = false;
     let sceneReady = false;
+    let sceneLoad;
     let shownLetters = -1;
     let lastVoice = -1;
     let laughPlayed = false;
@@ -359,6 +360,20 @@
       frame = requestAnimationFrame(tick);
     }
 
+    function prepareScene() {
+      sceneLoad ??= loadAll([
+        ...[scene, confirmCue, talk, laugh].map(media => () => loadAudio(media)),
+        ...Array.from(villainFace.querySelectorAll("img"), image => () => {
+          image.src = image.dataset.src;
+          return image.decode();
+        }),
+      ]).then(() => { sceneReady = true; }).catch(error => {
+        sceneLoad = null;
+        throw error;
+      });
+      return sceneLoad;
+    }
+
     async function startScene() {
       if (screen.dataset.state !== "menu" || preparingScene) return;
       preparingScene = true;
@@ -366,16 +381,7 @@
       sceneLoading.hidden = false;
       get("error").hidden = true;
       try {
-        if (!sceneReady) {
-          await loadAll([
-            ...[scene, confirmCue, talk, laugh].map(media => () => loadAudio(media)),
-            ...Array.from(villainFace.querySelectorAll("img"), image => () => {
-              image.src = image.dataset.src;
-              return image.decode();
-            }),
-          ]);
-          sceneReady = true;
-        }
+        if (!sceneReady) await prepareScene();
         scene.volume = 0;
         confirmCue.volume = sceneFxVolume.confirm;
         const playing = play(scene);
@@ -444,7 +450,7 @@
     });
 
     return {
-      startBoot, prepareBoot, enterMenu,
+      startBoot, prepareBoot, prepareScene, enterMenu,
     };
   }
 

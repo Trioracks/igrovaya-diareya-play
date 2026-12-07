@@ -1198,6 +1198,7 @@
     paint();
     launch.disabled = false;
     watch.disabled = false;
+    if (!openingPreview && !inspectPhase) window.GameAssets.warmCampaign("3");
   }).catch(reason => {
     console.error(reason);
     displayError("Не удалось загрузить уровень. Обнови страницу.");

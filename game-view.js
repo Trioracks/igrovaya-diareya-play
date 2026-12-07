@@ -43,12 +43,13 @@
     let loaded = 0;
     const pairs = await Promise.all(files.map(async ([name, file]) => {
       const image = new Image();
-      image.decoding = "sync";
+      image.decoding = "async";
       await new Promise((resolve, reject) => {
         image.onload = resolve;
         image.onerror = reject;
         image.src = assetBase + file;
       });
+      await image.decode();
       loaded++;
       onProgress?.(Math.floor(100 * loaded / files.length));
       return [name, image];

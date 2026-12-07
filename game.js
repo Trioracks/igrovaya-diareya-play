@@ -566,6 +566,10 @@
     try {
       await opening.prepareBoot(setLaunchProgress);
       bootReady = true;
+      // Preparation advances independently of playback. The UI joins the same promises.
+      opening.prepareScene().catch(() => {})
+        .then(() => prepareLevel()).catch(() => {})
+        .then(() => window.GameAssets.warmCampaign("2"));
     } catch {
       ui.launch.textContent = "Повторить";
       showError("Интро не загрузилось. Проверьте соединение и попробуйте ещё раз.");

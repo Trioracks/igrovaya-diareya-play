@@ -6,6 +6,101 @@
   const audioLoads = new WeakMap();
   const scripts = new Map();
   const WAIT_FOR_DATA = 45000;
+  const appRoot = new URL(".", document.currentScript.src);
+  const cacheName = "igrovaya-diareya-downloads-v1:" + appRoot.href;
+  const worker = navigator.serviceWorker?.register(new URL("game-cache.js", appRoot)).catch(() => null);
+  const downloadSlots = 4;
+  const campaignStages = ["intro", "scene", "1", "2", "3", "4"];
+  let campaignDownload;
+
+  async function fetchDownloadText(url) {
+    for (const delay of [0, 800]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      try {
+        const response = await fetch(url, { priority: "low", signal: AbortSignal.timeout?.(WAIT_FOR_DATA) });
+        if (response.ok) return await response.text();
+      } catch {
+        // Retry small index files before moving on.
+      }
+    }
+    throw new Error("Unable to load " + url);
+  }
+
+  async function warmCampaign(nextStage) {
+    if (location.protocol === "file:") return;
+    if (campaignDownload) return campaignDownload;
+    const start = campaignStages.indexOf(nextStage);
+    const order = [...campaignStages.slice(start), ...campaignStages.slice(0, start)];
+    function retryAfterReconnect() {
+      campaignDownload = null;
+      window.addEventListener("online", () => warmCampaign(nextStage), { once: true });
+    }
+    campaignDownload = (async () => {
+      const levels = JSON.parse(await fetchDownloadText(new URL("game-downloads.json", appRoot)));
+      const registration = await worker;
+      const cache = registration && await window.caches?.open(cacheName).catch(() => null);
+      const downloaded = new Set();
+      let incomplete = false;
+
+      for (const stage of order) {
+        const paths = [...levels[stage]];
+        const entry = paths.find(path => path.endsWith(".html"));
+        if (entry) {
+          try {
+            const pageUrl = new URL(entry, appRoot);
+            const markup = document.createElement("template");
+            markup.innerHTML = await fetchDownloadText(pageUrl);
+            for (const asset of markup.content.querySelectorAll("script[src], link[rel=stylesheet], link[rel=preload], audio")) {
+              const source = asset.dataset.src || asset.getAttribute("src") || asset.getAttribute("href");
+              if (!source) continue;
+              const url = new URL(source, pageUrl);
+              if (url.href.startsWith(appRoot.href)) paths.push(url.href.slice(appRoot.href.length));
+            }
+          } catch {
+            // The download list still covers assets when the level page is temporarily unavailable.
+          }
+        }
+        let remaining = [...new Set(paths)].filter(path => !downloaded.has(path));
+        let next = 0;
+        async function takeDownloads() {
+          while (next < remaining.length) {
+            const path = remaining[next++];
+            const url = new URL(path, appRoot);
+            try {
+              const cached = await cache?.match(url);
+              const fresh = cached && Date.now() - Date.parse(cached.headers.get("date")) < 600000;
+              if (!fresh) {
+                const resource = await fetch(url, {
+                  priority: "low",
+                  cache: cache ? "no-cache" : "default",
+                  signal: AbortSignal.timeout?.(600000),
+                });
+                if (!resource.ok) continue;
+                if (cache) await cache.put(url, resource);
+                else await resource.arrayBuffer();
+              }
+              downloaded.add(path);
+            } catch {
+              // The destination page can retry a file that failed in the background.
+            }
+          }
+        }
+        for (const delay of [0, 800]) {
+          if (!remaining.length) break;
+          if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+          next = 0;
+          await Promise.all(Array.from({ length: Math.min(downloadSlots, remaining.length) }, takeDownloads));
+          remaining = remaining.filter(path => !downloaded.has(path));
+        }
+        incomplete ||= remaining.length > 0;
+      }
+      if (incomplete) retryAfterReconnect();
+    })().catch(error => {
+      console.warn(error);
+      retryAfterReconnect();
+    });
+    return campaignDownload;
+  }
 
   function once(cache, key, task) {
     if (!cache.has(key)) {
@@ -70,6 +165,7 @@
             if (pending && downloads.get(source) === pending) {
               downloads.delete(source);
               invalidMedia.add(source);
+              window.caches?.open(cacheName).then(cache => cache.delete(source)).catch(() => {});
             }
             reject(new Error("Unable to prepare audio " + source));
           }
@@ -108,5 +204,5 @@
     if (failed) throw failed.reason;
   }
 
-  root.GameAssets = { audio, loadAudio, loadScript, loadAll };
+  root.GameAssets = { audio, loadAudio, loadScript, loadAll, warmCampaign };
 })(globalThis);

@@ -6,6 +6,7 @@
   <title>Белых стен · Игровая Диарея</title>
   <link rel="stylesheet" href="level4.css">
   <link rel="stylesheet" href="../game-tap.css">
+  <script defer src="../game-assets.js"></script>
   <script defer src="../game-core.js"></script>
   <script defer src="../chuma-defeat.js"></script>
   <script defer src="art.js"></script>
@@ -75,6 +76,7 @@
     </div>
     <section class="start" id="start-panel" aria-labelledby="title">
       <h1 id="title">Белых стен</h1>
+      <p id="level-loading" role="status">Загрузка уровня…</p>
       <button id="start" type="button" disabled>Поехали</button>
     </section>
     <canvas id="defeat" width="384" height="216" aria-hidden="true" hidden></canvas>
@@ -89,38 +91,38 @@
       </div>
     </section>
     <p class="error" id="error" role="alert" hidden>Запись не загрузилась. Нажмите «Поехали», чтобы повторить.</p>
-    <audio id="track" src="ride-track.wav" preload="auto"></audio>
-    <audio id="crash-hit" src="../assets/crash.wav" preload="auto"></audio>
-    <audio id="crash-metal" src="../assets/chuma-sfx-heli-metal.wav" preload="auto"></audio>
-    <audio id="metro-rail-clank" src="assets/metro-rail-clank.wav" preload="auto"></audio>
-    <audio id="crash-road" src="../assets/road-break.wav" preload="auto"></audio>
-    <audio id="chain-hit" src="../assets/hit.wav" preload="auto"></audio>
-    <audio id="chain-swing" src="../assets/chuma-sfx-rope.wav" preload="auto"></audio>
-    <audio id="rival-kick" src="../assets/hit.wav" preload="auto"></audio>
-    <audio id="rival-wall-hit" src="../assets/chuma-sfx-heli-metal.wav" preload="auto"></audio>
-    <audio id="rival-bike-blast" src="../assets/chuma-blast-retro.wav" preload="auto"></audio>
-    <audio id="getaway-echo-slam" src="assets/getaway-echo-slam.wav" preload="auto"></audio>
-    <audio id="getaway-rival-shot-left" src="assets/getaway-shot-left.wav" preload="auto"></audio>
-    <audio id="getaway-rival-shot-right" src="assets/getaway-shot-right.wav" preload="auto"></audio>
-    <audio id="getaway-police-zap" src="assets/getaway-police-zap.wav" preload="auto"></audio>
-    <audio id="getaway-police-voice" src="assets/getaway-police-voice.mp3" preload="auto"></audio>
-    <audio id="boost-sound" src="../assets/chuma-sfx-wind.wav" preload="auto"></audio>
-    <audio id="engine-rumble" src="assets/engine-rumble.wav" preload="auto" loop></audio>
-    <audio id="engine-load" src="assets/engine-load.wav" preload="auto" loop></audio>
-    <audio id="tire-grind" src="assets/tire-grind.wav" preload="auto" loop></audio>
-    <audio id="patrol-siren" src="../assets/siren-police.wav" preload="auto" loop></audio>
-  <audio id="patrol-megaphone" src="assets/patrol-megaphone.wav" preload="auto"></audio>
-    <audio id="bridge-warning" src="assets/bridge-warning.wav" preload="auto"></audio>
-    <audio id="steamer-horn" src="assets/steamer-horn.wav" preload="auto"></audio>
-    <audio id="forest-splat" src="../assets/village-splat.wav" preload="auto"></audio>
-    <audio id="rival-splash" src="splash.wav" preload="auto"></audio>
-    <audio id="spill-splash" src="splash.wav" preload="auto"></audio>
-    <audio id="club-glass" src="../assets/chuma-sfx-glass.wav" preload="auto"></audio>
-    <audio id="club-paint" src="../assets/village-splat.wav" preload="auto"></audio>
-    <audio id="club-rift" src="../assets/chuma-sfx-wind.wav" preload="auto"></audio>
-    <audio id="club-mic-impact" src="club-mic-impact.wav" preload="auto"></audio>
-    <audio id="club-drum-crash" src="club-drum-crash.wav" preload="auto"></audio>
-    <audio id="crash-land" src="../assets/chuma-impact-retro.wav" preload="auto"></audio>
+    <audio id="track" data-src="ride-track.wav" preload="none"></audio>
+    <audio id="crash-hit" data-src="../assets/crash.wav" preload="none"></audio>
+    <audio id="crash-metal" data-src="../assets/chuma-sfx-heli-metal.wav" preload="none"></audio>
+    <audio id="metro-rail-clank" data-src="assets/metro-rail-clank.wav" preload="none"></audio>
+    <audio id="crash-road" data-src="../assets/road-break.wav" preload="none"></audio>
+    <audio id="chain-hit" data-src="../assets/hit.wav" preload="none"></audio>
+    <audio id="chain-swing" data-src="../assets/chuma-sfx-rope.wav" preload="none"></audio>
+    <audio id="rival-kick" data-src="../assets/hit.wav" preload="none"></audio>
+    <audio id="rival-wall-hit" data-src="../assets/chuma-sfx-heli-metal.wav" preload="none"></audio>
+    <audio id="rival-bike-blast" data-src="../assets/chuma-blast-retro.wav" preload="none"></audio>
+    <audio id="getaway-echo-slam" data-src="assets/getaway-echo-slam.wav" preload="none"></audio>
+    <audio id="getaway-rival-shot-left" data-src="assets/getaway-shot-left.wav" preload="none"></audio>
+    <audio id="getaway-rival-shot-right" data-src="assets/getaway-shot-right.wav" preload="none"></audio>
+    <audio id="getaway-police-zap" data-src="assets/getaway-police-zap.wav" preload="none"></audio>
+    <audio id="getaway-police-voice" data-src="assets/getaway-police-voice.mp3" preload="none"></audio>
+    <audio id="boost-sound" data-src="../assets/chuma-sfx-wind.wav" preload="none"></audio>
+    <audio id="engine-rumble" data-src="assets/engine-rumble.wav" preload="none" loop></audio>
+    <audio id="engine-load" data-src="assets/engine-load.wav" preload="none" loop></audio>
+    <audio id="tire-grind" data-src="assets/tire-grind.wav" preload="none" loop></audio>
+    <audio id="patrol-siren" data-src="../assets/siren-police.wav" preload="none" loop></audio>
+  <audio id="patrol-megaphone" data-src="assets/patrol-megaphone.wav" preload="none"></audio>
+    <audio id="bridge-warning" data-src="assets/bridge-warning.wav" preload="none"></audio>
+    <audio id="steamer-horn" data-src="assets/steamer-horn.wav" preload="none"></audio>
+    <audio id="forest-splat" data-src="../assets/village-splat.wav" preload="none"></audio>
+    <audio id="rival-splash" data-src="splash.wav" preload="none"></audio>
+    <audio id="spill-splash" data-src="splash.wav" preload="none"></audio>
+    <audio id="club-glass" data-src="../assets/chuma-sfx-glass.wav" preload="none"></audio>
+    <audio id="club-paint" data-src="../assets/village-splat.wav" preload="none"></audio>
+    <audio id="club-rift" data-src="../assets/chuma-sfx-wind.wav" preload="none"></audio>
+    <audio id="club-mic-impact" data-src="club-mic-impact.wav" preload="none"></audio>
+    <audio id="club-drum-crash" data-src="club-drum-crash.wav" preload="none"></audio>
+    <audio id="crash-land" data-src="../assets/chuma-impact-retro.wav" preload="none"></audio>
   </main>
 </body>
 </html>
