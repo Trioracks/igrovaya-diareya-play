@@ -139,3 +139,29 @@ test("replaying a mark skips the shell while an ordinary shot still ejects one",
   system.drawShells(ctx,2);
   assert.ok(ctx.count>0);
 });
+
+
+test("an enemy blast shows airborne streaks before leaving persistent pellet marks", () => {
+  const wall={...tracked(-2,4),y:-1,h:4,decal:undefined};
+  const system=effects();
+  system.blast({x:.66,y:1,z:0},{x:.66,y:1,z:1},[wall],{...shot,markOnly:false});
+  assert.deepEqual(draw(system,[],1.999),[]);
+  const active=draw(system,[],2.03,{x:1.26,y:1.2,z:1.6});
+  assert.ok(active.some(subject=>subject.z<1.6 && subject.width>subject.height*4));
+  assert.ok(active.some(subject=>subject.width>.15 && subject.height>.15));
+  const settled=draw(system,[],3);
+  assert.ok(settled.length>=6);
+  assert.ok(settled.every(subject=>subject.z>1.8 && subject.width<.15));
+  assert.ok(Math.max(...settled.map(subject=>subject.x))-Math.min(...settled.map(subject=>subject.x))>.45);
+  system.reset();
+  assert.deepEqual(draw(system,[],3),[]);
+});
+
+test("a broad wound spray brings blood out in front of the boar sprite", () => {
+  const system=effects(),actor={x:.66,y:1,z:1.04,sprayScale:1.8,wallChip:true};
+  system.shot(camera,null,[tracked()],shot,{actor});
+  const foreground=draw(system,[],2.09).filter(subject=>subject.z<actor.z-.18 && subject.sideX===undefined);
+  assert.ok(foreground.length>=4);
+  assert.ok(foreground.some(subject=>subject.width>.05));
+  assert.ok(draw(system,[tracked()],3).some(subject=>subject.shade===.82));
+});

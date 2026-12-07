@@ -737,11 +737,14 @@
     const tip=r(3.21,.035,0);
     const b=r(-2.87,.035,0);
     line(out,b,tip,.16,"cabSteel",1.18);
-    const near=width=>r(-2.87,.13,width), far=width=>r(3.21,.13,width);
     const xyz=p=>[p.x,p.y,p.z];
-    face(out,[near(-.23),far(-.19),far(.19),near(.23)].map(xyz),"cabSteel",1.19);
-    for(const t of [-2.84,2.88]) {
-      face(out,[r(t,.132,-.196),r(t+.16,.132,-.196),r(t+.16,.132,.196),r(t,.132,.196)].map(xyz),"liftLamp",.86);
+    face(out,[r(-2.87,.13,-.27),r(3.21,.13,-.20),r(3.21,.13,.20),r(-2.87,.13,.27)].map(xyz),"metal",1.42);
+    for (const side of [-1,1]) {
+      face(out,[r(-2.87,.137,side*.26),r(3.21,.137,side*.195),
+        r(3.21,.137,side*.154),r(-2.87,.137,side*.214)].map(xyz),"screen",1.21);
+    }
+    for (const t of [-2.83,-2.61,2.65,2.88]) {
+      face(out,[r(t,.141,-.19),r(t+.14,.141,-.19),r(t+.22,.141,.19),r(t+.08,.141,.19)].map(xyz),"taxi",1.48);
     }
     return {a,tip};
   }
@@ -776,12 +779,14 @@
       if(c.secondWreck && t<chase.touchdown) {
         const falling=fallingAircraft(t);
         h?.helicopter?.(boxes,subjects,falling,t+.18,.79,h.airframe(),false,falling.motion);
-        h?.impact?.(boxes,subjects,air2,t-chase.hit,1.38,true);
+        const age=t-chase.hit;
+        h?.impact?.(boxes,subjects,air2,age,1.18,true);
+        if (age<.26) h?.spark?.(subjects,{x:falling.x+.32,y:falling.y+.39,z:falling.z-.44},.98*(1-age/.26),t);
       }
     }
     if(c.secondWreck && t>=chase.touchdown) {
       wreck(boxes,subjects,second,t,true,true);
-      if(t<chase.touchdown+.64) h?.impact?.(boxes,subjects,{...second,y:-.09},t-chase.touchdown,1.37,false);
+      if(t<chase.touchdown+.64) h?.impact?.(boxes,subjects,{...second,y:-.72,z:second.z-.98},t-chase.touchdown,1.16,false);
     }
     if(t>=chase.drainRocket && t<chase.drainBlast) h?.rocket?.(subjects,air3,manhole,
       (t-chase.drainRocket)/(chase.drainBlast-chase.drainRocket),.43);
@@ -1001,11 +1006,13 @@
     } else if(s.id==="S03") {
       const lip=point(113.56,1.55,18.21,west,-.40,65);
       const watch=point(114.17,1.57,18.18,1.71,.89,28);
+      look(watch,launcher,1);
+      const revealBridge=point(114.13,1.69,18.12,west+.065,-.44,67);
       const watchWreck={...watch,yaw:west,fov:71};
       look(watchWreck,{...second,y:.10},1);
       camera=path(t,[[76.11,streetStart],[77.55,point(114.24,1.56,17.95,west,-.19,64)],
         [78.39,watch],[chase.launch,watch],[chase.touchdown,watchWreck],
-        [chase.board,lip],[chase.farSide,farLanding]]);
+        [chase.touchdown+.18,revealBridge],[chase.board,lip],[chase.farSide,farLanding]]);
       if(t>78.14 && t<chase.launch) {
         const weight=ease((t-78.14)/.24);
         look(camera,{x:125.12,y:16.56,z:16.50},weight);
@@ -1020,8 +1027,7 @@
       if(t>=chase.launch && t<chase.hit) {
         const track=clamp((t-chase.launch)/(chase.hit-chase.launch));
         camera={...watch,fov:mix(watch.fov,74,ease(track/.63))};
-        look(camera,{x:mix(launcher.x,air2.x,track),y:mix(launcher.y,air2.y,track),
-          z:mix(launcher.z,air2.z,track)},1);
+        look(camera,air2,ease(track/.89));
       } else if(t>=chase.hit && t<chase.touchdown) {
         const falling=fallingAircraft(t);
         camera={...watch,yaw:west,fov:74};

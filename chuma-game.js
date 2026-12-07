@@ -63,6 +63,7 @@
   const replay = document.querySelector("#replay");
   const tapHint = document.querySelector("#tap-hint");
   const tapLabel = document.querySelector("#tap-label");
+  const tapCaption = document.querySelector("#tap-caption");
   const coarsePointer = matchMedia("(pointer: coarse)");
   const launchPanel = document.querySelector("#launch-panel");
   const loadingPanel = document.querySelector("#loading-panel");
@@ -211,6 +212,7 @@
     { file: "chuma-sfx-card-access.wav", gain: .56 },
     { file: "chuma-sfx-lift-button.wav", gain: .52 },
     { file: "chuma-sfx-lift-floor.wav", gain: .57 },
+    { file: "chuma-sfx-shotgun.wav", gain: .99 },
   ].map(cue => {
     const sound = new Audio();
     sound.crossOrigin = "anonymous";
@@ -242,11 +244,12 @@
         output.gain.value=.87;
         input.connect(output).connect(context.destination);
         const trackSource = context.createMediaElementSource(track);
-        trackSource.connect(input);
+        const trackGain = context.createGain();
+        trackSource.connect(trackGain).connect(input);
         for (const media of [tapeStop.reverse,...trackCues].filter(Boolean)) {
           context.createMediaElementSource(media).connect(input);
         }
-        mixer={context,input,output,trackSource};
+        mixer={context,input,output,trackSource,trackGain};
       }
     }
     if (mixer) interlude.prepare(mixer.context);
@@ -268,7 +271,7 @@
     "demon-death":41, "extinguisher-blast":42, "dry-fire":18, "lift-start":10, "floor-tick":51,
     "ceiling-impact":11, "lift-fall":12, "demon-land":0, "demon-strike":28, "demon-burst":20, shove:0,
     "lift-strain":10, jump:19, "stair-blast":20,
-    "shotgun-threat":39,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
+    "shotgun-threat":52,"high-five":22,"heli-burst":23,"glass-break":24,rotor:25,
     step:26,run:27,"koba-step":26,"koba-run":27,"koba-wind":28,"rocket-pass":28,"cockpit-impact":29,
     "crowbar-pickup":30,"rifle-pickup":30,"crowbar-hit":31,"crowbar-air":28,rifle:32,"rifle-bolt":33,
     "rope-drop":34,"rope-grab":34,"koba-point":34,"koba-look":28,"spider-drop":35,"big-spider":35,
@@ -284,8 +287,15 @@
       return {key,at:music.toMusic(at)*flightScale,media:trackCues[sounds[key]],
         canSchedule:changesWithInput ? ()=>!interactive : undefined};
     }).filter(({media})=>media));
+  const boarCue = "shotgun-threat";
+  const boarVoice = trackCues[sounds[boarCue]];
+  const liveBlast = window.ChumaPerfect.actionWindows.find(cue=>cue.id==="F06A" && cue.kind==="dodge").at;
+  const watchBlast = storyPhases.find(phase=>phase.id==="F06A").marks.find(([, ,sound])=>sound===boarCue)[0];
+  for (const [at,playMode] of [[liveBlast,true],[watchBlast,false]]) {
+    flightCues.push({key:boarCue,at:music.toMusic(at)*flightScale,media:boarVoice,canSchedule:()=>interactive===playMode});
+  }
   const flightAudio=window.ChumaFlightAudio.create(track,flightCues);
-  const impactVoices=new Set([trackCues[sounds["heli-metal"]],trackCues[sounds["heli-wall"]]]);
+  const impactVoices=new Set([boarVoice,trackCues[sounds["heli-metal"]],trackCues[sounds["heli-wall"]]]);
   const voicePriority=voice=>voice.volume+(impactVoices.has(voice) ? 1 : 0);
   const minX = Math.min(...map.regions.map(region => region.x));
   const minZ = Math.min(...map.regions.map(region => region.z));
@@ -321,6 +331,16 @@
       if (event.damage > 0) campaignEvent("stage2_damage", { time:cueMusicTime(event.time),
         zone:event.id ?? "prologue", cause:event.cause, value:event.damage });
       if (perfect && event.type==="door603-impact") pendingShots.push(event);
+      if (perfect && event.type===boarCue) {
+        pendingShots.push(event);
+        if (mixer && musicTime-cueMusicTime(event.time)<=.20) {
+          const {currentTime}=mixer.context;
+          const {gain}=mixer.trackGain;
+          gain.cancelScheduledValues(currentTime);
+          gain.setTargetAtTime(.74,currentTime,.012);
+          gain.setTargetAtTime(1,currentTime+.092,.048);
+        }
+      }
       if (perfect && event.type==="shoot" && (event.stray || !["rocket","rifle"].includes(event.weapon))) {
         const recent=time-event.time<=.20;
         pendingShots.push({...event,markOnly:!recent});
@@ -571,7 +591,11 @@
       return window.ChumaKobaStreet.scene({...s,id:"S01",musicTime:music.start,progress:0},sprites,art);
     }
     if (s.id>="S01" && s.id<="S04") return window.ChumaKobaStreet.scene(s,sprites,art);
-    if (s.id>="S05" && s.id<="S07") return window.ChumaKobaTunnels.scene(s,sprites,art);
+    if (s.id>="S05" && s.id<="S07") {
+      const scene=window.ChumaKobaTunnels.scene(s,sprites,art);
+      if (s.id==="S07") window.ChumaKobaFlight.rescueApproach(s,scene);
+      return scene;
+    }
     if (s.id>="S08" && s.id<="S10") return window.ChumaKobaFlight.scene(s,sprites,art);
     if (s.id.startsWith("L")) return window.ChumaChapterLift.scene(s,sprites,map);
     if (s.id.startsWith("B")) return window.ChumaChapterBoss.scene(s,sprites,art);
@@ -627,8 +651,13 @@
     shotHistory.advance(event.time-.00001);
     const state=event.sceneState ?? shotHistory.snapshot();
     const scene=storyScene(state);
-    const {camera,aim,actor}=scene;
+    const {camera,aim,actor,boarBlast}=scene;
     const boxes=collisionBoxes(scene);
+    if (event.type==="shotgun-threat") {
+      if (boarBlast) shotEffects.blast(boarBlast.muzzle,boarBlast.target,boxes,event);
+      shotHistory.takeEvents();
+      return;
+    }
     if (event.type==="door603-impact") {
       const door=window.ChumaChapterApartments.door603;
       const origin={...camera,x:door.x+2.10,y:door.y+1.23,z:door.z+.31,yaw:-Math.PI/2,pitch:0,roll:0};
@@ -731,18 +760,22 @@
     const rotaryPrompt = s.rotaryPrompt && !s.tacticalTap && !scene.external;
     const showing = interactive && stage.dataset.state === "running" && !scene.external && (s.pending || rotaryPrompt);
     tapHint.hidden = !showing;
+    const caption = showing && s.tapId === "bladeHit" ? "На лопасть"
+      : showing && s.tapId === "blastMissed" ? "Увернуться" : "";
+    tapCaption.hidden = !caption;
     if (!s.rotaryPrompt && rotaryControl !== null) stopRotary();
     if (showing) {
       const label = rotaryPrompt ? "Держи TAP" : s.reloadReady ? "TAP · Перезарядка" : "TAP";
       if (tapLabel.textContent !== label) tapLabel.textContent = label;
-      tapHint.setAttribute("aria-label", s.tacticalTap ? s.label : label);
+      if (tapCaption.textContent !== caption) tapCaption.textContent = caption;
+      tapHint.setAttribute("aria-label", s.tacticalTap || caption ? s.label : label);
       tapHint.dataset.action = s.reloadReady ? "reload" : "";
       tapHint.dataset.status = "";
       tapHint.dataset.window = rotaryPrompt ? "hold" : "tap";
       if (rotaryPrompt) tapHint.dataset.holding = String(s.rotaryHeld);
       else delete tapHint.dataset.holding;
-      tapHint.style.left = rotaryPrompt ? "77%" : "50%";
-      tapHint.style.top = rotaryPrompt ? "68%" : "46%";
+      tapHint.style.left = rotaryPrompt ? "77%" : caption ? "28%" : "50%";
+      tapHint.style.top = rotaryPrompt ? "68%" : caption ? "37%" : "46%";
     }
     if (!scene.external && !s.failed) {
       opening.drawPerfectWeapon(ctx,s,s.shotAge < .34 ? crosshair : aim,camera,reducedMotion.matches,map,scene.screenBlood ?? 0,art);
@@ -831,6 +864,7 @@
       : prompt === "lift" || liftStatus ? view.project(seam.x, seam.y + .28, seam.z, camera) : aim;
     const showHint = stage.dataset.state === "running" && ((prompt && hintAnchor) || liftStatus);
     if (tapHint.hidden !== !showHint) tapHint.hidden = !showHint;
+    tapCaption.hidden = true;
     if (showHint) {
       const control = coarsePointer.matches ? "Тап" : "Tab";
       const label = liftStatus === "closed" ? "Закрыто" : liftStatus === "open" ? "Открыто"
@@ -1408,7 +1442,8 @@
     shotHistory = window.ChumaPerfect.create(scale);
     perfect.advance(at,{assist:interactive});
     for (const event of perfect.takeEvents()) {
-      if (event.type==="shoot" && !["rocket","rifle"].includes(event.weapon) || event.type==="door603-impact") {
+      if (event.type==="shoot" && !["rocket","rifle"].includes(event.weapon)
+        || event.type==="door603-impact" || event.type==="shotgun-threat") {
         recordShot({...event,markOnly:true});
       }
     }

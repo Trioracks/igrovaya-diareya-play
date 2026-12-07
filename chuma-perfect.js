@@ -226,7 +226,7 @@
   ));
   const controls = {
     S02: [["cockpit-impact","Ударить ногами","cockpitCut"]],
-    S03: [["street-crater","Уклониться от взрыва","blastMissed"],["blade-step","Шагнуть на лопасть","bladeHit"]],
+    S03: [["street-crater","Уклониться от взрыва","blastMissed"],["blade-step","Шагнуть на лопасть","bladeHit",0,.035,0,.445]],
     S04: [["jump","Прыгнуть в люк","hatchHit"]],
     S05: [["crowbar-hit","Ударить паука"],["crowbar-hit","Ударить второго паука",null,1]],
     S06: [["big-spider","Уклониться от паука","pursuitHit"],["rifle-pickup","Подобрать карабин","riflePickupHit",0,.035,-.005]],
@@ -237,7 +237,7 @@
       ["shoot","Стрелять в волка","wolfShotMissed",1,.12,-.08]],
   };
   const actionWindows=Object.freeze([...goblinWindows,...phases.flatMap(phase=>(controls[phase.id] ?? []).map(
-    ([event,label,outcome,occurrence=0,lead=.035,impactOffset=0])=>{
+    ([event,label,outcome,occurrence=0,lead=.035,impactOffset=0,windowLength=.74])=>{
       const cue=event==="attack" ? phase.attackAt : event
         ? phase.marks?.filter(mark=>mark[2]===event)[occurrence]?.[0]
         : phase.scripted?.[0] ?? phase.automatic;
@@ -246,7 +246,7 @@
       const at=impactOffset ? koba.toStory(beat+impactOffset) : cue;
       const close=beat-lead;
       return Object.freeze({id:phase.id,label,risk:true,outcome,tapId:outcome ?? phase.id+"."+event+"."+(occurrence+1),at,close:koba.toStory(close),
-        open:koba.toStory(close-.74)});
+        open:koba.toStory(close-windowLength)});
     },
   ))].sort((a,b)=>a.open-b.open));
   const windowsByScene=new Map();
@@ -347,6 +347,12 @@
     const rotaryAvailable = () => interactive && !failed() && weapon==="rotary" &&
       chapter.helicopterEngaged && liveFightMarks.has(current().id);
     const emit = (type, at, id = current().id) => events.push({ type, time: at, id, weapon: type === "shoot" ? "pistol" : "hands" });
+
+    function fireBoar(phase,at,dodged=false) {
+      boarFireAt=at;
+      const sceneState={...snapshot(),time:at,progress:progressAt(phase,at/scale),boarFireAge:0};
+      events.push({type:"shotgun-threat",time:at,id:phase.id,weapon:"shotgun",dodged,sceneState});
+    }
 
     function takeDamage(at,amount=25,cause=current().id) {
       lastDamageAt = at;
@@ -468,7 +474,7 @@
         if (phase.id==="F05A" || interactive) emit(sound,at,phase.id);
         if (!interactive) takeDamage(at);
       } else if (sound==="shotgun-threat") {
-        emit(sound,at,phase.id);
+        fireBoar(phase,at);
         if (!interactive) takeDamage(at);
       } else if (sound) emit(sound, at, phase.id);
     }
@@ -633,8 +639,7 @@
         }
       }
       if (mark.kind==="dodge") {
-        boarFireAt=at;
-        emit("shotgun-threat",at);
+        fireBoar(phase,at,pressed);
         if (!pressed) takeDamage(at,50,mark.tapId);
       }
       if (pressed) return;
@@ -645,8 +650,7 @@
       }
       if (mark.kind!=="shoot") return;
       if (phase.id==="F06A") {
-        boarFireAt=at;
-        emit("shotgun-threat",at);
+        fireBoar(phase,at);
         takeDamage(at,health,mark.tapId);
         return;
       }
@@ -881,7 +885,7 @@
         actionAge: (time - actionAt) / scale,
         damageAge:musicAge(lastDamageAt), damageTaken, hits, required: phase.required,
         pending:Boolean(prompt), held:held(), complete:complete(), failed:failed(), scripted:Boolean(phase.scripted),
-        label:prompt?.label ?? phase.label,
+        label:prompt?.label ?? phase.label, tapId:prompt?.tapId,
         tacticalTap: Boolean(prompt?.tactic), timedTaps: Boolean(tapGate),
         tapFaultAge: tapGate ? tapGate.feedback(musicTime).age : Infinity,
         tapRemaining:prompt?.close===undefined ? 0

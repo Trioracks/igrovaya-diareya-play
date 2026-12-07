@@ -10,7 +10,7 @@
   const taxiDeparture=2.42;
   const cockpit=Object.freeze({glass:73.46,pilot:73.61});
   const street=Object.freeze({
-    launch:78.63,hit:79.10,touchdown:79.58,board:79.71,farSide:80.79,
+    launch:78.63,hit:79.10,touchdown:79.58,board:80.08,farSide:80.79,
     drainRocket:80.80,drainBlast:81.02,drainStage:81.16,drainJump:81.51,drainLand:82.46,
   });
   const sewerFireball=Object.freeze({launch:84.58,impact:85.20,end:85.46});
@@ -134,7 +134,7 @@
   ];
 
   const branches=Object.freeze({
-    bladeHitAt:79.89, hatchHitAt:81.67, pursuitHitAt:92,
+    bladeHitAt:street.board+.18, hatchHitAt:81.67, pursuitHitAt:92,
     rifleHitAt:94.40, riflePickAt:94.86, spiderHitAt:97.31, wolfHitAt:111.44,
   });
   const api={highFive,handover,start,end,toStory,toMusic,phases,cockpit,street,branches,sewerFireball};

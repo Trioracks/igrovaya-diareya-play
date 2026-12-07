@@ -123,7 +123,7 @@
   const spinKick = { ...exchange('efim','spin-kick',110.12,110.57,111.18,null,'heel','spin-kick'),
     afterDefense:splitPunch.id, successDamage:100 };
   const duelFinisher = { ...exchange('efim',4,112.36,113.56,113.71,'hook','uppercut','finish'),
-    inputStart:112.66, fatalityAfter:spinKick.id };
+    inputStart:112.66, fatality:true, legacyFatalityAfter:spinKick.id };
   const laserCues = { start:duelFinisher.hit, notes:[113.56,113.99,114.42], reveal:114.56,
     head:115.27, headBurst:115.91, body:116.76, bodyBurst:117.42, eyeLead:.22, boneOrigin:334,
     bones:[
@@ -142,7 +142,7 @@
     ] };
 
   function laserFatality(frame) {
-    return frame.results[spinKick.id]==='success' && frame.results[duelFinisher.id]==='success';
+    return frame.knockout?.kind==='laser';
   }
   const unit = value => Math.max(0, Math.min(1, value));
   const ease = value => { const p=unit(value); return p*p*(3-2*p); };

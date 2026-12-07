@@ -1771,7 +1771,7 @@ test('the split punch has a separate TAP after the kick and preserves the duel f
   assert.equal(missed.frame().opponentHP,20);
 });
 
-test('the laser fatality requires its own TAP after the landed spinning kick', () => {
+test('the final Efim TAP chooses one of two fatalities regardless of the previous attacks', () => {
   const chart=require('./chart.js');
   const {splitPunch,spinKick,duelFinisher,laserFatality,laserCues}=chart.duelVolley;
   assert.equal(duelFinisher.inputStart,112.66);
@@ -1781,37 +1781,36 @@ test('the laser fatality requires its own TAP after the landed spinning kick', (
   assert.ok(Math.abs(laserCues.body-laserCues.headBurst-1)<.16);
   assert.ok(laserCues.bodyBurst-laserCues.body>=.65);
   assert.ok(laserCues.bones.every(bone=>laserCues.bodyBurst+bone.flight+bone.hop<chart.duration));
-  for (const outcome of ['fatality','timeout','regular','regular-timeout']) {
-    const spun = outcome === 'fatality' || outcome === 'timeout';
-    const pressed = outcome === 'fatality' || outcome === 'regular';
+  for (const leadIn of ['spin','no-spin','no-split']) for (const pressed of [true,false]) {
+    const spun=leadIn==='spin';
     const run=createRun(chart,{checkpoint:{section:'efim',score:0,gukHP:100}});
     for (const event of chart.events.filter(event=>event.section==='efim' && event.hit<=splitPunch.hit)) {
-      if (!event.punishFailed) hit(run,event);
+      if (!event.punishFailed && (leadIn!=='no-split' || event!==splitPunch)) hit(run,event);
     }
     if (spun) hit(run,spinKick);
     run.advance(duelFinisher.start+.01);
     assert.equal(run.frame().promptId,null);
     run.advance(duelFinisher.inputStart);
     assert.equal(run.frame().promptId,duelFinisher.id);
-    assert.equal(run.frame().opponentHP,spun ? 0 : 5);
+    assert.equal(run.frame().opponentHP,spun ? 0 : leadIn==='no-split' ? 20 : 5);
     assert.equal(run.frame().knockout,null);
     if (pressed) assert.equal(run.tap(duelFinisher.inputEnd),true);
     else assert.equal(run.tap(duelFinisher.inputEnd+.01),false);
     run.advance(duelFinisher.hit+.02);
     assert.equal(run.frame().results[duelFinisher.id],pressed ? 'success' : 'miss');
     assert.equal(run.frame().knockout.winner,pressed ? 'guk' : 'opponent');
-    assert.equal(run.frame().knockout.kind === 'soul-drain',outcome==='timeout');
+    assert.equal(run.frame().knockout.kind,pressed ? 'laser' : 'soul-drain');
     if (!pressed) {
       const loss = run.frame();
       assert.equal(loss.gukHP,0);
       assert.ok(loss.opponentHP>0);
       assert.equal(run.tap(duelFinisher.hit+.04),false);
-      assert.equal(boxingDefeatFor(loss).end>boxingDefeat.end,outcome==='timeout');
+      assert.ok(boxingDefeatFor(loss).end>boxingDefeat.end);
     }
-    assert.equal(laserFatality(run.frame()),outcome==='fatality');
+    assert.equal(laserFatality(run.frame()),pressed);
     run.advance(chart.duration);
     assert.equal(run.frame().phase,pressed ? 'complete' : 'defeated');
-    assert.equal(laserFatality(run.frame()),outcome==='fatality');
+    assert.equal(laserFatality(run.frame()),pressed);
   }
 });
 

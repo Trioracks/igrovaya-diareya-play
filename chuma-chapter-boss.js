@@ -534,11 +534,21 @@
   }
 
   function drawHelicopter(boxes,subjects,at,time,damage,body,friendly=false,motion) {
-    const bank=motion?.bank ?? bankAt(time);
+    const idleBank=bankAt(time);
+    const bank=mix(idleBank,motion?.bank ?? idleBank,motion?.blend ?? 1);
     const strafe=motion?.strafe ?? strafeAt(time);
+    const turn=motion?.yaw===undefined ? undefined : mix(strafe,motion.yaw,motion.blend ?? 1);
+    const sideX=turn===undefined ? strafe : Math.sin(turn);
+    const sideZ=turn===undefined ? 1 : Math.cos(turn);
+    const rise={x:bank*sideZ,y:Math.sqrt(1-bank**2),z:turn===undefined ? 0 : -bank*sideX};
+    const mount=(along,up,out)=>turn===undefined ? {x:at.x+out,y:at.y+up,z:at.z+along} : {
+      x:at.x+sideX*along+rise.x*(up+1.32)+sideZ*out,
+      y:at.y-1.32+rise.y*(up+1.32),
+      z:at.z+sideZ*along+rise.z*(up+1.32)-sideX*out,
+    };
     sprite(subjects,body ?? bossAirframe(0),at.x,at.y-1.32,at.z,airframeSize.width,airframeSize.height,
-      {sideX:strafe,sideZ:1,shade:1.26,rise:{x:bank,y:Math.sqrt(1-bank**2),z:0}});
-    const hub=friendly ? {x:at.x-.14,y:at.y+2.34,z:at.z+.75} : airframePoint(at,time,153,-1,motion);
+      {sideX,sideZ,shade:1.26,rise});
+    const hub=friendly ? mount(.75,2.34,-.14) : airframePoint(at,time,153,-1,motion);
     box(boxes,hub.x-.12,hub.y-.23,hub.z-.12,.24,.31,.24,"metal",1.3);
     box(boxes,hub.x-.23,hub.y-.065,hub.z-.23,.46,.12,.46,"cabSteel",1.4);
     const spin=motion?.spin ?? time*26;
@@ -552,7 +562,7 @@
         [b.x-tail*.48,b.y-.02,b.z+straight*.48],[a.x-tail*.12,a.y-.02,a.z+straight*.12]],"dark",1.03);
       beam(boxes,point(a,b,.92),b,.135,"hallPaint",1.35);
     }
-    const tail=friendly ? {x:at.x+.04,y:at.y+1.79,z:at.z-4.03} : airframePoint(at,time,13,13,motion);
+    const tail=friendly ? mount(-4.03,1.79,.04) : airframePoint(at,time,13,13,motion);
     box(boxes,tail.x-.08,tail.y-.10,tail.z-.10,.20,.20,.20,"metal",1.26);
     sprite(subjects,rotorTail(Math.floor(time*43)%4),tail.x+.12,tail.y-.57,tail.z,.96,1.14,
       {sideX:0,sideZ:1,shade:1.20});

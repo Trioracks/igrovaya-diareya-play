@@ -290,7 +290,10 @@ test("the boar's opening shot deals 50, and a return shot unlocks automatic pick
     assert.equal(game.snapshot().chapter.shotgunPicked,true);
     assert.equal(game.snapshot().weapon,"shotgun");
     const events=game.takeEvents();
-    assert.equal(events.filter(event=>event.type==="shotgun-threat").length,1);
+    const blasts=events.filter(event=>event.type==="shotgun-threat");
+    assert.deepEqual(blasts.map(event=>event.dodged),[dodge]);
+    assert.equal(blasts[0].sceneState.id,"F06A");
+    assert.equal(blasts[0].sceneState.boarFireAge,0);
     assert.equal(events.filter(event=>event.type==="shoot" && event.id==="F06A").length,2);
   }
 });
@@ -309,7 +312,7 @@ test("the boar's second shot is fatal about a second later even after dodging", 
     assert.equal(state.failed,true);
     assert.equal(state.chapter.shotgunPicked,false);
     const blasts=game.takeEvents().filter(event=>event.type==="shotgun-threat");
-    assert.deepEqual(blasts.map(event=>event.time),[first.at,second.at]);
+    assert.deepEqual(blasts.map(event=>[event.time,event.dodged]),[[first.at,dodge],[second.at,false]]);
     assert.ok(Math.abs(koba.toMusic(second.at)-koba.toMusic(first.at)-1)<.1);
   }
 });

@@ -104,9 +104,10 @@
       if (event.action === 'box') {
         if (result === 'evaded') return;
         if (event.final) {
-          const fatality = event.fatalityAfter && results[event.fatalityAfter] === 'success';
-          const won = gukHP > 0 && (result === 'success' || options.legacyFatality && fatality);
-          const drained = !won && fatality;
+          const legacyWin = options.legacyFatality && event.legacyFatalityAfter
+            && results[event.legacyFatalityAfter] === 'success';
+          const won = gukHP > 0 && (result === 'success' || legacyWin);
+          const drained = !won && event.fatality;
           if (won) opponentHP = 0;
           else {
             signal.damage = gukHP;
@@ -114,7 +115,7 @@
             if (drained) opponentHP = 18;
           }
           knockout = { winner: won ? 'guk' : 'opponent', event, at: time };
-          if (drained) knockout.kind = 'soul-drain';
+          if (event.fatality) knockout.kind = won ? 'laser' : 'soul-drain';
           if (won) bonusScore += event.score ?? 400;
           return;
         }

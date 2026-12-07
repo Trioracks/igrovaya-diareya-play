@@ -2604,17 +2604,14 @@
     for (const contact of window.Level3Chart.boxingContacts(frame,'efim')) {
       const landed=contact.result==='success';
       const {response}=contact.event;
-      if (response==='sweep-hop' || response==='split-punch') continue;
-      const {eruptions,punisher,fireVents,laserFatality}=window.Level3Chart.duelVolley;
-      if (response==='finish' && laserFatality(frame)) continue;
+      if (response==='sweep-hop' || response==='split-punch' || contact.event.fatality) continue;
+      const {eruptions,punisher,fireVents}=window.Level3Chart.duelVolley;
       const vent=eruptions.indexOf(contact.event);
       const x=response==='duel-body-kick' ? 233
         : response==='duel-parry' || response==='duel-slip' || response==='duel-high-evade' ? 184
         : response==='skull-duck' ? FOREST_BOUT.gukX+11 : response==='jump-kick' ? FOREST_BOUT.efimX-13
         : contact.event===punisher ? 99 : vent>=0 ? landed ? 260 : fireVents[vent]
-        : response==='uppercut' ? 184 : response==='spin-kick' ? DUEL_CORNER.efimX-13
-        : response==='finish' ? (landed ? DUEL_CORNER.efimX-14 : DUEL_CORNER.gukX+11) : landed ? 208 : 154;
-      if (response==='finish' && !landed && frame.results[contact.event.fatalityAfter]==='success') continue;
+        : response==='uppercut' ? 184 : response==='spin-kick' ? DUEL_CORNER.efimX-13 : landed ? 208 : 154;
       settledBlood(ctx,x,194,contact,frame.time,landed ? 1 : -1);
     }
   }
@@ -3127,16 +3124,18 @@
     return pose;
   }
 
+  function efimIsDazed(frame) {
+    return frame.results[window.Level3Chart.duelVolley.spinKick.id]==='success';
+  }
+
   function fatalityAction(frame) {
-    const {duelFinisher:cue}=window.Level3Chart.duelVolley;
-    const {time,results}=frame;
-    const age=time-cue.hit;
-    if (time<cue.start || results[cue.fatalityAfter]!=='success') return null;
-    const fall=clamp(age/.46);
-    return {age,gukSheet:'duel-guk',gukX:DUEL_CORNER.gukX,gukAir:0,gukCel:0,
-      efimX:mix(DAZED_EFIM_X,DUEL_CORNER.efimDownX,smooth(fall)),
-      efimSheet:age<0 ? 'duel-efim-dazed' : 'duel-efim',
-      efimCel:age<0 ? efimDazedCel(time) : fall<1 ? 10 : 11,efimAir:0};
+    const {duelFinisher}=window.Level3Chart.duelVolley;
+    if (frame.time<duelFinisher.start) return null;
+    const dazed=efimIsDazed(frame);
+    return {age:frame.time-duelFinisher.hit,gukSheet:'duel-guk',gukX:DUEL_CORNER.gukX,gukAir:0,gukCel:0,
+      efimX:dazed ? DAZED_EFIM_X : DUEL_CORNER.efimX,
+      efimSheet:dazed ? 'duel-efim-dazed' : 'duel-efim',
+      efimCel:dazed ? efimDazedCel(frame.time) : 0,efimAir:0};
   }
 
   let laserHeatSheet;
@@ -3399,7 +3398,8 @@
     const headHot=headAge>=0 && headBurstAge<0;
     const bodyHot=bodyAge>=0 && bodyBurstAge<0;
     const stagger=pulse(headBurstAge,0,.075,.41);
-    const efimX=DAZED_EFIM_X+6*stagger;
+    const dazed=efimIsDazed(frame);
+    const efimX=mix(dazed ? DAZED_EFIM_X : DUEL_CORNER.efimX,DAZED_EFIM_X,smooth(age/.28))+6*stagger;
     const neck=31;
     const neckY=floor+(neck-102)*efimScale;
     const chestY=floor-58;
@@ -3424,7 +3424,9 @@
     drawClubCel(ctx,stepping ? 'walk' : 'duel-guk-laser',cel,x,floor,{scale:gukScale,facing:stepping ? -1 : 1});
 
     if (headAge<0) {
-      drawClubCel(ctx,'duel-efim-dazed',efimDazedCel(time),efimX,floor,{scale:efimScale,facing:-1});
+      const steady=!dazed && age<.28;
+      drawClubCel(ctx,steady ? 'duel-efim' : 'duel-efim-dazed',steady ? 0 : efimDazedCel(time),
+        efimX,floor,{scale:efimScale,facing:-1});
     } else if (headHot) {
       const progress=clamp(headAge/(cues.headBurst-cues.head));
       const heat=.23+.77*smooth(progress);
@@ -3568,7 +3570,8 @@
     const recoil=smooth(age/cue.cast);
     const gukX=mix(DUEL_CORNER.gukX,188,recoil)+13*caught+Math.sin(age*12)*2*caught*hold;
     const gukY=floor-(42+Math.sin(age*8)*3)*caught*hold;
-    const efimX=mix(DAZED_EFIM_X,310,smooth(age/cue.rise));
+    const dazed=efimIsDazed(frame);
+    const efimX=mix(dazed ? DAZED_EFIM_X : DUEL_CORNER.efimX,310,smooth(age/cue.rise));
     const grip=age>=cue.cast && age<cue.release;
     const handX=efimX-41;
     const handY=floor-76;
@@ -3583,12 +3586,12 @@
     box(ctx,'#111722',0,0,W,H);
     ctx.restore();
 
-    if (age<cue.rise*.18) {
+    if (dazed && age<cue.rise*.18) {
       drawClubCel(ctx,'duel-efim-dazed',efimDazedCel(frame.time),efimX,floor,{scale:efimScale,facing:-1});
     } else {
       const rising=age<cue.rise;
       const laughing=age>=cue.laugh;
-      const efimCel=rising ? 2 : grip ? 9 : laughing ? 3 : 0;
+      const efimCel=rising && dazed ? 2 : grip ? 9 : laughing ? 3 : 0;
       const laughBob=laughing ? Math.max(0,Math.sin((age-cue.laugh)*26))*1.6 : 0;
       drawClubCel(ctx,'duel-efim',efimCel,efimX,floor-laughBob,{scale:efimScale,facing:-1,ground:floor});
     }
@@ -3654,10 +3657,11 @@
       }
       ctx.restore();
     }
+    if (age>=cue.laugh) title(ctx,'FATALITY',192,65,21,'#ff5b4e','#481427');
   }
 
   function forestDuel(ctx,frame) {
-    const {time,section,events,results,inputs}=frame;
+    const {time,section,results}=frame;
     const {duelIntro:{land,round,corners,count,fight},duelVolley:{splitPunch,laserFatality},clubExit}=window.Level3Chart;
     const age=time-section.start;
     if (frame.knockout?.kind==='soul-drain') {
@@ -3687,10 +3691,6 @@
       box(ctx,'#11081b',0,0,W,H);
       ctx.restore();
     }
-    const cue=!scripted && events.find(event=>event.response==='finish' && time>=event.start-.48 && time<event.hit+.72);
-    const beat=cue ? time-cue.hit : -2;
-    const accepted=cue && (inputs[cue.id] ?? (frame.mode==='watch' ? cue.hit-.32 : Infinity))<=time;
-    const result=cue && results[cue.id];
     const knock=frame.knockout;
     const downAge=knock ? time-knock.at : -1;
     const fallProgress=clamp(age/(land-section.start));
@@ -3699,32 +3699,13 @@
     const walk=smooth((landing-.11)/(corners-land-.11));
     const walkFrame=Math.floor(landing*13);
     const walking=landing>=.11 && time<corners;
-    const range=cue ? pulse(beat,-.49,-.045,.39) : 0;
-    const tighten=accepted ? pulse(beat,-.15,-.012,.21) : 0;
-    const impact=beat>=-.045 && beat<.105;
-    let gukX=mix(166,homeGukX,walk)+(nearWall ? 7 : 52)*range+(nearWall ? 4 : 14)*tighten-15*(1-fallProgress);
-    let efimX=mix(242,homeEfimX,walk)-(nearWall ? 7 : 46)*range-(nearWall ? 3 : 8)*tighten;
+    let gukX=mix(166,homeGukX,walk)-15*(1-fallProgress);
+    let efimX=mix(242,homeEfimX,walk);
     let gukCel=floating>3 ? 7 : landing<.11 ? 2 : 0;
-    let efimCel=!cue || beat<-.30 ? (walking && walkFrame%2===0 ? 1 : 0) : 6;
+    let efimCel=walking && walkFrame%2===0 ? 1 : 0;
     let gukAir=floating;
-    let efimAir=cue && beat<.12 ? (accepted ? 40 : 22)*pulse(beat,-.31,-.06,.12) : 0;
+    let efimAir=0;
 
-    if(cue && !knock) {
-      const entering=beat<-.16;
-      if (entering) efimCel=1;
-      if (beat<-.095 && beat>-.25) efimCel=8;
-      if (accepted) {
-        gukCel=beat<-.03 ? 2 : impact ? 5 : beat<.19 ? 1 : 0;
-        if(beat>=.044 && result==='success') {
-          efimCel=beat<.24 ? 7 : 0;
-          efimX+=12*pulse(beat,.035,.15,.37);
-        }
-      }
-      if(result==='miss' && beat>=.026) {
-        gukCel=beat<.21 ? 8 : 0;
-        gukX-=14*pulse(beat,.012,.12,.43);
-      }
-    }
     if (scripted) ({gukX,efimX,gukCel,efimCel,gukAir}=scripted);
     if (scripted?.efimAir!==undefined) efimAir=scripted.efimAir;
     if (volley) {
@@ -3741,23 +3722,16 @@
         ctx.restore();
       }
     }
-    if (knock) {
-      const left=knock.winner==='opponent';
-      const landAt=left ? window.Level3Core.boxingDefeat.landAt : .43;
+    if (knock?.winner==='opponent' && !volley?.juggle) {
+      const landAt=window.Level3Core.boxingDefeat.landAt;
       const stage=downAge<.12 ? 0 : downAge<.26 ? 1 : downAge<landAt ? 2 : 3;
-      if (left && !volley?.juggle) {
-        const swept=knock.event.response==='sweep-hop';
-        const skullHit=knock.event.response==='skull-duck';
-        gukCel=(swept ? [9,10,10,11] : [8,9,10,11])[stage];
-        const struck=swept ? homeEfimX-61 : skullHit ? homeGukX : gukX;
-        gukX=struck-39*smooth((downAge-.02)/(landAt-.02));
-        gukAir=(swept ? 12 : 24)*pulse(downAge,.04,.18,landAt);
-        efimCel=downAge<.12 ? swept ? 5 : skullHit ? 0 : 6 : 0;
-      } else if (!left && !fatality) {
-        efimCel=[7,7,10,11][stage];
-        efimX=mix(efimX,DUEL_CORNER.efimDownX,smooth(downAge/.40));
-        gukCel=downAge<.11 ? 5 : 0;
-      }
+      const swept=knock.event.response==='sweep-hop';
+      const skullHit=knock.event.response==='skull-duck';
+      gukCel=(swept ? [9,10,10,11] : [8,9,10,11])[stage];
+      const struck=swept ? homeEfimX-61 : skullHit ? homeGukX : gukX;
+      gukX=struck-39*smooth((downAge-.02)/(landAt-.02));
+      gukAir=(swept ? 12 : 24)*pulse(downAge,.04,.18,landAt);
+      efimCel=downAge<.12 ? swept ? 5 : skullHit ? 0 : 6 : 0;
     }
     const gukSheet=walking ? 'walk' : !knock && scripted ? scripted.gukSheet : 'duel-guk';
     const gukFrame=walking ? GUK_STREET_WALK[walkFrame%GUK_STREET_WALK.length] : gukCel;
@@ -3765,7 +3739,7 @@
     const showGukContact=splitContact || volley?.bodyKickContact;
     const drawEfim=()=>drawClubCel(ctx,scripted?.efimSheet ?? 'duel-efim',efimCel,efimX,floor-efimAir,
       {ground:floor,scale:efimScale,facing:walking ? 1 : -1,flat:efimCel===11});
-    if (knock && downAge>.38 && !fatality) bloodStain(ctx,knock.winner==='guk' ? efimX+18 : gukX-18,floor,17);
+    if (knock && downAge>.38) bloodStain(ctx,gukX-18,floor,17);
     if (showGukContact) drawEfim();
     if (volley?.greenAge!==undefined && gukCel===3) {
       ctx.save();
@@ -3823,15 +3797,6 @@
     if (spin?.kickContact!==undefined) {
       impactParticles(ctx,311,floor-72,spin.kickContact,true,false,false);
       bloodBurst(ctx,311,floor-72,spin.kickContact,1);
-    }
-    if (cue && result==='miss') {
-      const x=gukX+10, y=122;
-      impactParticles(ctx,x,y,beat,false,false,false);
-      bloodBurst(ctx,x+6,y-5,beat,-1,Boolean(knock));
-    } else if (cue && result==='success') {
-      const x=gukX+34, y=floor-84;
-      if (beat<.27) impactParticles(ctx,x,y,beat,true,cue.final,false);
-      bloodBurst(ctx,x,y,beat,1,cue.final);
     }
     if (time>=round && time<fight) {
       const step=count.findLastIndex(at=>time>=at);
@@ -3925,45 +3890,8 @@
   }
 
   function victory(ctx, frame) {
-    const age=frame.time-frame.section.start;
     const forestAge=frame.time-window.Level3Chart.sections.find(section=>section.id==='efim').start;
-    if (window.Level3Chart.duelVolley.laserFatality(frame)) {
-      forestLaserFinish(ctx,frame,forestAge);
-      return;
-    }
-    const {floor,gukScale,efimScale}=FOREST_BOUT;
-    forestBackdrop(ctx,forestAge);
-    forestDebris(ctx,forestAge);
-    forestGroundBlood(ctx,frame);
-    const {duelFinisher}=window.Level3Chart.duelVolley;
-    if (frame.results[duelFinisher.id]==='success') bloodStain(ctx,DUEL_CORNER.efimDownX+18,floor,17);
-    drawClubCel(ctx,'duel-efim',11,DUEL_CORNER.efimDownX,floor,{scale:efimScale,facing:-1,flat:true});
-    const arrival=smooth(age/.70);
-    const winnerX=mix(DUEL_CORNER.gukX,172,arrival);
-    const front=age>=.65;
-    const trunks=171;
-    ctx.save();
-    if (front) {
-      // The award portrait ends at the trunks. Keep the wide-shot legs on the forest floor.
-      ctx.beginPath();
-      ctx.rect(0,trunks,W,H-trunks);
-      ctx.clip();
-    }
-    const cel=age<.10 || front ? 0 : GUK_STREET_WALK[Math.floor(age*13)%GUK_STREET_WALK.length];
-    drawClubCel(ctx,age<.10 || front ? 'duel-guk' : 'walk',cel,winnerX,floor,{scale:gukScale,facing:front ? 1 : -1});
-    ctx.restore();
-    awardArm(ctx,winnerX,arrival,smooth((age-.70)/.54),{showWinner:front,scale:.63,ground:floor,winnerBottom:trunks});
-    const gold = ["#d99a4e", "#f9cd73", "#ffedb5"];
-    const float = Math.sin(frame.time * 6) * 2;
-    shape(ctx, "#533449", [274, 81 + float, 287, 85 + float, 299, 81 + float, 294, 101 + float, 287, 109 + float, 280, 101 + float]);
-    stroke(ctx, gold[0], [274, 81 + float, 287, 85 + float, 299, 81 + float, 294, 101 + float, 287, 109 + float, 280, 101 + float, 274, 81 + float], 2);
-    oval(ctx, gold[1], 287, 101 + float, 6, 6);
-    starTattoo(ctx, 287, 101 + float, "#985346");
-    for (let i = 0; i < 9; i += 1) {
-      const x = 70 + (i * 43) % 252;
-      const y = 31 + (i * 23 + Math.floor(frame.time * 19)) % 87;
-      box(ctx, gold[i % gold.length], x, y, 2 + i % 2, 1 + i % 2);
-    }
+    forestLaserFinish(ctx,frame,forestAge);
   }
 
   function drawPhoneInterlude(canvas, shot, frame) {
@@ -3972,8 +3900,6 @@
     canvas.height=phone ? 126 : H;
     const ctx=canvas.getContext('2d');
     ctx.imageSmoothingEnabled=false;
-    const {laserFatality}=window.Level3Chart.duelVolley;
-    const revealed=laserFatality(frame);
     const forestAge=frame.time-window.Level3Chart.sections.find(section=>section.id==='efim').start;
     if (phone) {
       ctx.save();
@@ -3983,7 +3909,7 @@
       box(ctx,'#11081b6b',0,0,canvas.width,canvas.height);
       if (frontGuk) {
         const laserSheet=clubSheets['duel-guk-laser'];
-        if (revealed && laserSheet) {
+        if (laserSheet) {
           ctx.drawImage(frontGuk,120,57,120,92,24,34,120,92);
           ctx.drawImage(laserSheet,201,23,18,22,70,6,27,33);
           ctx.drawImage(frontGuk,120,48,46,9,24,25,46,9);
@@ -3999,16 +3925,7 @@
       return;
     }
 
-    if (revealed) {
-      forestLaserFinish(ctx,frame,forestAge,{aftermath:true});
-      return;
-    }
-
-    const {floor,gukScale,efimScale}=FOREST_BOUT;
-    forestBackdrop(ctx,forestAge);
-    forestGroundBlood(ctx,frame);
-    drawClubCel(ctx,'duel-efim',11,DUEL_CORNER.efimDownX,floor,{scale:efimScale,facing:-1,flat:true});
-    drawClubCel(ctx,'duel-guk',0,192,floor,{scale:gukScale});
+    forestLaserFinish(ctx,frame,forestAge,{aftermath:true});
   }
 
   function draw(ctx, frame) {

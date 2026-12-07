@@ -6,6 +6,11 @@
   const EPSILON = 1e-8;
   const SHELL_LIFE = .73;
   const HUD_HEIGHT = 28;
+  const BLAST_SPEED = 32;
+  const FLASH_LIFE = .105;
+  const FLASH = ["....a....","a...b..a.",".a.bbcba.","..bcccb..","abccdcbba","..bcccb..",".a.bbcba.","a...ba.a.","....a...."];
+  const TRACE = [".aaaabbbaaaa.","abbbbbccccbba",".aaaabbbbaaa."];
+  const flashColors = {a:"#e38a35",b:"#ffbe5e",c:"#fff4a8",d:"#fff8d8"};
   const AXES = [0, 1, 2];
   const TRANSPARENT = new Set(["grate", "rail"]);
   const CHIP = [
@@ -283,6 +288,9 @@
     const marks = [];
     const shells = [];
     const airborne = [];
+    const blasts = [];
+    const flash = bitmap(FLASH,flashColors);
+    const trace = bitmap(TRACE,flashColors);
 
     function surfaces(boxes) {
       const faces = walls.slice(), volumes = solids.slice();
@@ -322,25 +330,34 @@
       const up = unit(cross(forward,side));
       if (Math.hypot(...side)<EPSILON) return;
       const serial = event.serial ?? 0, time = event.time ?? 0;
+      const scale=actor.sprayScale ?? 1;
       const spray = [
         [0,0,.19],[-.17,.08,.113],[.17,.10,.138],[-.31,-.082,.071],[.31,-.061,.079],
         [-.08,-.24,.104],[.11,-.23,.085],[-.38,.29,.068],[.41,.24,.065],[-.16,.33,.079],[.20,.32,.073],
       ];
       for (let i=0;i<spray.length;i++) {
         const [u,v,size] = spray[i];
-        const ray = unit(along(along(forward,side,u),up,v+.013*Math.sin(serial+i)));
+        const ray = unit(along(along(forward,side,u*scale),up,v*scale+.013*Math.sin(serial+i)));
         const hit = cast(along(origin,forward,.07),ray,faces,volumes,5.6);
         leaveMark(hit,{
-          image:splash,blood:true,time,width:size,flip:(i+serial)%2===0,
+          image:splash,blood:true,time,width:size*Math.sqrt(scale),flip:(i+serial)%2===0,
           drip:i%3===0 ? .19+(serial+i)%4*.095 : 0,delay:.13+i*.023,
         });
       }
+      if (actor.wallChip) {
+        const exit=unit(along(along(forward,side,serial%2 ? -.43 : .43),up,.22));
+        const hit=cast(along(origin,forward,.07),exit,faces,volumes,3.8);
+        leaveMark(hit,{image:chip,time,width:.15,flip:Boolean(serial%2)});
+      }
+      const closeSpray=scale>1;
+      const start=along(origin,forward,closeSpray ? -.16 : 0);
+      const direction=closeSpray ? along([0,0,0],forward,-.85) : forward;
       for (let i=0;i<24;i++) {
-        const angle = i*2.39996+serial, spread=.42+(i%7)*.183;
-        const travel = along(along(forward,side,Math.cos(angle)*spread),up,Math.sin(angle)*spread);
+        const angle = i*2.39996+serial, spread=(.42+(i%7)*.183)*Math.sqrt(scale);
+        const travel = along(along(direction,side,Math.cos(angle)*spread),up,Math.sin(angle)*spread);
         airborne.push({
-          point:along(origin,side,Math.cos(angle)*.033),velocity:along([0,0,0],travel,i%7===0 ? -.67 : .82+(i%5)*.24),
-          time,life:.17+i%8*.031,width:.019+i%5*.011,flip:i%2===0,
+          point:along(start,side,Math.cos(angle)*.033),velocity:along([0,0,0],travel,i%7===0 ? -.67 : .82+(i%5)*.24),
+          time,life:.17+i%8*.031,width:(.019+i%5*.011)*Math.sqrt(scale),flip:i%2===0,
         });
       }
     }
@@ -371,6 +388,55 @@
       }
     }
 
+    function blast(muzzle,target,boxes,event) {
+      const origin=[muzzle.x,muzzle.y,muzzle.z];
+      const flight=subtract([target.x,target.y,target.z],origin);
+      const forward=unit(flight);
+      const visibleRange=Math.hypot(...flight)-.32;
+      const side=unit(cross([0,1,0],forward));
+      const up=cross(forward,side);
+      const {faces,volumes}=surfaces(boxes);
+      const time=event.time;
+      const spread=[[0,0],[-.17,.063],[.16,.071],[.255,-.043],[.085,-.094],[-.079,.106],[-.27,-.052],[-.075,-.11]];
+      const paths=spread.map(([x,y],index)=>{
+        const direction=unit(along(along(forward,side,x),up,y));
+        const hit=cast(origin,direction,faces,volumes,12);
+        leaveMark(hit,{
+          image:pellet,time:time+(hit?.depth ?? 0)/BLAST_SPEED,width:.10+index%3*.013,flip:index%2===0,
+        });
+        return {direction,depth:Math.min(visibleRange,hit?.depth ?? 12)};
+      });
+      blasts.push({origin,forward,time,paths});
+    }
+
+    function drawBlasts(drawn,eye,time) {
+      for (let i=blasts.length-1;i>=0;i--) {
+        const {origin,forward,time:start,paths}=blasts[i];
+        const age=time-start;
+        if (age<0) continue;
+        if (age>.40) {
+          blasts.splice(i,1);
+          continue;
+        }
+        if (age<FLASH_LIFE) {
+          const size=.49-.23*age/FLASH_LIFE;
+          const [x,y,z]=along(origin,forward,.13);
+          drawn.push({x,y:y-size/2,z,width:size,height:size,image:flash,shade:1.65});
+        }
+        const head=.26+age*BLAST_SPEED;
+        for (const {direction,depth} of paths) {
+          const tail=Math.max(.10,head-.71), end=Math.min(depth,head);
+          if (end-tail<.035) continue;
+          const center=along(origin,direction,(tail+end)/2);
+          const up=unit(cross(direction,subtract(eye,center)));
+          const height=.017;
+          const [x,y,z]=along(center,up,-height/2);
+          drawn.push({x,y,z,width:end-tail,height,image:trace,shade:1.55,
+            sideX:direction[0],sideY:direction[1],sideZ:direction[2],rise:{x:up[0],y:up[1],z:up[2]}});
+        }
+      }
+    }
+
     function subjects(camera,time,drawn,boxes=[]) {
       const eye = [camera.x,camera.y,camera.z], frames = new Map();
       for (const box of boxes) {
@@ -395,6 +461,7 @@
           }
         }
       }
+      drawBlasts(drawn,eye,time);
       for (let i=airborne.length-1;i>=0;i--) {
         const particle = airborne[i], age = time-particle.time;
         if (age<0) continue;
@@ -437,9 +504,10 @@
       marks.length = 0;
       shells.length = 0;
       airborne.length = 0;
+      blasts.length = 0;
     }
 
-    return { shot, subjects, drawShells, groundBelow, reset };
+    return { shot, blast, subjects, drawShells, groundBelow, reset };
   }
 
   globalThis.ChumaShotEffects = { create };
