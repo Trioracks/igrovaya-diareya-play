@@ -92,11 +92,19 @@
       }
     }
 
-    async function prepare(voice) {
+    async function loadVoice(voice, decoder) {
       const response = await root.fetch(assetUrl(voice.clip));
-      if (!response.ok) return;
-      const decoded = await context.decodeAudioData(await response.arrayBuffer());
-      voice.buffer = voice.clip.trimLoop ? activeToneLoop(context, decoded) : decoded;
+      if (!response.ok) throw new Error("Unable to load " + voice.clip.file);
+      const decoded = await decoder.decodeAudioData(await response.arrayBuffer());
+      voice.buffer = voice.clip.trimLoop ? activeToneLoop(decoder, decoded) : decoded;
+    }
+
+    async function prepare() {
+      if (root.location.protocol === "file:") return;
+      const OfflineContext = root.OfflineAudioContext || root.webkitOfflineAudioContext;
+      if (!OfflineContext) return;
+      const decoder = new OfflineContext(1, 1, 44100);
+      await Promise.all(voices.map(voice => loadVoice(voice, decoder)));
     }
 
     function buildGraph(voice) {
@@ -134,7 +142,7 @@
       }
       for (const voice of voices) {
         if (!voice.buffer && !voice.loading) {
-          voice.loading = prepare(voice).catch(() => {}).finally(() => { voice.loading = null; });
+          voice.loading = loadVoice(voice, context).catch(() => {}).finally(() => { voice.loading = null; });
         }
       }
     }
@@ -223,7 +231,7 @@
       }
     }
 
-    return { resume, pause, update, shatter };
+    return { prepare, resume, pause, update, shatter };
   }
 
   root.ChumaStreetAudio = { create };

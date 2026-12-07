@@ -524,7 +524,7 @@
     });
 
     return {
-      prepareBoot, startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare, setMenuVolume,
+      prepareBoot, prepareScene, startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare, setMenuVolume,
       cancelBoot() {
         cancelAnimationFrame(frame);
         bootActive = false;

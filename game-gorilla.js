@@ -24,6 +24,68 @@
     return t - scene.chaos - 2 * Math.min(1.25, Math.max(0, t - scene.rewind));
   }
 
+  const crowdCount = 9;
+  const crowdLoop = 462;
+
+  function runnerAt(time, scene, id) {
+    const clock = decorTime(time, scene) - ((scene.police?.cut ?? scene.courthouse.clear) - scene.chaos);
+    const speed = 77 + id % 4 * 19;
+    const travel = (clock - id * .12) * speed;
+    if (travel < 0) return null;
+    const facing = id % 3 === 0 ? 1 : -1;
+    const lane = 146 + id % 3 * 7;
+    const distance = mod(travel, crowdLoop);
+    const x = (facing > 0 ? -39 : 423) + facing * distance;
+    return { x, y: lane, lane, clock, facing, speed, lap: floor(travel / crowdLoop), lapAge: distance / speed };
+  }
+
+  function createCrowd(scene, boundsAt) {
+    const open = scene.fracture.openAt ?? scene.fracture.start;
+    const steps = Math.ceil((scene.finish - open) * 120);
+    const falls = Array.from({ length: crowdCount }, (_, id) => {
+      const byLap = new Map();
+      let previous;
+      for (let tick = 0; tick <= steps; tick++) {
+        const time = Math.min(scene.finish, open + tick / 120);
+        const runner = runnerAt(time, scene, id);
+        if (!runner) continue;
+        const { x, lane, lap } = runner;
+        const [left, right] = boundsAt(time, lane);
+        const fraction = (x - left) / (right - left);
+        if (fraction >= 0 && fraction <= 1 && !byLap.has(lap)) {
+          let entry = previous;
+          if (entry?.lap !== lap) {
+            const first = Math.max(open, time - runner.lapAge);
+            const firstX = x - runner.facing * runner.speed * (time - first);
+            const [firstLeft, firstRight] = boundsAt(first, lane);
+            entry = { time: first, fraction: (firstX - firstLeft) / (firstRight - firstLeft) };
+          }
+          const edge = clamp(entry.fraction);
+          const crossing = entry.fraction === edge ? entry.time
+            : mix(entry.time, time, (edge - entry.fraction) / (fraction - entry.fraction));
+          byLap.set(lap, { time: crossing, fraction: edge });
+        }
+        previous = { time, lap, fraction };
+      }
+      return byLap;
+    });
+
+    return (time, id) => {
+      const worldTime = Math.min(time, scene.finish);
+      const runner = runnerAt(worldTime, scene, id);
+      if (!runner) return null;
+      const fall = falls[id].get(runner.lap);
+      const drop = time - (fall?.time ?? Infinity);
+      if (drop < 0) return time < scene.finish ? runner : null;
+      if (drop >= .67) return null;
+      const { lane } = runner;
+      const [left, right] = boundsAt(worldTime, lane);
+      const inward = fall.fraction < .5 ? .62 : .38;
+      const fraction = mix(fall.fraction, inward, 1 - (1 - clamp(drop / .28)) ** 2);
+      return { ...runner, x: mix(left, right, fraction), y: lane + 9 * drop + 240 * drop ** 2, drop };
+    };
+  }
+
   function gorillaAt(t, scene) {
     const rise = phase(t, scene.chaos, scene.chaos + .82);
     const close = phase(t, scene.close - .48, scene.close + .15);
@@ -260,8 +322,9 @@
       if(quiet>0)rect(0,0,384,146,"rgba(35,34,51,"+quiet*.28+")");
       ctx.restore();
     }
-    function crowdFigure(x, y, clock, id, facing) {
-      const stride = sin(clock * 33 + id);
+    function crowdFigure({ x, y, clock, facing, drop }, id) {
+      const falling = drop !== undefined;
+      const stride = falling ? 0 : sin(clock * 33 + id);
       const lift = Math.abs(stride) * 2;
       const coat = ["#6e5362", "#665e73", "#615a54", "#775c54"][id % 4];
       ctx.save();
@@ -271,24 +334,46 @@
       rect(0, -16, 5, 5, "#b79076");
       rect(4, -15, 2, 1, "#d5a78b");
       polygon([[-3,-12],[4,-12],[2,-6],[-5,-6]], coat);
-      line(-1,-10,5+stride*3,-14,2,coat);
-      line(5+stride*3,-14,8+stride*3,-16,2,"#b79076");
-      line(-2,-7,4+stride*4,-1-lift,2,"#423c49");
-      line(-3,-7,-3-stride*5,-1,2,"#494050");
+      if (falling) {
+        const raise = clamp((drop + .025) / .10);
+        const sway = sin(drop * 23 + id) * 2;
+        line(-3, -11, -7, -13 - raise * 4, 2, coat);
+        line(-7, -13 - raise * 4, -7 - sway, -15 - raise * 8, 2, "#c79f81");
+        line(3, -11, 6, -13 - raise * 5, 2, coat);
+        line(6, -13 - raise * 5, 7 + sway, -16 - raise * 8, 2, "#d5a78b");
+        line(-2, -7, 2 + sway, -3, 2, "#423c49");
+        line(2 + sway, -3, 1 + sway, 0, 2, "#423c49");
+        line(-4, -7, -5 - sway, -2, 2, "#494050");
+      } else {
+        line(-1,-10,5+stride*3,-14,2,coat);
+        line(5+stride*3,-14,8+stride*3,-16,2,"#b79076");
+        line(-2,-7,4+stride*4,-1-lift,2,"#423c49");
+        line(-3,-7,-3-stride*5,-1,2,"#494050");
+      }
       ctx.restore();
     }
-    function panickedRunners(state, chart) {
-      const { time } = state;
-      const scene = chart.ending;
-      const clock = decorTime(time, scene) - ((scene.police?.cut ?? scene.courthouse.clear) - scene.chaos);
-      if (time >= scene.finish) return;
-      for (let i = 0; i < 9; i++) {
-        const facing = i % 3 === 0 ? 1 : -1;
-        const delay = i * .12;
-        if (clock < delay) continue;
-        const travelled = mod((clock - delay) * (77 + i % 4 * 19), 462);
-        const rawX = facing > 0 ? -39 + travelled : 423 - travelled;
-        if (rawX > -20 && rawX < 403) crowdFigure(rawX, 146 + i % 3 * 7, clock, i, facing);
+    const crowds = new WeakMap();
+    function crowdFrame(state, chart, boundsAt) {
+      let runner = crowds.get(chart);
+      if (!runner) {
+        runner = createCrowd(chart.ending, boundsAt);
+        crowds.set(chart, runner);
+      }
+      return Array.from({ length: crowdCount }, (_, id) => runner(state.time, id));
+    }
+
+    function drawCrowd(people, falling) {
+      for (const [id, pose] of people.entries()) {
+        if (!pose || pose.x <= -20 || pose.x >= 403 ||
+            falling !== (pose.drop !== undefined)) continue;
+        if (falling) {
+          ctx.save();
+          ctx.globalAlpha *= 1 - .50 * clamp(pose.drop / .55);
+          crowdFigure(pose, id);
+          ctx.restore();
+        } else {
+          crowdFigure(pose, id);
+        }
       }
     }
 
@@ -738,7 +823,7 @@
         }
       }
     }
-    return {distant,streetBackdrop,actors,courthouseAttack,panickedRunners,policeAction,heroWeapons};
+    return {distant,streetBackdrop,actors,courthouseAttack,crowdFrame,drawCrowd,policeAction,heroWeapons};
   }
-  root.GorillaFinale = {create,imageFiles};
+  root.GorillaFinale = {create,imageFiles,createCrowd};
 })(globalThis);

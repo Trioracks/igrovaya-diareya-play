@@ -27,7 +27,7 @@
     'duel-body-kick': 'УДАР В КОРПУС', 'duel-high-evade': 'НЫРОК',
   };
   const OPPONENTS = { bulldog: 'БУЛЬДОГ', doberman: 'ДОБЕРМАН', efim: 'ЕФИМ' };
-  const TITLE_END = 2.50;
+  const TITLE_DURATION = 2500;
   const panels = ['launch-panel', 'pause-panel', 'defeat-panel', 'result-panel', 'chapter-four-interlude'];
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
   const points = score => `${campaignFlow?.score?.(3, score) ?? score}`.padStart(4, '0');
@@ -109,7 +109,7 @@
   }
 
   function showStageTitle(frame) {
-    const visible = frame.time < TITLE_END && ['loading', 'waiting', 'running', 'paused', 'review'].includes(state);
+    const visible = state === 'title' || (state === 'review' && frame.time * 1000 < TITLE_DURATION);
     elements['stage-title'].hidden = !visible;
     return visible;
   }
@@ -470,10 +470,19 @@
     elements.error.hidden = true;
     audio.reset(run.frame().time);
     lastWall = 0;
-    panel('waiting');
+    const atStart = run.frame().time === 0;
+    panel(atStart ? 'title' : 'waiting');
     paint(run.frame(), false);
     try {
-      await Promise.all([audio.unlock(), track.play()]);
+      const audioReady = audio.unlock();
+      if (atStart) {
+        const title = new Promise(resolve => setTimeout(resolve, TITLE_DURATION));
+        await Promise.all([title, audioReady]);
+        panel('waiting');
+      } else {
+        await audioReady;
+      }
+      await track.play();
       if (campaign && mode === 'play' && !campaignStarted) {
         campaignEvent('stage3_start');
         campaignStarted = true;

@@ -681,7 +681,7 @@
       }
     }
 
-    function floor(chart, time, actorX, { country = false, crossing = false } = {}) {
+    function floor(chart, time, actorX, { country = false, crossing = false, drawInCuts } = {}) {
       const distance = time * SPEED;
       const edgeMargin = 100;
       const roadBack = -36;
@@ -772,6 +772,8 @@
         ctx.restore();
       }
 
+      // Falling figures sit above the pit background and behind the real pavement edges.
+      drawInCuts?.();
       ctx.save();
       if (cuts.length) {
         ctx.beginPath();
@@ -1908,8 +1910,18 @@
         courtyard(worldTime, actorX, chart);
         gorilla.streetBackdrop(worldState, chart, actorX);
         square.lamps(worldTime, ending, actorX);
-        floor(chart, worldTime, actorX);
-        gorilla.panickedRunners(worldState, chart);
+        const people = gorilla.crowdFrame(state, chart, (at, lane) => {
+          const camera = root.RunnerFinale.cameraXAt(at, ending);
+          return [ending.fracture.start, ending.fracture.end].map(mark => {
+            const x = camera + (mark - at) * SPEED;
+            const y = streetHeight(chart.terrain, mark);
+            const [rearX, rearY] = projectDeck(x, y + 2, -36);
+            const [frontX, frontY] = projectDeck(x, y, 14);
+            return rearX + (frontX - rearX) * (lane - rearY) / (frontY - rearY);
+          });
+        });
+        floor(chart, worldTime, actorX, { drawInCuts: () => gorilla.drawCrowd(people, true) });
+        gorilla.drawCrowd(people, false);
         gorilla.actors(worldState, chart, actorX, streetFighter, barricade);
         gorilla.policeAction(state, chart, actorX);
         if (endingFrame) finale.sign(endingFrame, chart);

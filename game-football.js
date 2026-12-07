@@ -16,6 +16,25 @@
   const keeperImpact = .235;
   const netImpact = .35;
   const ballExit = .485;
+  const slideLead = .39;
+  const poweredTackle = cue.tackles[2];
+  const burnPhases = [
+    [.155, "burning"], [.305, "charred"], [.46, "scorched"], [.615, "exposed"],
+    [.76, "bones"], [.865, "cracking"], [.94, "fragments"], [1, "dust"],
+  ];
+
+  function tackleFrame(slide, actorX, time) {
+    const age = time - (slide.time - slideLead);
+    const powered = slide.time === poweredTackle;
+    const windup = ease((age + .40) / .40);
+    const lunge = clamp(age / slideLead);
+    const offset = powered ? 31 * windup * (1 - lunge ** 2) : 0;
+    return {
+      x: actorX + objectDistance(slide, time) + offset,
+      age,
+      charged: powered && age >= 0 && age < slideLead + .15,
+    };
+  }
 
   function cameraAt(time) {
     const brake = cue.tackle - .18;
@@ -47,7 +66,12 @@
     const netX = pitchX(goalX + 32, 144);
     const keeperX = pitchX(goalX + 16, 161);
     const diving = ease((age - .055) / (keeperImpact - .055));
-    const keeperBurn = age >= keeperImpact;
+    const burnAge = age - keeperImpact;
+    const keeperBurn = burnAge >= 0;
+    // Leave the settled pile on screen even after the late shot.
+    const burnDuration = Math.min(2.18, cue.end - strike - keeperImpact - .24);
+    const burnProgress = clamp(burnAge / burnDuration);
+    const remains = keeperBurn ? burnPhases.find(([end]) => burnProgress < end)?.[1] ?? "ash" : "none";
     const knockback = ease((age - keeperImpact) / .24);
     const netRip = age - netImpact;
     const goal = netRip >= 0;
@@ -85,7 +109,7 @@
       keeperX: keeperX - diving * 11 + knockback * 13,
       keeperFeet: 161 - diving * 10 + knockback * 20,
       keeperPose: keeperBurn ? 2 : age >= .055 ? 1 : 0,
-      keeperBurn,
+      remains, burnAge, burnProgress, cheer: goal,
       kick: age >= -.055 && age < .155 && (clear || time >= lateKick - .055),
       idle: time >= cue.whistle,
       card: time >= cue.whistle,
@@ -134,14 +158,51 @@
       rect(x + 24, y + 9, 2, 2, "#a2a481"); rect(x + 24, y + 14, 2, 2, "#a2a481");
       rect(x + 5, y + 21, 18, 1, "#be7174"); rect(x + 28, y + 21, 18, 1, "#7297a6");
     }
+    function raisedHands() {
+      const { width, height } = art.footballStand;
+      const canvas = () => Object.assign(document.createElement("canvas"), { width, height });
+      const stand = canvas().getContext("2d", { willReadFrequently: true });
+      stand.drawImage(art.footballStand, 0, 0);
+      const pixels = stand.getImageData(0, 0, width, height).data;
+      const color = (x, y) => {
+        const offset = (y * width + x) * 4;
+        return pixels[offset] * 65536 + pixels[offset + 1] * 256 + pixels[offset + 2];
+      };
+      const skinTones = new Set([0xc4aa8f, 0xaca194, 0x9a8c83, 0x7c777f, 0xb09b89]);
+      const spectators = [];
+      for (const y of [61, 66, 71, 80, 85, 90]) {
+        for (let x = 1; x < width - 2; x++) {
+          const skin = color(x, y);
+          if (!skinTones.has(skin) || color(x - 1, y) === skin) continue;
+          spectators.push({ x, y, skin, sleeve: color(x, y + 3) });
+        }
+      }
+      const css = value => "#" + value.toString(16).padStart(6, "0");
+      return [0, 1, 2, 1].map((pose, phase) => {
+        const layer = canvas().getContext("2d");
+        for (const { x, y, skin, sleeve } of spectators) {
+          const armTop = y - 2 - (x + y + pose) % 2;
+          const outward = (x + phase) % 3 === 0;
+          layer.fillStyle = css(sleeve === 0x283749 ? 0x768495 : sleeve);
+          layer.fillRect(x - 1, armTop + 1, 1, y - armTop + 1);
+          layer.fillRect(x + 2, armTop + 1, 1, y - armTop + 1);
+          layer.fillStyle = css(skin);
+          layer.fillRect(x - 1 - Number(outward), armTop, 1, 1);
+          layer.fillRect(x + 2 + Number(outward), armTop, 1, 1);
+        }
+        return layer.canvas;
+      });
+    }
+    const crowdPoses = raisedHands();
     function supporters(frame, time) {
       const scroll = Math.floor(frame.camera * .24);
-      const celebration = ease(frame.netRip / .14);
+      const celebration = frame.cheer ? 1 : 0;
+      if (frame.cheer) ctx.drawImage(crowdPoses[Math.floor(frame.netRip * 9) % crowdPoses.length], -scroll, 0);
       for (const [i, homeX] of [31, 139, 322, 475].entries()) {
         const x = homeX - scroll;
         const beat = Math.floor(time * 6 + i) % 4;
         const lean = [0, 1, 1, -1][beat];
-        const tipY = 73 - Math.round(celebration * (3 + beat));
+        const tipY = 73 - celebration * (9 + beat);
         line(x, 87, x + lean - 1, tipY, "#afae9d");
         poly([[x+lean,tipY],[x+lean+5,tipY-2],[x+lean+9,tipY-1],[x+lean+15,tipY-2+lean],
           [x+lean+13,tipY+4+lean],[x+lean+7,tipY+5],[x+lean+2,tipY+4],[x+lean,tipY+5]], i % 2 ? "#43677c" : "#964655");
@@ -245,14 +306,161 @@
     function shadow(x, y, w) {
       rect(x - w / 2, y - 1, w, 2, "#355549");
     }
+    function ashes(x, ground, burnProgress) {
+      const crumble = ease((burnProgress - .68) / .32);
+      if (!crumble) return;
+      const w = 17 * crumble;
+      poly([[x-w-3,ground],[x-w*.72,ground-2],[x-w*.34,ground-5*crumble],
+        [x+w*.14,ground-8*crumble],[x+w*.45,ground-4*crumble],[x+w+2,ground-1]], "#33343b");
+      poly([[x-w*.78,ground-1],[x-w*.33,ground-4*crumble],[x+w*.14,ground-7*crumble],
+        [x+w*.45,ground-3*crumble],[x+w*.63,ground-1]], "#727178");
+      for (let i = 0; i < 12; i++) {
+        const dx = ((i * 13) % 31 - 15) * crumble;
+        const y = ground - crumble * (1 + (i * 7) % 4);
+        rect(x + dx, y, i % 3 ? 1 : 2, 1, i % 2 ? "#929098" : "#50515b");
+      }
+    }
+    function skeleton(x, ground, cracking = false) {
+      const collapse = cracking ? .67 : 0;
+      const bone = "#d8d1b3", light = "#f4e3b8", shade = "#92928a";
+      const headX = x - 15 + 3 * collapse;
+      const shoulderY = ground - mix(8, 3, collapse);
+      const skullY = shoulderY - mix(5, 1, collapse);
+      poly([[headX-5,skullY+2],[headX-3,skullY],[headX+1,skullY],[headX+4,skullY+3],
+        [headX+3,skullY+6],[headX,skullY+6],[headX-1,skullY+8],[headX-4,skullY+7]], bone);
+      rect(headX - 3, skullY + 2, 4, 1, light);
+      rect(headX - 3, skullY + 4, 2, 2, "#343740");
+      rect(headX - 5, skullY + 6, 3, 1, shade);
+      const breakWidth = cracking ? 2 : 0;
+      line(headX + 3, shoulderY, x - breakWidth, ground - 5, shade, 2);
+      line(x + breakWidth, ground - 5 + breakWidth, x + 8, ground - 3, shade, 2);
+      for (let i = 0; i < 4; i++) {
+        if (cracking && i === 2) continue;
+        const ribX = x - 8 + i * 3;
+        const ribY = shoulderY + i * .8;
+        line(ribX, ribY - 2 + collapse, ribX + 3, ribY + 3, bone);
+        rect(ribX + 1, ribY - 1 + collapse, 1, 2, light);
+      }
+      rect(x + 4, ground - 5, 6, 4, bone);
+      line(x + 7, ground - 3, x + 17, ground - mix(7, 2, collapse), shade, 2);
+      line(x + 17, ground - mix(7, 2, collapse), x + 25 - 8 * collapse, ground - 3, bone);
+      line(x + 8, ground - 2, x + 17, ground - 1, light);
+      line(x + 17, ground - 1, x + 23 - 5 * collapse, ground - 2, bone);
+      line(x - 8, shoulderY, x - 15, ground - 2, shade, 2);
+      line(x - 15, ground - 2, x - 23 + 6 * collapse, ground - 4, light);
+    }
+    function burnedBody(x, ground, remains) {
+      if (remains === "exposed") {
+        skeleton(x, ground);
+        poly([[x-12,ground-11],[x-8,ground-12],[x-4,ground-9],[x-7,ground-6],[x-12,ground-7]], "#733b37");
+        line(x - 10, ground - 10, x - 7, ground - 8, "#b56856");
+        poly([[x+2,ground-6],[x+8,ground-7],[x+13,ground-5],[x+9,ground-2],[x+3,ground-2]], "#88473f");
+        line(x + 5, ground - 5, x + 10, ground - 5, "#bb7057");
+        rect(x + 18, ground - 4, 3, 2, "#7b5145");
+        rect(x - 18, ground - 12, 2, 1, "#915646");
+        return;
+      }
+      const scorched = remains === "scorched";
+      const shadow = "#392a2d";
+      const skin = scorched ? "#875345" : "#805f4d";
+      const light = scorched ? "#b7775a" : "#a78061";
+      const headY = ground - 16;
+      poly([[x-21,headY+1],[x-17,headY-1],[x-12,headY+1],[x-10,headY+5],
+        [x-12,headY+8],[x-17,headY+8],[x-20,headY+6]], shadow);
+      poly([[x-20,headY+2],[x-16,headY],[x-12,headY+2],[x-12,headY+6],[x-16,headY+7],[x-19,headY+5]], skin);
+      rect(x - 19, headY + 2, 4, 1, light);
+      rect(x - 19, headY + 4, 2, 1, "#3d302f");
+      poly([[x-14,ground-10],[x-9,ground-15],[x+1,ground-12],[x+9,ground-8],
+        [x+18,ground-10],[x+20,ground-7],[x+25,ground-5],[x+26,ground-2],
+        [x+17,ground-1],[x+9,ground-3],[x+3,ground-4],[x-7,ground-5]], shadow);
+      poly([[x-12,ground-10],[x-8,ground-14],[x+1,ground-11],[x+8,ground-7],
+        [x+8,ground-5],[x+1,ground-5],[x-8,ground-7]], skin);
+      line(x - 8, ground - 13, x + 2, ground - 10, light);
+      line(x + 8, ground - 7, x + 17, ground - 8, skin, 3);
+      line(x + 17, ground - 8, x + 23, ground - 4, skin, 2);
+      line(x + 8, ground - 4, x + 23, ground - 2, light, 2);
+      line(x - 7, ground - 10, x - 15, ground - 4, shadow, 3);
+      line(x - 15, ground - 4, x - 23, ground - 5, skin, 2);
+      rect(x - 25, ground - 6, 3, 2, light);
+      if (scorched) {
+        poly([[x-10,ground-12],[x-5,ground-13],[x,ground-10],[x-1,ground-7],
+          [x-7,ground-8]], "#8c3d37");
+        line(x - 8, ground - 11, x - 3, ground - 9, "#c56752");
+        line(x + 9, ground - 7, x + 15, ground - 8, "#a75448", 2);
+        line(x - 14, ground - 6, x - 10, ground - 9, "#9d473b");
+        rect(x - 15, headY + 1, 3, 2, "#6b3531");
+      } else {
+        rect(x - 4, ground - 11, 3, 1, "#be6948");
+        rect(x + 14, ground - 6, 2, 1, "#b56044");
+      }
+    }
+    function boneFragments(x, ground, dusty) {
+      if (!dusty) {
+        poly([[x-15,ground-6],[x-11,ground-7],[x-8,ground-5],[x-10,ground-3],[x-14,ground-3]], "#c7c0a3");
+        rect(x - 14, ground - 5, 2, 1, "#45434a");
+        line(x - 4, ground - 7, x - 1, ground - 5, "#d3caac");
+        line(x + 3, ground - 5, x + 7, ground - 6, "#b2ac98");
+        line(x + 10, ground - 2, x + 16, ground - 4, "#d2c4a5");
+        rect(x + 4, ground - 3, 3, 1, "#d8c5a5");
+      } else {
+        rect(x - 10, ground - 4, 2, 1, "#aba294");
+        rect(x + 4, ground - 5, 2, 1, "#b8ab94");
+        rect(x + 12, ground - 3, 2, 1, "#a29b90");
+      }
+    }
     function keeper(frame, time) {
       const x = frame.keeperX;
       if (x > 407) return;
       const feet = frame.keeperFeet;
-      shadow(x, 161, frame.keeperPose === 0 ? 21 : 29);
-      person(2, frame.keeperPose, x, feet);
-      if (!frame.keeperBurn) return;
+      const { remains, burnAge, burnProgress } = frame;
+      const ground = feet - 6;
+      shadow(x, remains === "none" ? 161 : ground, frame.keeperPose === 0 ? 21 : 36);
+      if (remains === "none") {
+        person(2, frame.keeperPose, x, feet);
+        return;
+      }
+      ashes(x, ground, burnProgress);
+      if (remains === "burning") {
+        const uncover = ease((burnProgress - .10) / .055);
+        ctx.save();
+        ctx.globalAlpha = 1 - uncover;
+        person(2, frame.keeperPose, x, feet);
+        ctx.globalAlpha = uncover;
+        burnedBody(x, ground, "charred");
+        ctx.restore();
+      } else if (remains === "charred" || remains === "scorched" || remains === "exposed") {
+        burnedBody(x, ground, remains);
+      } else if (remains === "bones" || remains === "cracking") {
+        skeleton(x, ground, remains === "cracking");
+      } else if (remains === "fragments" || remains === "dust") {
+        boneFragments(x, ground, remains === "dust");
+      }
       const heat = Math.floor(time * 17);
+      if (burnProgress > .72 && burnProgress < 1) {
+        const drift = (burnProgress - .72) / .28;
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 6; i++) {
+            const float = (i * 3 + heat) % 8;
+            const dx = (12 + i * 2) * (1 - drift * .52);
+            rect(x + side * dx, ground - 2 - float * Math.sin(Math.PI * drift),
+              1, 1, i % 2 ? "#c4ab93" : "#787382");
+          }
+        }
+      }
+      if (burnProgress > .15) {
+        const smoke = 1 - ease((burnAge - 1.45) / .95);
+        ctx.save();
+        ctx.globalAlpha = smoke * .63;
+        for (let i = 0; i < 9; i++) {
+          const rise = (heat + i * 7) % 23;
+          rect(x - 8 + i * 2 + Math.floor(rise * .3), ground - 4 - rise, 2 + (rise > 10), 1,
+            rise < 5 ? "#aa6750" : "#a8a0a4");
+        }
+        ctx.restore();
+      }
+      if (burnProgress > .59) return;
+      ctx.save();
+      ctx.globalAlpha = 1 - ease((burnProgress - .14) / .45);
       for (let i = 0; i < 5; i++) {
         const base = x - 15 + i * 6, y = feet - 21 + i * 2;
         const h = 6 + (heat + i * 5) % 8;
@@ -261,14 +469,40 @@
         const rise = (heat + i * 3) % 17;
         rect(base + (rise % 5) - 2, y - 10 - rise, 1, 2, rise < 6 ? "#fff0a0" : "#cc583a");
       }
-      if (frame.age - keeperImpact < .13) {
-        const p = (frame.age - keeperImpact) / .13;
+      ctx.restore();
+      if (burnAge < .13) {
+        const p = burnAge / .13;
         rect(x - 21 - p * 15, feet - 16 + Math.sin(p * 4) * 5, 6, 2, "#ffd386");
         rect(x + 5 + p * 12, feet - 25 - p * 7, 5, 2, "#fff0a0");
       }
     }
+    function tornTurf(slide, camera, time) {
+      const start = slide.time - slideLead;
+      const end = Math.min(time, slide.time + .14);
+      let last;
+      for (let i = 0; i <= 23; i++) {
+        const at = start + i * .022;
+        if (at > end) break;
+        const boot = tackleFrame(slide, actorAt(at), at).x - 16;
+        const x = boot + cameraAt(at) - camera;
+        const y = GROUND + 1 + (i * 5 % 3);
+        if (last) {
+          line(last.x, last.y, x, y, "#2a3831", 3);
+          line(last.x, last.y - 1, x, y - 1, i % 3 ? "#805e49" : "#af8660", 2);
+        }
+        rect(x + i % 3, y + 3 + i % 2, 2, 1, "#334938");
+        rect(x - i % 5, y - 3 - i % 4, 2, 1, i % 2 ? "#8f754f" : "#6f8d54");
+        const age = time - at;
+        if (age < .31 && i % 2) {
+          const lift = age * (30 + i % 5 * 6) - 85 * age ** 2;
+          rect(x + age * (14 + i % 4 * 8), y - 4 - lift, 2 + i % 3, 1,
+            i % 3 ? "#ac925c" : "#81ce8b");
+        }
+        last = { x, y };
+      }
+    }
     function defender(slide, actorX, time, terrain) {
-      const x = actorX + objectDistance(slide, time);
+      const { x, age, charged } = tackleFrame(slide, actorX, time);
       if (x < -35 || x > 411) return;
       if (slide.id === "football-slide") {
         const y = objectHeight(slide, time, terrain);
@@ -285,10 +519,17 @@
         return;
       }
       shadow(x, GROUND, 22);
-      const age = time - (slide.time - .39);
       if (age < 0) person(0, Math.floor((time + slide.time) * 12) % 6, x, GROUND);
       else {
         person(3, Math.min(2, Math.floor(age * 8)), x + 6, GROUND + 1);
+        if (charged) {
+          const y = GROUND + 1, flicker = Math.floor(time * 39) % 3;
+          poly([[x-22-flicker,y],[x-14,y-6],[x+3,y-11],[x+7,y-8],[x-3,y-3],[x-14,y+1]], "#328b8e");
+          line(x - 18, y - 2, x + 3, y - 9, "#91f3d9", 2);
+          line(x - 16, y - 2, x - 6, y - 6, "#fff5c3", 2);
+          rect(x + 5 + flicker * 4, y - 7, 4, 1, "#8debd9");
+          rect(x - 29 - flicker, y + 1, 4, 1, "#7cd2bc");
+        }
         for (let i = 0; i < 4; i++) {
           const dx = (i * 7 + Math.floor(time * 62)) % 24;
           rect(x + 18 + dx, GROUND - Math.sin(Math.PI * dx / 24) * (3 + i), 2, 1, "#b4ab73");
@@ -336,7 +577,9 @@
       goal(frame.goalX, 1, frame.netRip);
       keeper(frame, time);
       for (const object of chart.objects) {
-        if (object.look === "football") defender(object, frame.actorX, time, chart.terrain);
+        if (object.look !== "football") continue;
+        if (object.time === poweredTackle) tornTurf(object, frame.camera, time);
+        defender(object, frame.actorX, time, chart.terrain);
       }
       shadow(frame.actorX, GROUND, state.y < GROUND - 10 ? 12 : 20);
       if (frame.kick) {
@@ -352,7 +595,7 @@
     return { draw };
   }
 
-  const api = { cue, create, imageFiles, matchFrame };
+  const api = { cue, create, imageFiles, matchFrame, tackleFrame };
   if (typeof module === "object") module.exports = api;
   else root.FootballScene = api;
 })(globalThis);

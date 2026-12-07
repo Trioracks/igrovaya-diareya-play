@@ -66,6 +66,7 @@
 | Подземка и критики | Решётки, панели и трубы из [Industrial Punk](https://gimicko.itch.io/industrial-punk) GiMiCkO (CC0), металлические стойки из [Pixel Platformer Industrial Expansion](https://kenney.nl/assets/pixel-platformer-industrial-expansion) Kenney (CC0). Силуэт критиков использует фрагмент проектного gopnik.png на основе Action hero (CC0). Архитектура станции, афиши, надписи, портретные детали, таблички и позы подготовлены для сцены. |
 | football-ball.png | Kenney, [Sports Pack](https://kenney.nl/assets/sports-pack), CC0. Мяч ball_soccer2.png уменьшен до игрового масштаба, перекрашен и разложен на фазы вращения. |
 | football-players.png, football-stand.png | Трибуны, поле, футболисты и судья нарисованы для проекта. Для двух поз удара использован торс из goblin.png, производного от [Action hero](https://printer-not-found.itch.io/sci-fi-hero) Printer Not Found, CC0. |
+| football-cheer.wav | Синтезированный гул трибун с биткрашем, созданный для проекта. |
 | football-whistle.wav | Rosa-Orenes256, [Referee whistle sound.wav](https://freesound.org/people/Rosa-Orenes256/sounds/538422/), CC0. Подготовлена версия PCM, моно, 24 кГц. |
 
 ## Конвейер и горящий город

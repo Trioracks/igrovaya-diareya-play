@@ -214,10 +214,8 @@
     { file: "chuma-sfx-lift-floor.wav", gain: .57 },
     { file: "chuma-sfx-shotgun.wav", gain: .99 },
   ].map(cue => {
-    const sound = new Audio();
+    const sound = window.GameAssets.audio("assets/" + cue.file);
     sound.crossOrigin = "anonymous";
-    sound.src = "assets/" + cue.file;
-    sound.preload = "auto";
     sound.volume = cue.gain*masterVolume;
     return sound;
   });
@@ -1503,6 +1501,7 @@
     "chuma-koba-street": window.ChumaKobaStreet.ready,
     "chuma-koba-tunnels": window.ChumaKobaTunnels.ready,
     "chuma-koba-flight": window.ChumaKobaFlight.ready,
+    "chuma-audio": Promise.all([streetAudio.prepare(), ...trackCues.map(window.GameAssets.loadAudio)]),
   };
   Promise.all(Object.entries(graphics).map(async ([moduleName, ready]) => {
     try { await ready; }
@@ -1526,6 +1525,6 @@
     }
   }, reason => {
     console.error("Could not prepare Chuma graphics", reason);
-    displayError("Не удалось загрузить графику вступления. Обнови страницу.");
+    displayError("Не удалось загрузить файлы второго уровня. Обнови страницу.");
   });
 })();

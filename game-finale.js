@@ -8,10 +8,14 @@
   const clamp = value => Math.max(0, Math.min(1, value));
   const ease = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
 
+  function cameraXAt(worldTime, ending) {
+    return HERO_X + 108 * ease((worldTime - ending.finish + 1.27) / 1.27);
+  }
+
   function finishFrame(state, ending, reducedMotion = false) {
     const { time } = state;
     const worldTime = Math.min(time, ending.finish);
-    const cameraX = HERO_X + 108 * ease((worldTime - ending.finish + 1.27) / 1.27);
+    const cameraX = cameraXAt(worldTime, ending);
     const signX = cameraX + (ending.finish - worldTime) * SPEED;
     const contact = state.finishContactAt ?? Infinity;
     const showCompletion = time >= contact && state.lives > 0 && (state.recoverAt ?? Infinity) === Infinity;
@@ -81,5 +85,5 @@
     }
     return { sign };
   }
-  root.RunnerFinale = { imageFiles, create, finishFrame };
+  root.RunnerFinale = { imageFiles, create, finishFrame, cameraXAt };
 })(globalThis);

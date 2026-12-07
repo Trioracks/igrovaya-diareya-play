@@ -24,7 +24,7 @@
   const sirens = new Map();
   const sirenGain = { ambulance: .36, firetruck: .29, police: .40 };
   async function prepareEffects() {
-    for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
+    for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "football-cheer", "select", "jump", "hit", "life-lost", "coin", "life", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
       "village-laser", "village-flame", "village-hoop-drop", "hoop-bonus", "road-break",
       "police-blast", "rocket-fire", "rocket-hit", "boss-slam", "finish-spin", "stage-victory"]) {
       sounds[name] ??= audio("assets/" + name + ".wav");
@@ -101,7 +101,7 @@
       "bridge-crack": .22, "bridge-debris": .48, "vampire-flyby": .43, "village-splat": .40, "village-wax": .44,
       "village-laser": .49, "village-flame": .23, "village-hoop-drop": .24, "hoop-bonus": .40,
       "road-break": .55, "police-blast": .74, "rocket-fire": .45, "rocket-hit": .37,
-      "boss-slam": .56, "finish-spin": .42, "stage-victory": .62 }[name] ?? .27);
+      "boss-slam": .56, "finish-spin": .42, "stage-victory": .62, "football-cheer": .49 }[name] ?? .27);
     source.playbackRate = playbackRate;
     source.preservesPitch = false;
     if (phase === "running") {
@@ -224,7 +224,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=continue-rules";
+    frame.src = "chuma.html?v=campaign-polish";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
@@ -436,7 +436,8 @@
     if (time >= tackle && previous < referee) {
       const { strike, keeperHitAt, netTearAt } = window.FootballScene.matchFrame(run.state);
       for (const [at, sound, rate, gain] of [[strike, "hit", .90, 1.5],
-        [keeperHitAt, "rocket-hit", 1.21, .85], [netTearAt, "bridge-crack", 1.31, .75]]) {
+        [keeperHitAt, "rocket-hit", 1.21, .85], [netTearAt, "bridge-crack", 1.31, .75],
+        [netTearAt, "football-cheer", 1, 1]]) {
         if (previous < at && time >= at && time - at < .12) effect(sound, rate, gain);
       }
     }
@@ -732,6 +733,9 @@
       await opening.prepareBoot(setLaunchProgress);
       opening.setProgress(100);
       bootReady = true;
+      void opening.prepareScene().then(prepareLevel).catch(() => {
+        window.dispatchEvent(new Event("gameplay-ready"));
+      });
     } catch {
       ui.launch.textContent = "Повторить";
       showError("Интро не загрузилось. Проверьте соединение и попробуйте ещё раз.");

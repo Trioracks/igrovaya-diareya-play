@@ -12,7 +12,8 @@ const media = /\.(?:mp3|wav|ogg|mp4|webm|png|jpe?g|webp|svg|ttf|woff2?)$/i;
 async function mediaFiles(folder) {
   return (await readdir(join(root, folder), { recursive: true, withFileTypes: true }))
     .filter(entry => entry.isFile() && media.test(entry.name))
-    .map(entry => join(entry.parentPath, entry.name).slice(root.length).replaceAll("\\", "/"));
+    .map(entry => join(entry.parentPath, entry.name).slice(root.length).replaceAll("\\", "/"))
+    .filter(path => path !== "assets/checkpoint.wav");
 }
 const files = [...pages, ...await mediaFiles("assets")];
 for (const levelName of levels) {
