@@ -236,6 +236,7 @@
     S09: [["shoot","Перехватить ракету","rocketInterceptMissed",0,.035,-.005],
       ["shoot","Стрелять в волка","wolfShotMissed",1,.12,-.08]],
   };
+  const streetTapTrim = {blastMissed:.06,bladeHit:.04};
   const actionWindows=Object.freeze([...goblinWindows,...phases.flatMap(phase=>(controls[phase.id] ?? []).map(
     ([event,label,outcome,occurrence=0,lead=.035,impactOffset=0,windowLength=.74])=>{
       const cue=event==="attack" ? phase.attackAt : event
@@ -245,8 +246,9 @@
       const beat=koba.toMusic(cue);
       const at=impactOffset ? koba.toStory(beat+impactOffset) : cue;
       const close=beat-lead;
+      const trim=streetTapTrim[outcome];
       return Object.freeze({id:phase.id,label,risk:true,outcome,tapId:outcome ?? phase.id+"."+event+"."+(occurrence+1),at,close:koba.toStory(close),
-        open:koba.toStory(close-windowLength)});
+        open:koba.toStory(close-windowLength), ...(trim && {streetOpen:koba.toStory(close-windowLength+trim)})});
     },
   ))].sort((a,b)=>a.open-b.open));
   const windowsByScene=new Map();
@@ -282,7 +284,7 @@
   };
   const fightSounds=new Set(["shoot","demon-death","demon-strike","shotgun-threat","shotgun-pump","extinguisher-blast"]);
 
-  function create(scale = 1, initialScore = 0, { interactive=false, checkpoint, tapRules=false } = {}) {
+  function create(scale = 1, initialScore = 0, { interactive=false, checkpoint, tapRules=false, streetTapRules=false } = {}) {
     const tapGate = interactive && tapRules ? root.CampaignScore.tapGate(.4, .25) : null;
     let index = 0, hits = 0, time = phases[0].start * scale, actionAt = -Infinity;
     let lastDamageAt = -Infinity, damageTaken = 0, foyerKickAt = Infinity, pistolAt = Infinity;
@@ -326,7 +328,7 @@
       if (time<pistolReloadUntil) return;
       const offered=chapter.controllingKoba ? actionWindows : windowsByScene.get(id);
       const mark=offered?.find(mark=>!finishedFights.has(mark.id) && !taps.has(mark.at)
-        && time>=mark.open*scale && time<mark.close*scale);
+        && time >= (streetTapRules ? mark.streetOpen ?? mark.open : mark.open) * scale && time < mark.close * scale);
       if (weapon!=="pistol" || !armed || chapter.floor6PigDead) return mark;
       if (mark?.kind==="shoot" && rounds<(goblinFights[id].shots ?? 1)) {
         return {...mark,kind:"reload"};

@@ -25,7 +25,7 @@
   function recordAttempt(outcome) {
     if (!campaignFlow || !interactive || !campaignStarted || attemptRecorded) return;
     const state = perfect?.snapshot() ?? run.state;
-    campaignFlow.attempt(2, { end: state.time, outcome, actions: scoreActions }, localScore(state));
+    campaignFlow.attempt(2, { end: state.time, outcome, actions: scoreActions, streetTapRules:true }, localScore(state));
     attemptRecorded = true;
   }
 
@@ -63,7 +63,6 @@
   const replay = document.querySelector("#replay");
   const tapHint = document.querySelector("#tap-hint");
   const tapLabel = document.querySelector("#tap-label");
-  const tapCaption = document.querySelector("#tap-caption");
   const coarsePointer = matchMedia("(pointer: coarse)");
   const launchPanel = document.querySelector("#launch-panel");
   const loadingPanel = document.querySelector("#loading-panel");
@@ -759,22 +758,19 @@
     const rotaryPrompt = s.rotaryPrompt && !s.tacticalTap && !scene.external;
     const showing = interactive && stage.dataset.state === "running" && !scene.external && (s.pending || rotaryPrompt);
     tapHint.hidden = !showing;
-    const caption = showing && s.tapId === "bladeHit" ? "На лопасть"
-      : showing && s.tapId === "blastMissed" ? "Увернуться" : "";
-    tapCaption.hidden = !caption;
+    const streetTap = s.tapId === "bladeHit" || s.tapId === "blastMissed";
     if (!s.rotaryPrompt && rotaryControl !== null) stopRotary();
     if (showing) {
       const label = rotaryPrompt ? "Держи TAP" : s.reloadReady ? "TAP · Перезарядка" : "TAP";
       if (tapLabel.textContent !== label) tapLabel.textContent = label;
-      if (tapCaption.textContent !== caption) tapCaption.textContent = caption;
-      tapHint.setAttribute("aria-label", s.tacticalTap || caption ? s.label : label);
+      tapHint.setAttribute("aria-label", s.tacticalTap || streetTap ? s.label : label);
       tapHint.dataset.action = s.reloadReady ? "reload" : "";
       tapHint.dataset.status = "";
       tapHint.dataset.window = rotaryPrompt ? "hold" : "tap";
       if (rotaryPrompt) tapHint.dataset.holding = String(s.rotaryHeld);
       else delete tapHint.dataset.holding;
-      tapHint.style.left = rotaryPrompt ? "77%" : caption ? "28%" : "50%";
-      tapHint.style.top = rotaryPrompt ? "68%" : caption ? "37%" : "46%";
+      tapHint.style.left = rotaryPrompt ? "77%" : streetTap ? "28%" : "50%";
+      tapHint.style.top = rotaryPrompt ? "68%" : streetTap ? "37%" : "46%";
     }
     if (!scene.external && !s.failed) {
       opening.drawPerfectWeapon(ctx,s,s.shotAge < .34 ? crosshair : aim,camera,reducedMotion.matches,map,scene.screenBlood ?? 0,art);
@@ -863,7 +859,6 @@
       : prompt === "lift" || liftStatus ? view.project(seam.x, seam.y + .28, seam.z, camera) : aim;
     const showHint = stage.dataset.state === "running" && ((prompt && hintAnchor) || liftStatus);
     if (tapHint.hidden !== !showHint) tapHint.hidden = !showHint;
-    tapCaption.hidden = true;
     if (showHint) {
       const control = coarsePointer.matches ? "Тап" : "Tab";
       const label = liftStatus === "closed" ? "Закрыто" : liftStatus === "open" ? "Открыто"
@@ -1049,7 +1044,7 @@
       run.advance(Math.min(time, storyStart));
       if (run.state.entrancePressedAt !== null && time >= storyStart) {
         soundEvents();
-        perfect = window.ChumaPerfect.create(scale, run.state.score, {interactive, tapRules:true});
+        perfect = window.ChumaPerfect.create(scale, run.state.score, {interactive, tapRules:true, streetTapRules:true});
         shotHistory = window.ChumaPerfect.create(scale);
       }
     }
@@ -1415,7 +1410,7 @@
 
   function seedStory(at,scale=1,checkpoint) {
     shotEffects.reset();
-    perfect = window.ChumaPerfect.create(scale,0,{interactive,checkpoint,tapRules:true});
+    perfect = window.ChumaPerfect.create(scale,0,{interactive,checkpoint,tapRules:true,streetTapRules:true});
     shotHistory = window.ChumaPerfect.create(scale);
     perfect.advance(at,{assist:interactive});
     for (const event of perfect.takeEvents()) {

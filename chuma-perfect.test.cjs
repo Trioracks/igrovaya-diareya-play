@@ -25,6 +25,28 @@ test("the six tactical taps each prevent a 25 HP hit", () => {
   }
 });
 
+test("new street prompts open slightly later without moving their impact or changing legacy runs", () => {
+  for (const [id, trim, impact] of [["blastMissed", .06, null], ["bladeHit", .04, koba.branches.bladeHitAt]]) {
+    const cue = actionWindows.find(window => window.tapId === id);
+    const oldOpening = koba.toMusic(cue.open);
+    const previousWindow = koba.toStory(oldOpening + trim / 2);
+    const newOpening = koba.toStory(oldOpening + trim + .005);
+    for (const [streetTapRules, press, succeeds] of [[false, previousWindow, true],
+      [true, previousWindow, false], [true, newOpening, true], [true, cue.close - .001, true],
+      [true, cue.close, false]]) {
+      const game = create(1, 0, { interactive: true, tapRules: true, streetTapRules });
+      game.advance(press, { assist: true });
+      game.takeEvents();
+      assert.equal(game.snapshot().tapId === id, succeeds, id);
+      if (succeeds) assert.ok(game.tap(press), id);
+      game.advance(impact === null ? cue.at + .005 : koba.toStory(impact + .005));
+      assert.equal(game.snapshot().health, succeeds ? 100 : 75, id);
+      const events = game.takeEvents();
+      assert.equal(events.find(event => event.type === "tap-window" && event.cause === id)?.value, Number(succeeds));
+    }
+  }
+});
+
 test("the individual sewer TAP records when it was missed during the cooldown", () => {
   const cue=tacticalWindows.find(cue=>cue.id==="S04");
   const game=create(1,0,{interactive:true,tapRules:true});

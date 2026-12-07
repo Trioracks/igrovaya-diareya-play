@@ -196,10 +196,10 @@ test("the public cutoff changes atomically while previous scores remain stored",
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM scores").get().n, 12);
 });
 
-function playChuma(shouldTap = () => true, checkpoint, finishAt = chuma.phases.at(-1).end, tapRules = false) {
+function playChuma(shouldTap = () => true, checkpoint, finishAt = chuma.phases.at(-1).end, tapRules = false, streetTapRules = false) {
   const opening = chumaOpening.createRun(chumaOpening.duration, { autoEntrance: true });
   opening.advance(chuma.phases[0].start);
-  const game = chuma.create(1, opening.state.score, { interactive: true, checkpoint, tapRules });
+  const game = chuma.create(1, opening.state.score, { interactive: true, checkpoint, tapRules, streetTapRules });
   const actions = [];
   for (let time = game.snapshot().time; time < finishAt; time += .01) {
     game.advance(time);
@@ -211,7 +211,7 @@ function playChuma(shouldTap = () => true, checkpoint, finishAt = chuma.phases.a
   }
   game.advance(finishAt);
   const state = game.snapshot();
-  return { state, proof: { end: state.time, outcome: state.failed ? "failed" : state.complete ? "complete" : "exit", actions } };
+  return { state, proof: { end: state.time, outcome: state.failed ? "failed" : state.complete ? "complete" : "exit", actions, ...(streetTapRules && { streetTapRules }) } };
 }
 
 test("Chuma reports 50 percent at the high-five and counts a checkpoint retry from its start", async () => {
@@ -228,6 +228,24 @@ test("Chuma reports 50 percent at the high-five and counts a checkpoint retry fr
   const expected = ChumaKobaCues.toMusic(first.state.time) - .24 + 112.83 - 68.90;
   assert.ok(Math.abs(complete.played - expected) < .001);
   assert.equal(complete.progress, 100);
+});
+
+test("Chuma checks older street taps using their original windows and new attempts using the tighter windows", async () => {
+  const { replayChapter2 } = await import("./campaign-replay.mjs");
+  const { CampaignScore, ChumaKobaCues } = globalThis;
+  const end = ChumaKobaCues.toStory(80.50);
+  const legacy = playChuma(undefined, undefined, end, true);
+  const current = playChuma(undefined, undefined, end, true, true);
+  for (const { state, proof } of [legacy,current]) {
+    assert.equal(state.health, 100);
+    const result = replayChapter2([proof], true, true);
+    assert.equal(result?.score, state.score + CampaignScore.time(80.50));
+  }
+  const oldTapsUnderNewRules = replayChapter2([{ ...legacy.proof, streetTapRules: true }], true, true);
+  assert.ok(oldTapsUnderNewRules.score < replayChapter2([legacy.proof], true, true).score);
+  assert.equal(replayChapter2([{ ...current.proof, streetTapRules: false }], true, true), null);
+  const { call } = setup();
+  assert.equal((await (await call(undefined, "?rules=1")).json()).streetTapRules, true);
 });
 
 test("the last chapter reserves 100 percent for a confirmed finish", async () => {

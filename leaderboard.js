@@ -47,6 +47,7 @@
   let fireJumpsVerified = false;
   let breachStopVerified = false;
   let healthTelemetryVerified = false;
+  let streetTapRulesVerified = false;
   let verifiedVersions = [];
   let verificationPending = false;
   let versionCheck;
@@ -156,11 +157,13 @@
     const needsCheckerJumps = proof.chapter3?.some(attempt => attempt.model === 'checker-jumps');
     const needsFireJumps = usesFireJumps(proof);
     const needsBreachStop = proof.chapter3?.some(attempt => attempt.breachStop);
+    const needsStreetTapRules = proof.chapter2?.some(attempt => attempt.streetTapRules);
     const needsVersion = proof.version &&
       ![legacyVersion, "runner-campaign-2", "runner-campaign-3"].includes(proof.version);
     const compatible = () => (!needsGetaway || getawayVerified) &&
       (!proof.previousRunId || roundsVerified) && (!needsCheckerJumps || checkerJumpsVerified) &&
       (!needsFireJumps || fireJumpsVerified) && (!needsBreachStop || breachStopVerified) &&
+      (!needsStreetTapRules || streetTapRulesVerified) &&
       (!proof.healthTelemetry || healthTelemetryVerified) && (!needsVersion || verifiedVersions.includes(proof.version));
     if (compatible()) return true;
     versionCheck ??= send("scores?rules=1").then(response => response.json()).then(result => {
@@ -170,6 +173,7 @@
       fireJumpsVerified = result.fireJumps === true;
       breachStopVerified = result.breachStop === true;
       healthTelemetryVerified = result.healthTelemetry === true;
+      streetTapRulesVerified = result.streetTapRules === true;
       verifiedVersions = Array.isArray(result.versions) ? result.versions : [];
     }).finally(() => { versionCheck = undefined; });
     await versionCheck;

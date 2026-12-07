@@ -363,6 +363,31 @@ test("a failed breach waits for its worker capability while existing records sti
   assert.equal(storage[key], undefined);
 });
 
+test("a record using the tighter Chuma taps waits until its replay is supported", async () => {
+  const runId = "fe29ac4b-b534-4e98-b9e0-c3bbca2971ab";
+  const version = globalThis.CampaignScore.version;
+  const key = "igrovaya.leaderboard.score." + runId;
+  const score = { runId, name: "KOBA", version, chapter2: [{ streetTapRules: true }] };
+  const storage = { [key]: JSON.stringify(score) };
+  let streetTapRules = false;
+  const sent = [];
+  const { element, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") return Response.json({ versions: [version], streetTapRules });
+    if (path === "/api/scores" && options.method === "POST") {
+      sent.push(JSON.parse(options.body));
+      return Response.json({ saved: true, score: 100, place: 2 });
+    }
+    return Response.json({ scores: [], more: false });
+  }, storage);
+  assert.deepEqual(sent, []);
+  assert.ok(storage[key]);
+  streetTapRules = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.deepEqual(sent, [score]);
+  assert.equal(storage[key], undefined);
+});
+
 test("records rejected during the format rollout return to the queue once", async () => {
   const runId = "fe29ac4b-b534-4e98-b9e0-c3bbca2971aa";
   const reject = "igrovaya.leaderboard.rejected." + runId;

@@ -213,7 +213,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=shared-defeat";
+    frame.src = "chuma.html?v=street-taps";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
