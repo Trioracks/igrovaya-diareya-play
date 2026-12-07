@@ -7,6 +7,26 @@
   const clamp = t => Math.max(0, Math.min(1, t));
   const ease = t => { const n = clamp(t); return n * n * (3 - 2 * n); };
 
+  const villageElderColors = {
+    shadow: "rgba(57,46,46,.32)",
+    coatEdge: "#363b3d",
+    coat: "#72665c",
+    lapel: "#9a8770",
+    button: "#574b4a",
+    sleeve: "#63554f",
+    hand: "#a08575",
+    caneHandle: "#a78360",
+    cane: "#675040",
+    caneTip: "#423a3c",
+    face: "#b18d77",
+    faceLight: "#c7a185",
+    beard: "#a6a2a1",
+    hat: "#534955",
+    hatLight: "#84727a",
+    brim: "#48414b",
+    eye: "#413642",
+  };
+
   const imageFiles = {
     bridgeRunnerBurn: "bridge-runner-burn.png",
     southGuests: "south-guests.png", southFighter: "south-fighter.png",
@@ -684,7 +704,7 @@
       }, actorX);
     }
 
-    function fighter(stage, x, y, time, fallen = false, floorY = y) {
+    function fighter(stage, x, y, time, fallen = false, floorY = y, appearance) {
       if (stage === "south") {
         const airborne = floorY - y > 3;
         const frame = fallen ? 0 : airborne ? 3 : Math.floor(time * 10) % 6;
@@ -699,31 +719,33 @@
         ctx.drawImage(art.southFighter, frame * 40, 0, 40, 32, left, foot - 31, 40, 32);
         return;
       }
+      const colors = appearance?.elder ?? villageElderColors;
+      const legs = appearance?.legs ?? art.gopnik;
       const frame = fallen ? 0 : Math.floor(time * 8) % 6;
       const lean = frame < 3 ? 0 : 1;
       const cane = [-13, -12, -10, -8, -9, -11][frame];
-      box(x - 9, y - 1, 18, 2, "rgba(57,46,46,.32)");
+      box(x - 9, y - 1, 18, 2, colors.shadow);
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
       ctx.scale(-1, 1);
-      ctx.drawImage(art.gopnik, frame * 32, 49, 32, 14, -16, -13, 32, 14);
+      ctx.drawImage(legs, frame * 32, 49, 32, 14, -16, -13, 32, 14);
       ctx.scale(-1, 1);
-      shape([[-6, -20], [1, -21], [6, -18], [8, -8], [-7, -8], [-9, -13]], "#363b3d");
-      shape([[-5, -19], [1, -19], [5, -16], [6, -9], [-6, -10]], "#72665c");
-      box(-5, -16, 2, 6, "#9a8770");
-      box(2, -15, 3, 3, "#574b4a");
-      box(-9, -13, 5, 3, "#63554f");
-      box(-12, -12, 4, 2, "#a08575");
-      box(cane, -12 + lean, 4, 2, "#a78360");
-      box(cane + 1, -11 + lean, 1, 11 - lean, "#675040");
-      box(cane, -1, 3, 1, "#423a3c");
-      box(-8 - lean, -26, 9, 7, "#b18d77");
-      box(-10 - lean, -23, 3, 2, "#c7a185");
-      box(-8 - lean, -21, 7, 2, "#a6a2a1");
-      box(-9 - lean, -28, 12, 4, "#534955");
-      box(-8 - lean, -28, 9, 1, "#84727a");
-      box(-12 - lean, -25, 16, 2, "#48414b");
-      box(-8 - lean, -23, 1, 1, "#413642");
+      shape([[-6, -20], [1, -21], [6, -18], [8, -8], [-7, -8], [-9, -13]], colors.coatEdge);
+      shape([[-5, -19], [1, -19], [5, -16], [6, -9], [-6, -10]], colors.coat);
+      box(-5, -16, 2, 6, colors.lapel);
+      box(2, -15, 3, 3, colors.button);
+      box(-9, -13, 5, 3, colors.sleeve);
+      box(-12, -12, 4, 2, colors.hand);
+      box(cane, -12 + lean, 4, 2, colors.caneHandle);
+      box(cane + 1, -11 + lean, 1, 11 - lean, colors.cane);
+      box(cane, -1, 3, 1, colors.caneTip);
+      box(-8 - lean, -26, 9, 7, colors.face);
+      box(-10 - lean, -23, 3, 2, colors.faceLight);
+      box(-8 - lean, -21, 7, 2, colors.beard);
+      box(-9 - lean, -28, 12, 4, colors.hat);
+      box(-8 - lean, -28, 9, 1, colors.hatLight);
+      box(-12 - lean, -25, 16, 2, colors.brim);
+      box(-8 - lean, -23, 1, 1, colors.eye);
       ctx.restore();
     }
 
@@ -765,5 +787,5 @@
       firecracker, villageLaser, villageDistortion };
   }
 
-  root.ChorusScenes = { create, imageFiles, cameraX, monumentStrikeX: (time, actorX) => villageLeft(time, actorX) + monumentHeadX, sceneryTime, bridgeSurface, bridgeSpans, bridgeRunout, bridgeOpenings, bridgeCollapseCues, bridgeFireFront, bridgeStrikeTarget, roadMix, roadStart, roadEnd, mobileFighter: stage => ["castle", "village", "south"].includes(stage) };
+  root.ChorusScenes = { create, imageFiles, villageElderColors, cameraX, monumentStrikeX: (time, actorX) => villageLeft(time, actorX) + monumentHeadX, sceneryTime, bridgeSurface, bridgeSpans, bridgeRunout, bridgeOpenings, bridgeCollapseCues, bridgeFireFront, bridgeStrikeTarget, roadMix, roadStart, roadEnd, mobileFighter: stage => ["castle", "village", "south"].includes(stage) };
 })(globalThis);

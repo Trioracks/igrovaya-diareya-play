@@ -7,8 +7,53 @@
   const mix = (a, b, amount) => a + (b - a) * amount;
   const clamp = amount => Math.max(0, Math.min(1, amount));
   const mud = ["#483132", "#734932", "#a27448", "#c89a66"];
+  const grandmotherColors = {
+    shadow: "rgba(57,46,46,.32)",
+    leftShoe: "#403438",
+    darkDetail: "#49383c",
+    coatEdge: "#493e4a",
+    coat: "#6c5365",
+    hem: "#907076",
+    lapel: "#7b5d6e",
+    hand: "#ac806a",
+    cane: "#503b3c",
+    caneLight: "#8c6555",
+    scarfEdge: "#564854",
+    scarf: "#93716d",
+    face: "#c8a287",
+    mouth: "#af8079",
+    collar: "#886864",
+  };
+  const leashColors = {
+    rope: "#ba9b70",
+    collar: "#75464c",
+  };
 
-  function create(ctx, art) {
+  function create(ctx, art, { tintImage, tintColors }) {
+    const pigSheet = tintImage(art.villagePig, "saturate(.62) brightness(.93)");
+
+    function recolor(colors, filter) {
+      const keys = Object.keys(colors);
+      const tinted = tintColors(Object.values(colors), filter);
+      return Object.fromEntries(keys.map((key, index) => [key, tinted[index]]));
+    }
+
+    // The paint paths and pose transforms stay the same; only their palettes are prepared ahead.
+    function appearance(filter) {
+      const [waxGlow] = tintColors(["#edd19e"], filter);
+      return {
+        elder: recolor(root.ChorusScenes.villageElderColors, filter),
+        grandmother: recolor(grandmotherColors, filter),
+        leash: recolor(leashColors, filter),
+        legs: tintImage(art.gopnik, filter),
+        mud: tintColors(mud, filter),
+        waxGlow,
+      };
+    }
+
+    const waxAppearance = appearance("grayscale(1) sepia(1) saturate(2.4) brightness(.69)");
+    const warmAppearance = appearance("sepia(1) saturate(1.4) brightness(.84)");
+    const charredAppearance = appearance("grayscale(1) brightness(.42)");
     function pixel(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
@@ -29,46 +74,45 @@
       ctx.translate(Math.round(x), Math.round(feet));
       if (tilt) ctx.rotate(tilt);
       ctx.scale(direction, 1);
-      ctx.filter = "saturate(.62) brightness(.93)";
-      ctx.drawImage(art.villagePig, frame * cellWidth, 0, cellWidth, cellHeight,
+      ctx.drawImage(pigSheet, frame * cellWidth, 0, cellWidth, cellHeight,
         -pigWidth / 2, -pigHeight, pigWidth, pigHeight);
       ctx.restore();
     }
 
-    function leashed(x, y, time) {
+    function leashed(x, y, time, colors = leashColors) {
       const tail = Math.round(x + 22), hand = Math.round(x + 1);
       const handY = Math.round(y - 12);
       for (let i = hand; i < tail; i++) {
         const part = (i - hand) / (tail - hand);
-        pixel(i, handY + 4 * Math.sin(part * Math.PI) - 3 * part, 1, 1, "#ba9b70");
+        pixel(i, handY + 4 * Math.sin(part * Math.PI) - 3 * part, 1, 1, colors.rope);
       }
       pig(x + 36, y, time, -1);
-      pixel(x + 25, y - 16, 2, 5, "#75464c");
+      pixel(x + 25, y - 16, 2, 5, colors.collar);
     }
 
-    function grandmother(x, y, time) {
+    function grandmother(x, y, time, colors = grandmotherColors) {
       const step = Math.round(Math.sin(time * 13) * 3);
       const bob = Math.abs(step) > 2 ? 1 : 0;
-      pixel(x - 9, y - 1, 18, 2, "rgba(57,46,46,.32)");
+      pixel(x - 9, y - 1, 18, 2, colors.shadow);
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
-      pixel(-6 + step, -3, 5, 3, "#403438");
-      pixel(2 - step, -3, 5, 3, "#49383c");
-      polygon([[-5,-18],[4,-19],[7,-13],[9,-4],[5,-2],[-8,-3],[-8,-9]], "#493e4a");
-      polygon([[-5,-17],[3,-17],[6,-13],[7,-5],[-7,-5],[-7,-9]], "#6c5365");
-      pixel(-6, -7, 13, 1, "#907076");
-      pixel(-4, -15, 3, 9, "#7b5d6e");
-      pixel(5, -12, 4, 3, "#ac806a");
-      pixel(8, -9, 3, 6, "#503b3c");
-      pixel(9, -8, 3, 4, "#8c6555");
+      pixel(-6 + step, -3, 5, 3, colors.leftShoe);
+      pixel(2 - step, -3, 5, 3, colors.darkDetail);
+      polygon([[-5,-18],[4,-19],[7,-13],[9,-4],[5,-2],[-8,-3],[-8,-9]], colors.coatEdge);
+      polygon([[-5,-17],[3,-17],[6,-13],[7,-5],[-7,-5],[-7,-9]], colors.coat);
+      pixel(-6, -7, 13, 1, colors.hem);
+      pixel(-4, -15, 3, 9, colors.lapel);
+      pixel(5, -12, 4, 3, colors.hand);
+      pixel(8, -9, 3, 6, colors.cane);
+      pixel(9, -8, 3, 4, colors.caneLight);
       ctx.translate(0, -bob);
-      polygon([[-7,-19],[-9,-23],[-6,-28],[0,-30],[6,-26],[7,-20],[4,-15],[-1,-16]], "#564854");
-      polygon([[-8,-23],[-5,-27],[0,-29],[4,-26],[4,-21],[1,-19],[-4,-20]], "#93716d");
-      pixel(-6, -24, 6, 5, "#c8a287");
-      pixel(-8, -22, 3, 2, "#c8a287");
-      pixel(-5, -23, 1, 1, "#49383c");
-      pixel(0, -22, 4, 2, "#af8079");
-      pixel(-2, -17, 7, 2, "#886864");
+      polygon([[-7,-19],[-9,-23],[-6,-28],[0,-30],[6,-26],[7,-20],[4,-15],[-1,-16]], colors.scarfEdge);
+      polygon([[-8,-23],[-5,-27],[0,-29],[4,-26],[4,-21],[1,-19],[-4,-20]], colors.scarf);
+      pixel(-6, -24, 6, 5, colors.face);
+      pixel(-8, -22, 3, 2, colors.face);
+      pixel(-5, -23, 1, 1, colors.darkDetail);
+      pixel(0, -22, 4, 2, colors.mouth);
+      pixel(-2, -17, 7, 2, colors.collar);
       ctx.restore();
     }
 
@@ -80,15 +124,13 @@
       pixel(x - width * .27, y + 1, Math.max(1, Math.round(width * .36)), 1, mud[2]);
     }
 
-    function waxed(x, y, age, drawFigure) {
-      ctx.save();
-      ctx.filter = "grayscale(1) sepia(1) saturate(2.4) brightness(.69)";
-      drawFigure();
-      ctx.restore();
-      pixel(x - 5, y - 21, 2, 2, mud[3]);
-      pixel(x - 4, y - 14, 2, 6, mud[2]);
-      pixel(x + 3, y - 10, 2, 5, mud[1]);
-      if (age < .24) pixel(x + 2, y - 24 - age * 6, 2, 1, "#edd19e");
+    function waxed(x, y, age, drawFigure, outerAppearance) {
+      drawFigure(waxAppearance);
+      const colors = outerAppearance?.mud ?? mud;
+      pixel(x - 5, y - 21, 2, 2, colors[3]);
+      pixel(x - 4, y - 14, 2, 6, colors[2]);
+      pixel(x + 3, y - 10, 2, 5, colors[1]);
+      if (age < .24) pixel(x + 2, y - 24 - age * 6, 2, 1, outerAppearance?.waxGlow ?? "#edd19e");
     }
 
     function flame(x, y, height, phase) {
@@ -193,8 +235,7 @@
       ctx.translate(x, y);
       ctx.rotate(-collapse * 1.33);
       ctx.translate(-x, -y - (age < .24 ? 6 * Math.sin(age / .24 * Math.PI) : 0));
-      ctx.filter = age < .17 ? "sepia(1) saturate(1.4) brightness(.84)" : "grayscale(1) brightness(.42)";
-      drawFigure();
+      drawFigure(age < .17 ? warmAppearance : charredAppearance);
       ctx.restore();
 
       const phase = Math.floor(age * 21);

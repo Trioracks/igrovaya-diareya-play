@@ -82,23 +82,28 @@
     const { data } = context.getImageData(0, 0, colors.length, 1);
     return colors.map((_, x) => {
       const offset = x * 4;
-      return "rgb(" + data[offset] + ", " + data[offset + 1] + ", " + data[offset + 2] + ")";
+      const color = data[offset] + ", " + data[offset + 1] + ", " + data[offset + 2];
+      const alpha = data[offset + 3];
+      return alpha === 255 ? "rgb(" + color + ")" : "rgba(" + color + ", " + alpha / 255 + ")";
     });
   }
 
   function createView(canvas, art) {
     const ctx = canvas.getContext("2d", { alpha: false });
     ctx.imageSmoothingEnabled = false;
-    const palette = { tintImage, tintColors };
+    const palette = { tintImage, tintColors, filteredCanvas };
+    const scaffoldFilter = "grayscale(1) brightness(.64)";
+    const scaffoldBeam = tintImage(art.scaffoldBeam, scaffoldFilter);
+    const scaffoldPost = tintImage(art.scaffoldPost, scaffoldFilter);
     const scenes = root.RunnerScenes.create(ctx, art, palette);
     const jungle = root.JungleScene.create(ctx, art, palette);
     const chorus = root.ChorusScenes.create(ctx, art);
-    const village = root.VillageRide.create(ctx, art);
+    const village = root.VillageRide.create(ctx, art, palette);
     const cityShops = root.CityShops.create(ctx, art);
     const gothic = root.CastleActors.create(ctx);
     const finale = root.RunnerFinale.create(ctx, art);
     const study = root.GogolStudy.create(ctx, art);
-    const square = root.ProtestSquare.create(ctx, art);
+    const square = root.ProtestSquare.create(ctx, art, palette);
     const gorilla = root.GorillaFinale.create(ctx, art);
     const collapse = root.RoadCollapse.create(ctx);
     const backgammon = root.SouthBackgammon.create(ctx, art);
@@ -1141,17 +1146,14 @@
 
       const width = Math.round(end - start);
       const x = Math.round(start);
-      ctx.save();
-      ctx.filter = "grayscale(1) brightness(.64)";
-      ctx.drawImage(art.scaffoldBeam, 0, 0, 10, 18, x, y, 10, 9);
+      ctx.drawImage(scaffoldBeam, 0, 0, 10, 18, x, y, 10, 9);
       for (let dx = 10; dx < width - 10; dx += 18) {
         const span = Math.min(18, width - dx - 10);
-        ctx.drawImage(art.scaffoldBeam, 18, 0, span, 18, x + dx, y, span, 9);
+        ctx.drawImage(scaffoldBeam, 18, 0, span, 18, x + dx, y, span, 9);
       }
-      ctx.drawImage(art.scaffoldBeam, 44, 0, 10, 18, x + width - 10, y, 10, 9);
-      ctx.drawImage(art.scaffoldPost, left - 2, y + 8, 9, 9);
-      ctx.drawImage(art.scaffoldPost, right - 2, y + 8, 9, 9);
-      ctx.restore();
+      ctx.drawImage(scaffoldBeam, 44, 0, 10, 18, x + width - 10, y, 10, 9);
+      ctx.drawImage(scaffoldPost, left - 2, y + 8, 9, 9);
+      ctx.drawImage(scaffoldPost, right - 2, y + 8, 9, 9);
       deckBand([[start + 6, y - 4], [end + 6, y - 4]], [[start, y], [end, y]], "#5c6773");
       rect(start, y, end - start, 1, "#96999c");
       rect(start, y + 9, end - start, 2, "#303746");
@@ -1641,17 +1643,17 @@
       rect(x - 1, top + 2, 2, 4, "#fff0a9");
     }
 
-    function villageFighter(object, x, y, time, fallen = false) {
-      if (object.variant === "pig-keeper" && time < object.time) village.leashed(x, y, time);
+    function villageFighter(object, x, y, time, appearance) {
+      if (object.variant === "pig-keeper" && time < object.time) village.leashed(x, y, time, appearance?.leash);
       const waxAge = time - object.waxAt;
       const wax = waxAge >= 0;
       const poseTime = wax ? object.waxAt : time;
-      const draw = () => {
-        if (object.variant === "grandmother") village.grandmother(x, y, poseTime);
-        else chorus.fighter("village", x, y, poseTime, fallen);
+      const draw = colors => {
+        if (object.variant === "grandmother") village.grandmother(x, y, poseTime, colors?.grandmother);
+        else chorus.fighter("village", x, y, poseTime, false, y, colors);
       };
-      if (wax) village.waxed(x, y, waxAge, draw);
-      else draw();
+      if (wax) village.waxed(x, y, waxAge, draw, appearance);
+      else draw(appearance);
     }
 
     function objectSprite(object, x, y, time, floorY) {
@@ -1981,7 +1983,7 @@
           const x = screenAt(outcome.mark);
           if (x >= -36 && x <= WIDTH + 36) {
             const y = streetHeight(chart.terrain, outcome.mark);
-            village.burning(x, y, time, { burnAt: outcome.time }, () => villageFighter(object, x, y, outcome.time));
+            village.burning(x, y, time, { burnAt: outcome.time }, colors => villageFighter(object, x, y, outcome.time, colors));
           }
           continue;
         }

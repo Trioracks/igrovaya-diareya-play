@@ -21,7 +21,16 @@
     [145,31,51,71,55,-86], [196,27,54,75,97,-62],
   ];
 
-  function create(ctx, art) {
+  function create(ctx, art, { filteredCanvas }) {
+    const fleeingWidth = 17, fleeingHeight = 24;
+    const fleeingCrowd = filteredCanvas(6 * fleeingWidth, 3 * fleeingHeight, "sepia(.26) saturate(.82)");
+    for (let frame = 0; frame < 3; frame++) {
+      for (let costume = 0; costume < 6; costume++) {
+        fleeingCrowd.drawImage(art.protestPeople, costume * 24, (frame + 4) * 32, 24, 32,
+          costume * fleeingWidth, frame * fleeingHeight, fleeingWidth, fleeingHeight);
+      }
+    }
+
     function box(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(round(x), round(y), w, h);
@@ -156,12 +165,10 @@
         const px = x + 5 + i * 13 + facing * flight * (57 + i % 5 * 21);
         if (px < -21 || px > 406) continue;
         const y = floor - 1 + i % 3 * 3 - Math.abs(Math.sin(flight * 20 + i)) * 3;
-        const frame = 4 + Math.floor(time * 16 + i) % 3;
+        const frame = Math.floor(time * 16 + i) % 3;
         box(px - 6, floor - 1 + i % 3 * 3, 12, 1, "#4f404a");
-        ctx.save();
-        ctx.filter = "sepia(.26) saturate(.82)";
-        person(px, y, i % 6, frame, 17, 24);
-        ctx.restore();
+        ctx.drawImage(fleeingCrowd.canvas, (i % 6) * fleeingWidth, frame * fleeingHeight, fleeingWidth, fleeingHeight,
+          round(px - fleeingWidth / 2), round(y - fleeingHeight), fleeingWidth, fleeingHeight);
         const flame = (Math.floor(time * 12) + i) % 6;
         ctx.drawImage(art.pumpkinFlames, flame * 32, 0, 32, 32,
           round(px - 6 - facing * 6), round(y - 24), 12, 21);
