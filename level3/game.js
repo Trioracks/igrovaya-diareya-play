@@ -398,8 +398,7 @@
         campaignFlow.end('Game Over');
         return;
       }
-      elements['defeat-title'].textContent = failedPursuitBreach(frame) ? 'Маления догнала'
-        : frame.checker?.fall ? 'Падение с платформы' : runner ? 'Жизни закончились'
+      elements['defeat-title'].textContent = frame.checker?.fall ? 'Падение с платформы' : runner ? 'Жизни закончились'
         : frame.knockout?.kind === 'soul-drain' ? 'Фаталити Ефима' : 'Нокаут';
       elements['defeat-score'].value = points(frame.score);
       elements.exit.textContent = frame.knockout?.kind === 'soul-drain' ? 'End' : 'Exit';
