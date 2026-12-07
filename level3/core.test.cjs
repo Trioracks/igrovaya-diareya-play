@@ -1450,15 +1450,15 @@ test('one jump clears the charged dive and breaks the wall on the impact beat', 
   assert.equal(chart.moments.wallBreak, hit);
   assert.equal(chart.events.filter(event => event.breach).length, 1);
 
-  function approach() {
-    const run = createRun(chart, { checkpoint: { section: 'chase' } });
+  function approach(options = {}) {
+    const run = createRun(chart, { checkpoint: { section: 'chase' }, ...options });
     for (const event of chart.events.filter(item => item.section === 'chase' && item.start < burst.start)) {
       assert.equal(run.tap(event.hit - .12), true);
     }
     return run;
   }
 
-  const dodged = approach();
+  const dodged = approach({ stopOnMissedBreach: true });
   dodged.advance(burst.inputStart + .01);
   assert.equal(dodged.frame().promptId, burst.id);
   assert.equal(dodged.tap(hit - .15), true);
@@ -1481,6 +1481,19 @@ test('one jump clears the charged dive and breaks the wall on the impact beat', 
   missed.advance(62.57);
   assert.equal(missed.frame().section.id, 'intro');
   assert.equal(missed.frame().hearts, 2);
+
+  const stopped = approach({ stopOnMissedBreach: true });
+  stopped.advance(hit - .001);
+  assert.equal(stopped.frame().phase, 'running');
+  stopped.advance(hit);
+  assert.equal(stopped.frame().phase, 'defeated');
+  assert.equal(stopped.frame().hearts, 0);
+  assert.equal(stopped.frame().results.wall, 'miss');
+  assert.equal(stopped.frame().recovery.fatal, true);
+  stopped.advance(62.57);
+  assert.equal(stopped.frame().section.id, 'chase');
+  assert.equal(stopped.frame().time, hit);
+  assert.notEqual(stopped.checkpoint.section, 'intro');
 
   const watch = createRun(chart, { mode: 'watch', checkpoint: { section: 'chase' } });
   watch.advance(hit);

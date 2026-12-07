@@ -160,14 +160,15 @@
       } else {
         if (event.optional) return;
         const previous = hearts;
-        hearts = Math.max(0, hearts - (event.damage ?? 1));
+        const breachStopped = options.stopOnMissedBreach && event === pursuitBreach;
+        hearts = breachStopped ? 0 : Math.max(0, hearts - (event.damage ?? 1));
         signal.damage = previous - hearts;
         signal.fall = Boolean(event.recoverFor || event.platform || event.skull);
         const lift = jumpPower(time);
         jump = null;
         queuedJump = null;
         const fatal = hearts === 0;
-        if (fatal) runnerLossAt = Math.min(duration, time + RUNNER_DEFEAT_HOLD);
+        if (fatal) runnerLossAt = breachStopped ? time : Math.min(duration, time + RUNNER_DEFEAT_HOLD);
         const respawn = checkerStep && !fatal ? chart.checkerReturn(event, time) : null;
         if (respawn) {
           checkerReturns[event.id] = respawn;

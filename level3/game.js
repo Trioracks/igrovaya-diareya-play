@@ -93,9 +93,14 @@
     audio.step(frame, signals);
   }
 
+  function failedPursuitBreach(frame) {
+    return frame.phase === 'defeated' && frame.last?.at === frame.time && frame.last.result === 'miss' && frame.last.event.pursuitBurst;
+  }
+
   function recordAttempt(outcome, frame = run.frame()) {
     if (!campaignFlow || mode !== 'play' || !campaignStarted || attemptRecorded) return;
     campaignFlow.attempt(3, { end: frame.time, outcome, taps: scoreTaps,
+      ...(failedPursuitBreach(frame) && { breachStop: true }),
       ...(runnerTapRules && { model: fireJumps ? 'fire-jumps' : 'checker-jumps' }) }, frame.score);
     attemptRecorded = true;
   }
@@ -179,7 +184,7 @@
   }
 
   function showTapHint(frame) {
-    return Boolean(frame.promptId && frame.promptId !== 'chase-ignition');
+    return Boolean(frame.promptId && frame.section.id !== 'chase');
   }
 
   function drawHand(frame) {
@@ -238,13 +243,21 @@
   }
 
   function paint(frame, ui = true) {
+    const breachLost = failedPursuitBreach(frame);
     const recovery = frame.recovery;
     const injury=boxingDamage(frame);
     const grayscale = recovery ? clamp((recovery.fadeUntil - frame.time) / (recovery.fadeUntil - recovery.until), 0, 1) : 0;
-    const filter = grayscale > 0 ? `grayscale(${Math.round(grayscale * 32) / 32})` : '';
+    const filter = !breachLost && grayscale > 0 ? `grayscale(${Math.round(grayscale * 32) / 32})` : '';
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
+    if (breachLost) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#611722';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ChumaDefeat.paintBlood(ctx, (frame.defeatAge ?? 0) * .56, 0);
+      return;
+    }
     const boxing = BOXING.has(frame.section.id);
     (boxing ? Level3BoxingView : Level3RunnerView).draw(ctx, frame);
     if (!ui) return;
@@ -362,10 +375,12 @@
       const amount = clamp(elapsed / .56, 0, 1);
       const runFall = { ...frame, defeatAge: amount };
       paint(runFall, false);
-      ctx.fillStyle = '#44141a';
-      for (let x = 0; x < 384; x += 16) {
-        const edge = 135 + Math.sin(x * .16) * 31 + Math.cos(x * .37) * 17;
-        ctx.fillRect(x, 0, 16, Math.floor(amount ** 1.4 * (edge + 107)));
+      if (!failedPursuitBreach(frame)) {
+        ctx.fillStyle = '#44141a';
+        for (let x = 0; x < 384; x += 16) {
+          const edge = 135 + Math.sin(x * .16) * 31 + Math.cos(x * .37) * 17;
+          ctx.fillRect(x, 0, 16, Math.floor(amount ** 1.4 * (edge + 107)));
+        }
       }
     } else {
       const time=Math.min(frame.time+elapsed,frame.knockout.at+defeat.end);
@@ -454,6 +469,7 @@
 
   function createLaunchRun(nextMode, checkpoint, breach) {
     const options = { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true, runnerTapRules,
+      stopOnMissedBreach: runnerTapRules,
       checkerJumps: runnerTapRules, fireJumps,
       legacyCheckpoints: Boolean(campaignFlow && !campaignFlow.continueFromGuk) };
     if (!breach) return Level3Core.createRun(chart, options);
@@ -575,7 +591,7 @@
     const goal = Math.min(requested,chart.duration);
     const fire = chart.sections.find(item => item.id === 'fire');
     const reviewFire = goal >= fire.start && goal < fire.end;
-    const sample = Level3Core.createRun(chart, { campaignScoring: true, runnerTapRules: true,
+    const sample = Level3Core.createRun(chart, { campaignScoring: true, runnerTapRules: true, stopOnMissedBreach: true,
       ...(reviewFire && { fireJumps: true, checkpoint: { section: 'fire' } }) });
     const misses=new Set(String(miss ?? '').split(','));
     for (const cue of chart.events) {

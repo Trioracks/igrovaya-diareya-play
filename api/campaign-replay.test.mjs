@@ -363,6 +363,26 @@ test("the worker saves a checker jump proof after recovery and rejects a false d
   assert.equal((await (await call(undefined, "?run=" + proof.runId)).json()).score, saved.score);
 });
 
+test("a missed final breach ends the new attempt at impact and keeps old replays compatible", async () => {
+  const { replayChapter3 } = await import("./campaign-replay.mjs");
+  const { Level3Chart: chart } = globalThis;
+  const hit = chart.pursuitBurst.hit;
+  const taps = [6.18, 7.9, 9.18, 10.93, 11.79, 13.03, 13.89, 15.18, 18.24, 19.93, 21.22, 22.08, 22.93,
+    24.10, 25.16, 25.60, 25.93, 26.70];
+  for (const cue of chart.events.filter(cue => cue.start >= 27.42 && cue.end < hit && cue.action !== "run-under")) {
+    const open = cue.inputStart ?? cue.start;
+    const close = cue.inputEnd ?? cue.end;
+    taps.push(open + (close - open) * .30);
+  }
+  const attempt = { model: "checker-jumps", end: hit, outcome: "failed", taps, breachStop: true };
+  const replay = attempt => replayChapter3([attempt], 7, true, true, false);
+  assert.ok(replay(attempt)?.score > 4000);
+  assert.equal(replay({ ...attempt, breachStop: undefined }), null);
+  assert.ok(replay({ ...attempt, breachStop: undefined, end: 62.57, outcome: "exit" }));
+  assert.equal(replay({ ...attempt, end: 62.57 }), null);
+  assert.equal(replay({ ...attempt, taps: [...taps, hit - .20] }), null);
+});
+
 test("former first-level checkpoint attempts still replay for the published campaign version", async () => {
   const { call } = setup();
   const { FirstLevel, RankedRun, CampaignScore } = globalThis;
