@@ -42,7 +42,7 @@
     const runnerGate = options.runnerTapRules && root.CampaignScore.tapGate(.5, .5);
     const blockedWindows = new Set();
     const mode = options.mode === 'watch' ? 'watch' : 'play';
-    const checkerJumps = mode === 'play' && options.checkerJumps && chart.checkerJumpRoute;
+    const checkerJumps = mode === 'play' && options.checkerJumps === true && Boolean(chart.checkerJumpRoute);
     const opening = sections.findIndex(section => section.id === options.checkpoint?.section);
     let sectionIndex = Math.max(0, opening);
     let section = sections[sectionIndex];
@@ -68,7 +68,6 @@
     let last = null;
     let jump = null;
     let queuedJump = null;
-    let checkerDelay = 0;
     let checkerApproachPress = -Infinity;
     let checkerExitPress = Infinity;
     const checkerReturns = Object.create(null);
@@ -163,7 +162,6 @@
         const respawn = checkerStep && !fatal ? chart.checkerReturn(event, time) : null;
         if (respawn) {
           checkerReturns[event.id] = respawn;
-          checkerDelay = respawn.delay;
           if (respawn.support && events[eventIndex] === respawn.support) {
             results[respawn.support.id] = 'skipped';
             eventIndex += 1;
@@ -217,7 +215,7 @@
 
     function resolutionFor(event) {
       if (!event || runnerLossAt < Infinity) return { at: Infinity };
-      if (checkerJumps && event.platform) return chart.checkerResolution(event, inputs[event.id], checkerDelay);
+      if (checkerJumps && event.platform) return chart.checkerResolution(event, inputs[event.id]);
       if (event.punishFailed) return { at:event.hit, result:results[event.punishFailed]==='success' ? 'skipped' : 'miss' };
       if (event.requiresSuccess && results[event.requiresSuccess]!=='success') return { at:event.hit, result:'miss' };
       if (event.afterDefense) {
@@ -250,7 +248,8 @@
       while (phase === 'running') {
         const event = events[eventIndex];
         const resolution = resolutionFor(event);
-        const courseEnd = checkerJumps && section.id === 'turn' ? Math.max(chart.checkerExit + checkerDelay,
+        const courseEnd = checkerJumps && section.id === 'turn' ? Math.max(chart.checkerExit,
+          (recovery?.until ?? 0) + .06,
           Number.isFinite(checkerExitPress) ? checkerExitPress + chart.checkerFlight + .06 : 0) : 0;
         const sectionEnd = runnerLossAt < Infinity ? Infinity : Math.max(section.end, courseEnd);
         const pickupAt = runnerLossAt < Infinity ? Infinity : pickup?.at ?? Infinity;
@@ -407,7 +406,7 @@
       const checker = checkerJumps && section.id === 'turn' ? checkerPose() : null;
       const outcome = event && (results[event.id] || (checker || inputs[event.id] === undefined ? null : 'success'));
       return {
-        time, phase, mode, section, sectionEnteredAt, checker, checkerDelay: checkerJumps ? checkerDelay : null, progress: clamp((time - section.start) / (section.end - section.start), 0, 1),
+        time, phase, mode, section, sectionEnteredAt, checker, checkerJumps, progress: clamp((time - section.start) / (section.end - section.start), 0, 1),
         event, current: event, events: activity, outcome, last, results, inputs, collected, hearts, score: totalScore(), gukHP, opponentHP,
         recovery: time < (recovery?.protectedUntil ?? -Infinity) ? recovery : null,
         knockout, jumpPower: jumpPower(), jumpRotation: jumpRotation(), jumpAt: jump?.at, promptId: activePrompt?.id ?? null,

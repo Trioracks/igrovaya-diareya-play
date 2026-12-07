@@ -815,7 +815,7 @@
   const checkerSpacing=.12;
   const checkerFlight=.635;
   const checkerRespawnInset=.045;
-  const checkerReturnTime=.48;
+  const checkerMinimumFallTime=.48;
   const checkerDescent=.17;
   const checkerGround={height:0,lane:0};
   const checkerTiles=new Map(checkerCourse.map((event,index)=>{
@@ -835,65 +835,60 @@
   const checkerTakeoffStart=checkerApproach-checkerFlight;
   const checkerExit=checkerBack(lastTile)+.14;
 
-  function checkerResolution(event,press,delay) {
+  function checkerResolution(event,press) {
     if (press===undefined) {
       const previous=checkerCourse[checkerCourse.indexOf(event)-1];
-      return {at:(previous ? checkerBack(previous) : checkerApproach)+delay,result:"miss",fall:"edge"};
+      return {at:previous ? checkerBack(previous) : checkerApproach,result:"miss",fall:"edge"};
     }
     const at=press+checkerFlight;
-    const fall=at<checkerFront(event)+delay ? "short" : at>checkerBack(event)+delay ? "long" : null;
+    const fall=at<checkerFront(event) ? "short" : at>checkerBack(event) ? "long" : null;
     return {at,result:fall ? "miss" : "success",fall};
   }
 
   function checkerReturn(event,fallAt) {
     const support=checkerCourse[checkerCourse.indexOf(event)+1];
-    const position=support ? checkerFront(support)+checkerRespawnInset : checkerExit-.08;
-    const at=fallAt+checkerReturnTime;
-    return {at,position,delay:at-position,support};
+    const supportAt=support ? checkerFront(support)+checkerRespawnInset : checkerExit-.08;
+    return {at:Math.max(fallAt+checkerMinimumFallTime,supportAt),support};
   }
 
-  function checkerArc(time,press,position,source,target) {
+  function checkerArc(time,press,source,target) {
     const progress=(time-press)/checkerFlight;
     const blend=progress*progress*(3-2*progress);
     return {
-      position,launchAt:press,progress,airborne:true,landAge:Infinity,
+      position:time,launchAt:press,progress,airborne:true,landAge:Infinity,
       lane:source.lane+(target.lane-source.lane)*blend,
       height:source.height+(target.height-source.height)*progress+152*progress*(1-progress),
     };
   }
 
   function checkerJumpRoute(time,inputs,returns,approachPress,exitPress) {
-    let source=checkerGround, delay=0, landedAt=approachPress+checkerFlight, launchAt=approachPress;
-    if (time<landedAt) return checkerArc(time,approachPress,time,source,source);
+    let source=checkerGround, landedAt=approachPress+checkerFlight, launchAt=approachPress;
+    if (time<landedAt) return checkerArc(time,approachPress,source,source);
     for (let index=0;index<checkerCourse.length;index++) {
       const event=checkerCourse[index];
       const press=inputs[event.id];
-      const contact=checkerResolution(event,press,delay);
+      const contact=checkerResolution(event,press);
       if (press!==undefined && time>=press) {
         launchAt=press;
-        if (time<contact.at) return checkerArc(time,press,time-delay,source,event.platform);
+        if (time<contact.at) return checkerArc(time,press,source,event.platform);
       }
       if (time<contact.at) break;
       const respawn=returns[event.id];
       if (contact.fall && (!respawn || time<respawn.at)) {
         const {height,lane}=press===undefined ? source : event.platform;
         const age=time-contact.at;
-        const fallPosition=contact.at-delay;
-        const position=respawn ? fallPosition+(respawn.position-fallPosition)*age/(respawn.at-contact.at)
-          : fallPosition+Math.min(age,.31);
         const returnStart=(respawn?.at ?? Infinity)-checkerDescent;
         if (time>=returnStart) {
           const descent=(time-returnStart)/checkerDescent;
           const target=respawn.support?.platform ?? checkerGround;
           return {
-            position,offset:(respawn.position-position)*runnerSpeed,returning:true,progress:descent,landAge:Infinity,
+            position:time,offset:(respawn.at-time)*runnerSpeed,returning:true,progress:descent,landAge:Infinity,
             lane:target.lane,height:target.height+30*(1-descent**2),
           };
         }
-        return {...unsupportedDrop(age,height,lane),position,fall:contact.fall,launchAt,landAge:Infinity};
+        return {...unsupportedDrop(age,height,lane),position:time,fall:contact.fall,launchAt,landAge:Infinity};
       }
       if (respawn) {
-        delay=respawn.delay;
         source=respawn.support?.platform ?? checkerGround;
         landedAt=respawn.at;
         if (respawn.support) index++;
@@ -902,15 +897,14 @@
         landedAt=contact.at;
       }
     }
-    const position=time-delay;
     if (time>=exitPress) {
       const touch=exitPress+checkerFlight;
-      if (time<touch) return checkerArc(time,exitPress,position,lastTile.platform,checkerGround);
-      return {...checkerGround,position,footing:0,airborne:false,launchAt:exitPress,landAge:time-touch};
+      if (time<touch) return checkerArc(time,exitPress,lastTile.platform,checkerGround);
+      return {...checkerGround,position:time,footing:0,airborne:false,launchAt:exitPress,landAge:time-touch};
     }
-    const stepDown=source===lastTile.platform ? Math.max(0,Math.min(1,(position-checkerBack(lastTile))/.14)) : 0;
+    const stepDown=source===lastTile.platform ? Math.max(0,Math.min(1,(time-checkerBack(lastTile))/.14)) : 0;
     return {
-      position,lane:source.lane,height:source.height*(1-stepDown**2),footing:stepDown===0 && source!==checkerGround ? 1 : 0,
+      position:time,lane:source.lane,height:source.height*(1-stepDown**2),footing:stepDown===0 && source!==checkerGround ? 1 : 0,
       airborne:false,launchAt,landAge:time>=landedAt && stepDown===0 ? time-landedAt : Infinity,
     };
   }

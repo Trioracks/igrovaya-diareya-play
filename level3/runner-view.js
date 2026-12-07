@@ -1898,13 +1898,12 @@
       : id==="rock" ? smooth((time-35.84)/1.32)
       : 0;
     const fireArrival=id==="fire" ? smooth((time-(frame.sectionEnteredAt ?? fireStart))/.48) : 1;
-    const spacedChecker=frame.checkerDelay!=null;
-    const checkerTime=frame.checker?.position ?? (time-(frame.checkerDelay ?? 0));
+    const spacedChecker=frame.checkerJumps;
     const steps=id==="turn" || fireArrival<1 ? checkerSteps.map(ev=>{
-      const pose=stepPlatformPose(checkerTime,ev);
+      const pose=stepPlatformPose(time,ev);
       const tile=spacedChecker ? checkerTile(ev) : null;
       const platform=tile?.platform ?? ev.platform;
-      const front=tile ? FOOT+(tile.front-checkerTime)*SPEED : zAt(ev)-pose.front;
+      const front=tile ? FOOT+(tile.front-time)*SPEED : zAt(ev)-pose.front;
       return {ev,pose,front,back:front+platform.length,platform};
     }) : [];
     const well=steps.length ? {near:steps[0].front-(spacedChecker ? checkerGap : .40),far:steps.at(-1).back+.37} : null;
@@ -1912,7 +1911,7 @@
     const actorAt=id==="fire" ? fireProject
       : (z,lane,height)=>project(z,lane,height,camera,poseLens);
     const corner=id==="guard" || id==="turn" || fireArrival<1
-      ? mineCorner((checkerTime-turnStart)*SPEED,fogTraversal(turnStart).travelTime*SPEED,well) : null;
+      ? mineCorner((time-turnStart)*SPEED,fogTraversal(turnStart).travelTime*SPEED,well) : null;
     const entrance=id==="mine" && time<moments.mineRunFull ? mineEntrance(time) : null;
     const passage=inTunnel ? fogTraversal(time) : null;
     const fogAge=time-moments.fogGateCrossing;
