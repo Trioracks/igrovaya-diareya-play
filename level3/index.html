@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100b0b">
   <title>Dungeon Rap · Игровая Диарея</title>
-  <link rel="stylesheet" href="level3.css?v=dungeon-title">
+  <link rel="stylesheet" href="level3.css?v=shared-defeat">
   <link rel="stylesheet" href="../campaign-score.css">
+  <link rel="stylesheet" href="../game-continue.css?v=shared-defeat">
   <link rel="stylesheet" href="../game-interlude.css?v=filya-call">
   <link rel="preload" as="image" href="assets/materials.png">
   <link rel="preload" as="image" href="assets/runner-goblin.png">
@@ -26,7 +27,8 @@
   <script defer src="duel-voices.js"></script>
   <script defer src="audio.js?v=fire-return"></script>
   <script defer src="../game-interlude.js?v=filya-call"></script>
-  <script defer src="game.js?v=health-telemetry"></script>
+  <script defer src="../game-continue.js?v=shared-defeat"></script>
+  <script defer src="game.js?v=shared-defeat"></script>
 </head>
 <body>
   <main class="stage" data-state="loading" aria-label="Уровень 3 — Dungeon Rap">
@@ -61,14 +63,16 @@
         <button type="button" class="quiet" id="pause-exit">В меню уровня</button>
       </div>
     </section>
-    <section class="veil defeat" id="defeat-panel" aria-labelledby="defeat-title" hidden>
-      <div class="panel overlay-card">
-        <h2 id="defeat-title">Нокаут</h2>
-        <p class="result-line">SCORE <output id="defeat-score">0000</output></p>
-        <p class="result-line" id="defeat-continues" hidden>Continues <output id="continues-left">03</output></p>
-        <div class="actions">
-          <button type="button" id="continue">Continue</button>
-          <button type="button" class="quiet" id="exit">Exit</button>
+    <section class="veil continue-screen" id="defeat-panel" aria-labelledby="defeat-title" hidden>
+      <div class="continue-menu">
+        <h2 id="defeat-title">Жизни закончились</h2>
+        <div class="continue-stats">
+          <p><span>Score</span><strong id="defeat-score">0000</strong></p>
+          <p id="defeat-continues" hidden><span>Continues</span><strong id="continues-left">03</strong></p>
+        </div>
+        <div class="continue-options">
+          <button class="continue-option" type="button" id="continue">Continue</button>
+          <button class="continue-option" type="button" id="exit">Exit</button>
         </div>
       </div>
     </section>

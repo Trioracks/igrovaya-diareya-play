@@ -142,8 +142,6 @@ button.tap {
 .result-line { font-size: clamp(9px, 1.6cqw, 20px); color: #f1c794; }
 output { margin-left: .35em; color: #fff2cc; }
 #error { color: #ffc0a6; font-size: clamp(9px, 1.5cqw, 16px); }
-.defeat { background: #100606e0; }
-.stage[data-defeat-kind="boxing"] .defeat { background: #240810aa; }
 @media (max-width: 440px) {
   .veil.launch { padding-inline: 6%; }
   .launch-card { width: 63cqw; }

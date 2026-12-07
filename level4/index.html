@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Белых стен · Игровая Диарея</title>
-  <link rel="stylesheet" href="level4.css?v=white-walls">
+  <link rel="stylesheet" href="level4.css?v=shared-defeat">
   <link rel="stylesheet" href="../game-tap.css">
   <link rel="stylesheet" href="../campaign-score.css">
   <link rel="stylesheet" href="stage-controls.css?v=touch-controls">
+  <link rel="stylesheet" href="../game-continue.css?v=shared-defeat">
   <script defer src="../game-assets.js"></script>
   <script defer src="../game-core.js"></script>
   <script defer src="../chuma-defeat.js"></script>
@@ -36,10 +37,11 @@
   <script defer src="getaway-finale-scene.js"></script>
   <script defer src="getaway-comic-art.js"></script>
   <script defer src="getaway-comic.js"></script>
-  <script defer src="ride-result.js"></script>
+  <script defer src="ride-result.js?v=shared-defeat"></script>
   <script defer src="street.js?v=white-walls"></script>
   <script defer src="stage-controls.js"></script>
-  <script defer src="game.js?v=white-walls"></script>
+  <script defer src="../game-continue.js?v=shared-defeat"></script>
+  <script defer src="game.js?v=shared-defeat"></script>
 </head>
 <body>
   <main class="stage" data-state="ready" aria-label="Уровень 4 — Белых стен">
@@ -148,12 +150,18 @@
     <button class="replay" id="replay" type="button" hidden>Ещё раз</button>
     <a class="comic-menu" id="comic-menu" href="../index.html" hidden>В меню</a>
     <p class="caught" id="caught" role="status" hidden>Патруль догнал</p>
-    <section class="arrest-screen" id="arrest-screen" aria-labelledby="arrest-title" hidden>
-      <h2 id="arrest-title">СЛОМЛЕНО</h2>
-      <div id="arrest-options" hidden>
-        <p id="continue-status"></p>
-        <button id="continue" type="button">Continue</button>
-        <a id="exit" href="../index.html">Exit</a>
+    <p class="arrest-notice" id="arrest-notice" hidden>Патруль догнал</p>
+    <section class="continue-screen" id="arrest-screen" aria-labelledby="arrest-title" hidden>
+      <div class="continue-menu">
+        <h2 id="arrest-title">Жизни закончились</h2>
+        <div class="continue-stats">
+          <p><span>Score</span><strong id="defeat-score">0000</strong></p>
+          <p><span>Continues</span><strong id="continue-status">03</strong></p>
+        </div>
+        <div class="continue-options">
+          <button id="continue" class="continue-option" type="button">Continue</button>
+          <button id="exit" class="continue-option" type="button">Exit</button>
+        </div>
       </div>
     </section>
     <p class="error" id="error" role="alert" hidden>Запись не загрузилась. Обновите страницу.</p>

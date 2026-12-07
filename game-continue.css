@@ -1,4 +1,9 @@
 .continue-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
   background: #000;
   color: #e1efc9;
   font: normal clamp(8px, 2.3cqw, 23px)/1.5 "Press Start 2P", ui-monospace, monospace;
@@ -7,14 +12,14 @@
 .screen[data-state="loss-transition"] .continue-screen { animation: loss-blackout .45s ease-out both; }
 @keyframes loss-blackout { from { opacity: 0; } to { opacity: 1; } }
 .continue-menu { width: min(81%, 30em); text-align: center; }
-.continue-menu h2 { margin-bottom: .95em; color: #bbdc9e; font-size: clamp(10px, 3.2cqw, 32px); font-weight: normal; }
+.continue-menu h2 { margin: 0 0 .95em; color: #bbdc9e; font-size: clamp(10px, 3.2cqw, 32px); font-weight: normal; }
 .continue-stats {
   max-width: 17em;
   margin: 0 auto .75em;
   padding: .5em 0;
   border-block: 1px solid #29382c;
 }
-.continue-stats p { display: flex; justify-content: space-between; gap: .8em; padding: .28em .1em; }
+.continue-stats p { margin: 0; display: flex; justify-content: space-between; gap: .8em; padding: .28em .1em; }
 .continue-stats span { color: #89a67c; }
 .continue-stats strong { color: #d7edba; font-weight: normal; }
 .continue-options { display: grid; width: max-content; margin: auto; }
@@ -24,6 +29,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
   color: #9db58b;
   font: inherit;
   text-align: left;
@@ -104,6 +110,7 @@
   color: #bbdc9e;
 }
 @media (pointer: coarse) {
+  .continue-screen .continue-option { min-height: 44px; }
   .campaign-board input { font: 16px/1.1 system-ui, sans-serif; min-height: 44px; }
   .campaign-board-actions button { min-height: 44px; }
 }

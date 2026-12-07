@@ -296,7 +296,6 @@ button:hover { background: #3a2b47; }
 button:focus-visible { outline: .52cqw solid #ffca80; outline-offset: .52cqw; }
 .replay { padding: .8cqw 1.2cqw; font-size: 2.85cqw; font-weight: bold; }
 .replay { position: absolute; left: 5%; bottom: 16%; }
-.stage[data-state="defeated"] .replay { left: 50%; bottom: 15%; transform: translateX(-50%); }
 .stage[data-state="complete"][data-rescue="drive"] :is(.race-place, .replay) {
   left: 50%;
   transform: translateX(-50%);
@@ -367,39 +366,22 @@ button:focus-visible { outline: .52cqw solid #ffca80; outline-offset: .52cqw; }
 }
 .drift-meter[aria-valuenow="100"]::after { display: none; }
 .drift-control[data-zone="crash"] .drift-meter::after { border: 0; background: #531d2b91; }
-.arrest-screen {
+.arrest-notice {
   position: absolute;
   z-index: 4;
   inset: 27% 0 auto;
-  text-align: center;
-  color: #ffe4c5;
-  text-shadow: .45cqw .45cqw #1c1020;
-  pointer-events: none;
-}
-.arrest-screen h2 {
-  margin: 0 0 2cqw;
+  margin: 0;
   color: #ff6667;
   font: bold 7cqw/1.1 "Press Start 2P", monospace;
+  text-align: center;
   letter-spacing: .4cqw;
   text-shadow: .45cqw .45cqw #4b203b, .8cqw .8cqw #1a1120;
   animation: arrest-pulse .88s steps(2, end) infinite;
+  pointer-events: none;
 }
-.arrest-screen p { margin: 0 0 1.4cqw; font: 2.4cqw/1 "Press Start 2P", monospace; }
-.arrest-screen :is(button, a) {
-  display: inline-block;
-  padding: .8cqw 1.15cqw;
-  margin: 0 .45cqw;
-  border: .26cqw solid #9580a1;
-  background: #221a33;
-  color: inherit;
-  font: 2.25cqw/1.15 "Press Start 2P", monospace;
-  text-decoration: none;
-  pointer-events: auto;
-}
-.arrest-screen :is(button, a):hover { background: #50334e; }
 @keyframes arrest-pulse { 50% { color: #f5c2a7; opacity: .73; } }
 @media (prefers-reduced-motion: reduce) {
-  .arrest-screen h2 { animation: none; }
+  .arrest-notice { animation: none; }
   .mirror { --edge: 4%; transform: none; }
 }
 .rhythm {

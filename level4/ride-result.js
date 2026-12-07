@@ -27,6 +27,10 @@
     return finale?.finished || time >= trackEnd && !motion.getaway ? 'failed' : null;
   }
 
+  function retryOpening(motion, opening = 0, startsAsGoblin = false) {
+    return motion.busted || (motion.getaway && !startsAsGoblin) ? departure.wipe + .08 : opening;
+  }
+
   function replay(attempt, checkpoint = 0) {
     const { end, opening, taps, model } = attempt;
     if (model !== 'getaway' || opening !== checkpoint || end < opening || !Array.isArray(taps) || taps.length > 700) return null;
@@ -50,12 +54,11 @@
     const outcome = outcomeAt(end, motion) ?? 'exit';
     const earlier = end - .25;
     if (outcome !== 'exit' && earlier > last && outcomeAt(earlier, ride.at(earlier))) return null;
-    const retry = outcome === 'failed' && !motion.getaway?.finale?.gate?.crash && (motion.defeat || motion.busted)
-      ? (motion.getaway || motion.busted ? departure.wipe + .08 : 0) : undefined;
+    const retry = outcome === 'failed' ? retryOpening(motion) : undefined;
     return { time: end, played: end - opening, score: points, outcome, checkpoint: retry };
   }
 
-  const api = { prepareOpening, replay, outcomeAt, timeLimit, progressMarks };
+  const api = { prepareOpening, retryOpening, replay, outcomeAt, timeLimit, progressMarks };
   if (typeof module !== 'undefined') module.exports = api;
   else window.Level4RideResult = api;
 })();

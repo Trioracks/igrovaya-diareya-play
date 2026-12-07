@@ -7,6 +7,7 @@
   const canvas = elements.scene;
   const scoreValue = elements['campaign-score-value'];
   const ctx = canvas.getContext('2d', { alpha: false });
+  const defeatMenu = window.GameContinue.create(elements['defeat-panel']);
   const campaign = window.frameElement?.campaign;
   const campaignFlow = campaign?.flow;
   const runnerTapRules = !campaignFlow || campaignFlow.dungeonVersion >= 7;
@@ -397,20 +398,10 @@
       track.pause();
       track.playbackRate = 1;
       stage.dataset.defeatKind=runner ? 'runner' : 'boxing';
-      if (campaignFlow && mode === 'play' && campaignFlow.remaining() === 0) {
-        campaignFlow.end('Game Over');
-        return;
-      }
-      elements['defeat-title'].textContent = (frame.checker?.fall || frame.fire?.fall) ? 'Падение с платформы' : runner ? 'Жизни закончились'
+      const title = (frame.checker?.fall || frame.fire?.fall) ? 'Падение с платформы' : runner ? 'Жизни закончились'
         : frame.knockout?.kind === 'soul-drain' ? 'Фаталити Ефима' : 'Нокаут';
-      elements['defeat-score'].value = points(frame.score);
-      elements.exit.textContent = frame.knockout?.kind === 'soul-drain' ? 'End' : 'Exit';
-      if (campaignFlow && mode === 'play') {
-        elements['defeat-continues'].hidden = false;
-        elements['continues-left'].value = String(campaignFlow.remaining()).padStart(2, '0');
-      }
       panel('defeated');
-      elements.continue.focus();
+      defeatMenu.show(points(frame.score), mode === 'play' ? campaignFlow?.remaining() : null, title);
     }
   }
 
@@ -438,7 +429,7 @@
         recordAttempt('complete', frame);
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
-        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=white-walls')), 1700);
+        setTimeout(() => startChapterFourInterlude(frame, () => location.replace('../level4/index.html?v=shared-defeat')), 1700);
         return;
       }
       elements.replay.focus();
@@ -639,7 +630,6 @@
     document.querySelector('.launch .hint').textContent = 'Пробел или касание сцены — прыжок. Если сорвёшься, герой пропустит плиту и приземлится дальше.';
     elements.title.textContent = 'Шахматный коридор';
     elements.watch.hidden = true;
-    elements.continue.textContent = 'Ещё раз';
     elements['result-title'].textContent = 'Участок пройден';
     elements['result-title'].removeAttribute('lang');
     document.querySelector('#result-panel [role="status"] p').hidden = true;
@@ -654,6 +644,10 @@
       return;
     }
     event.preventDefault();
+    if (state === 'defeated' && campaignFlow.remaining() === 0) {
+      campaignFlow.end('Game Over');
+      return;
+    }
     recordAttempt('exit');
     campaignEvent('stage3_exit');
     campaignFlow.end('Итог забега');

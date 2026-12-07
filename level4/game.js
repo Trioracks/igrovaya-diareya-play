@@ -72,7 +72,7 @@
   const rampFade = document.querySelector('#ramp-fade');
   const { createScore, meter } = window.Level4RideScore;
   const campaignFlow = campaign?.mode === 'watch' ? null : campaign?.flow;
-  const { prepareOpening: replayOpening } = window.Level4RideResult;
+  const { prepareOpening: replayOpening, retryOpening } = window.Level4RideResult;
   const telemetry = campaign?.telemetry && campaign.mode !== 'watch'
     ? window.Level4RideTelemetry.createTelemetry((kind, details) => campaign.telemetry(kind, details)) : null;
   const { roadZone } = window.Level4Ride;
@@ -91,12 +91,11 @@
   const revScale = document.querySelector('#rev-scale');
   const error = document.querySelector('#error');
   const caughtLabel = document.querySelector('#caught');
-  const arrestTitle = document.querySelector('#arrest-title');
+  const arrestNotice = document.querySelector('#arrest-notice');
   const arrestScreen = document.querySelector('#arrest-screen');
-  const arrestOptions = document.querySelector('#arrest-options');
+  const defeatMenu = window.GameContinue.create(arrestScreen);
   const continueButton = document.querySelector('#continue');
-  const continueStatus = document.querySelector('#continue-status');
-  const exitLink = document.querySelector('#exit');
+  const exitButton = document.querySelector('#exit');
   const clock = window.RunnerCore.createSongClock();
   const engine = window.Level4Engine.create();
   const riderEngine = window.Level4Engine.createRider(
@@ -117,6 +116,7 @@
   const openingAt = startsAsGoblin ? ignitionAt : review.get('from') === 'fall' ? departure.wipe + .08 : 0;
   let continues = 2;
   let continueOpening = openingAt;
+  let defeatTitle = 'Жизни закончились';
   let score = createScore(0);
   let localPoints = 0;
   let attemptOpening = 0;
@@ -232,15 +232,13 @@
     }
     stageUi.showPause(['running', 'comic', 'paused'].includes(next), next === 'paused' || next === 'resuming');
     activation.hidden = true;
-    replayButton.hidden = next !== 'complete' && next !== 'defeated';
+    replayButton.hidden = next !== 'complete';
     comicMenu.hidden = next !== 'complete' || stage.dataset.gateView !== 'comic';
     const arrestMenu = next === 'continue' || next === 'gameover';
-    arrestOptions.hidden = !arrestMenu;
-    continueButton.hidden = next !== 'continue';
+    arrestScreen.hidden = !arrestMenu;
     if (arrestMenu) {
-      const remaining = remainingContinues();
-      continueStatus.textContent = remaining > 0 ? 'Продолжения ' + remaining : 'Game Over';
-      (remaining > 0 ? continueButton : exitLink).focus();
+      arrestNotice.hidden = true;
+      defeatMenu.show(scoreValue.textContent, remainingContinues(), defeatTitle);
     }
   }
 
@@ -659,11 +657,7 @@
     const { restart } = finale ?? {};
     const balance = meter(motion) ?? (escapeVisible ? { value: escape.value, recovering: true } : null);
     const ignition = balance?.mode === 'launch';
-    arrestScreen.hidden = Boolean(finale?.gate?.crash) || (!motion.defeat?.finished && (!motion.busted || motion.busted.age < .42));
-    if (!arrestScreen.hidden) {
-      const title = motion.busted ? 'ПАТРУЛЬ ДОГНАЛ' : 'СЛОМЛЕНО';
-      if (arrestTitle.textContent !== title) arrestTitle.textContent = title;
-    }
+    arrestNotice.hidden = !motion.busted || motion.busted.age < .42 || ['continue', 'gameover'].includes(state);
     caughtLabel.hidden = Boolean(motion.busted || motion.defeat) || (!escape?.caught && (!motion.getaway || motion.hearts > 0));
     if (!caughtLabel.hidden) {
       const notice = motion.getaway?.finale ? 'Сошли с трассы' : 'Патруль догнал';
@@ -816,6 +810,17 @@
     if (campaign?.mode !== 'watch') campaignFlow?.end?.('Game Clear');
   }
 
+  function showFailure(motion, time, hitTime, cause, title = 'Жизни закончились') {
+    const remaining = remainingContinues();
+    telemetry?.failed(hitTime, cause, Number(scoreValue.textContent), remaining === 0);
+    recordAttempt('failed', time);
+    track.pause();
+    hushEngine();
+    continueOpening = retryOpening(motion, openingAt, startsAsGoblin);
+    defeatTitle = title;
+    setState(remaining > 0 ? 'continue' : 'gameover');
+  }
+
   function frame(wall) {
     if (state === 'comic') {
       const elapsed = (wall - comicAt) / 1000;
@@ -857,7 +862,6 @@
       : clock.read(track.currentTime, wall / 1000, track.playbackRate, moving);
     const motion = draw(time, wall / 1000);
     const gate = motion.getaway?.finale?.gate;
-    const gateCrash = gate?.crash;
     if (!motion.defeat && window.Level4GetawayComic.shouldStart(gate)) {
       recordAttempt('complete', time);
       telemetry?.finish('completed', time, Number(scoreValue.textContent));
@@ -879,44 +883,18 @@
       fatalClock ??= { time, wall };
       if (motion.defeat.finished) {
         const impact = motion.getaway?.impact ?? motion.crash;
-        telemetry?.failed(time - (motion.getaway?.bump ?? motion.crash?.age ?? 0),
-          impact?.telemetryId ?? impact?.id ?? 'crash', Number(scoreValue.textContent), Boolean(gateCrash) || remainingContinues() === 0);
-        track.pause();
-        hushEngine();
-        recordAttempt('failed', time);
-        if (campaignFlow && (gateCrash || remainingContinues() === 0)) {
-          setState('defeated');
-          campaignFlow.end('Game Over');
-          return;
-        }
-        if (gateCrash) {
-          setState('defeated');
-        } else {
-          continueOpening = motion.getaway && !startsAsGoblin ? departure.wipe + .08 : openingAt;
-          setState(remainingContinues() > 0 ? 'continue' : 'gameover');
-        }
+        showFailure(motion, time, time - (motion.getaway?.bump ?? motion.crash?.age ?? 0),
+          impact?.telemetryId ?? impact?.id ?? 'crash');
         return;
       }
     } else if (motion.busted) {
       if (motion.busted.age >= 2.12) {
-        telemetry?.failed(time - motion.busted.age, motion.busted.cause, Number(scoreValue.textContent), remainingContinues() === 0);
-        recordAttempt('failed', time);
-        continueOpening = departure.wipe + .08;
-        track.pause();
-        if (campaignFlow && remainingContinues() === 0) {
-          setState('gameover');
-          campaignFlow.end('Game Over');
-          return;
-        }
-        setState(remainingContinues() > 0 ? 'continue' : 'gameover');
+        showFailure(motion, time, time - motion.busted.age, motion.busted.cause, 'Патруль догнал');
         return;
       }
     } else if (motion.getaway?.finale?.finished || (track.ended && !outroClock)) {
       if (campaignFlow) {
-        recordAttempt('failed', time);
-        telemetry?.finish('game_over', time, Number(scoreValue.textContent));
-        setState('gameover');
-        campaignFlow.end('Game Over');
+        showFailure(motion, time, time, 'track-ended');
         return;
       }
       telemetry?.finish('completed', time, Number(scoreValue.textContent));
@@ -932,7 +910,7 @@
   }
 
   async function start({ continueRun = false, showTitle = true } = {}) {
-    if (continueRun ? state !== 'continue' || remainingContinues() <= 0 : !['ready','complete','defeated'].includes(state)) return;
+    if (continueRun ? state !== 'continue' || remainingContinues() <= 0 : !['ready','complete'].includes(state)) return;
     const opening = continueRun ? continueOpening : openingAt;
     score = createScore(opening);
     localPoints = 0;
@@ -1066,15 +1044,13 @@
 
   function reportExit() {
     if (state === 'running' || state === 'paused' && pausedState === 'running') recordAttempt('exit', shownTime);
-    telemetry?.finish('exit', shownTime, Number(scoreValue.textContent));
+    telemetry?.finish(state === 'gameover' ? 'game_over' : 'exit', shownTime, Number(scoreValue.textContent));
   }
 
-  exitLink.addEventListener('click', event => {
+  exitButton.addEventListener('click', () => {
     reportExit();
-    if (campaignFlow) {
-      event.preventDefault();
-      campaignFlow.end('Итог забега');
-    }
+    if (campaignFlow) campaignFlow.end(state === 'gameover' ? 'Game Over' : 'Итог забега');
+    else window.location.assign('../index.html');
   });
   window.addEventListener('pagehide', event => {
     pauseRide();
@@ -1122,6 +1098,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRide(); });
 
   window.addEventListener('keydown', event => {
+    if (event.defaultPrevented) return;
     const focus = document.activeElement;
     if (event.code === 'Escape' && !event.repeat && !stageUi.isFullscreen()) {
       togglePause();

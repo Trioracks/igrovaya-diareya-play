@@ -83,6 +83,7 @@
   let campaignAudio;
   const continueButton = ui["run-continue"];
   const exitButton = ui["run-exit"];
+  const defeatMenu = window.GameContinue.create(ui["game-over"]);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const eventSounds = {
@@ -150,11 +151,6 @@
     return String(value).padStart(4, "0");
   }
 
-  function markLossOption(button) {
-    continueButton.dataset.selected = String(button === continueButton);
-    exitButton.dataset.selected = String(button === exitButton);
-  }
-
   async function showLoss() {
     displayPhase("loss-transition");
     effect("life-lost");
@@ -165,17 +161,8 @@
     } finally {
       if (phase === "loss-transition") {
         song.pause();
-        if (continues === 0) {
-          endRun("Game Over");
-          return;
-        }
-        setText(ui["game-over-record"], scoreText(leaderboard.currentScore(1, run.state.score)));
-        setText(ui["continue-count"], String(continues).padStart(2, "0"));
-        continueButton.disabled = continues === 0;
-        const selected = continueButton.disabled ? exitButton : continueButton;
-        markLossOption(selected);
         displayPhase("game-over");
-        selected.focus({ preventScroll: true });
+        defeatMenu.show(leaderboard.currentScore(1, run.state.score), continues);
       }
     }
   }
@@ -195,7 +182,7 @@
     if (cleared) {
       startChuma();
     } else {
-      endRun("Game Over");
+      void showLoss();
     }
   }
 
@@ -226,7 +213,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=dungeon-fire-jumps";
+    frame.src = "chuma.html?v=shared-defeat";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
@@ -635,8 +622,6 @@
     startRun();
   });
   ui.replay.addEventListener("click", startNewRun);
-  continueButton.addEventListener("focus", () => markLossOption(continueButton));
-  exitButton.addEventListener("focus", () => markLossOption(exitButton));
   continueButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy || continues === 0) return;
     continues--;
@@ -646,8 +631,8 @@
   });
   exitButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy) return;
-    leaderboard.record("quit", run.state.time);
-    endRun("Итог забега");
+    if (continues > 0) leaderboard.record("quit", run.state.time);
+    endRun(continues === 0 ? "Game Over" : "Итог забега");
   });
   ui["pause-exit"].addEventListener("click", () => {
     if (phase !== "paused" || busy) return;
@@ -676,18 +661,7 @@
       }
       return;
     }
-    if (phase === "game-over") {
-      if (event.code === "ArrowDown" || event.code === "ArrowUp") {
-        event.preventDefault();
-        const selectExit = event.code === "ArrowDown" || continueButton.disabled;
-        (selectExit ? exitButton : continueButton).focus({ preventScroll: true });
-      } else if (event.code === "Enter" || event.code === "Space" || event.code === "Escape") {
-        event.preventDefault();
-        const selectExit = event.code === "Escape" || exitButton.dataset.selected === "true";
-        (selectExit ? exitButton : continueButton).click();
-      }
-      return;
-    }
+    if (phase === "game-over") return;
     if (event.code === "Escape" && (phase === "running" || phase === "paused")) {
       event.preventDefault();
       if (phase === "paused") resume();

@@ -72,6 +72,7 @@
   const defeatPanel = document.querySelector("#defeat-panel");
   const continueButton = document.querySelector("#continue-run");
   const exitButton = document.querySelector("#exit-run");
+  const defeatMenu = window.GameContinue.create(defeatPanel);
   const error = document.querySelector("#error");
   const map = window.ChumaMap;
   const level = window.ChumaLevel;
@@ -944,7 +945,7 @@
       telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=dungeon-fire-jumps";
+    dungeon.src = "level3/index.html?v=shared-defeat";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {
@@ -1026,16 +1027,8 @@
       if (age<end) {
         animation=requestAnimationFrame(fall);
       } else {
-        if (campaignFlow?.remaining() === 0) {
-          campaignFlow.end("Game Over");
-          return;
-        }
-        stage.querySelector("#defeat-score").textContent = scoreText(result);
-        const remaining = stage.querySelector("#defeat-continues");
-        remaining.hidden = !campaignFlow;
-        if (campaignFlow) remaining.querySelector("strong").textContent = String(campaignFlow.remaining()).padStart(2, "0");
         setStatus("defeat");
-        continueButton.focus({preventScroll:true});
+        defeatMenu.show(scoreText(result), campaignFlow?.remaining());
       }
     }
     animation=requestAnimationFrame(fall);
@@ -1337,12 +1330,6 @@
   tapHint.addEventListener("click", event => {
     if (event.detail === 0 && tapHint.dataset.window === "tap") act();
   });
-  function selectDefeatOption(button) {
-    continueButton.dataset.selected=String(button===continueButton);
-    exitButton.dataset.selected=String(button===exitButton);
-  }
-  continueButton.addEventListener("focus",()=>selectDefeatOption(continueButton));
-  exitButton.addEventListener("focus",()=>selectDefeatOption(exitButton));
   continueButton.addEventListener("click", () => {
     if (starting || stage.dataset.state !== "defeat") return;
     if (!campaignFlow || campaignFlow.consume()) void begin({ continueRun:true });
@@ -1353,8 +1340,9 @@
     campaignFlow?.end("Итог забега");
   }
   exitButton.addEventListener("click", () => {
-    if (campaignFlow) exitCampaign();
-    else window.top.location.assign("index.html?v=koba-branches");
+    if (!campaignFlow) window.top.location.assign("index.html?v=koba-branches");
+    else if (campaignFlow.remaining() === 0) campaignFlow.end("Game Over");
+    else exitCampaign();
   });
   for (const link of stage.querySelectorAll('a[target="_top"]')) {
     link.addEventListener("click", event => {
@@ -1386,16 +1374,7 @@
       }
       return;
     }
-    if (stage.dataset.state==="defeat") {
-      if (event.code==="ArrowDown" || event.code==="ArrowUp") {
-        event.preventDefault();
-        (event.code==="ArrowDown" ? exitButton : continueButton).focus({preventScroll:true});
-      } else if (event.code==="Escape") {
-        event.preventDefault();
-        exitButton.click();
-      }
-      return;
-    }
+    if (stage.dataset.state === "defeat") return;
     if ((event.code==="Space" || event.code==="Enter") && startRotary(event.code)) {
       event.preventDefault();
     } else if (event.code === "Escape" && stage.dataset.state === "running") {
