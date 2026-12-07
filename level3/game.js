@@ -438,10 +438,12 @@
   }
 
   function createLaunchRun(nextMode, checkpoint, breach) {
-    if (!breach) return Level3Core.createRun(chart, { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true });
+    const options = { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true,
+      legacyCheckpoints: Boolean(campaignFlow && !campaignFlow.continueFromGuk) };
+    if (!breach) return Level3Core.createRun(chart, options);
     const wall = chart.events.find(cue => cue.breach);
     const previewChart = { ...chart, events: chart.events.filter(cue => cue.start >= wall.start) };
-    const launch = Level3Core.createRun(previewChart, { mode: nextMode, checkpoint, campaignScoring: true, tapRules: true });
+    const launch = Level3Core.createRun(previewChart, options);
     if (nextMode === 'play') launch.tap(wall.inputStart + .02);
     launch.advance(chart.moments.wallLaunch - .025);
     launch.takeSignals();

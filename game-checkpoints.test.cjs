@@ -4,7 +4,18 @@ require('./game-core.js');
 require('./level.js');
 require('./ranked-run.js');
 const { FirstLevel, RankedRun, RunnerCore } = globalThis;
-const chart = FirstLevel.makeLevel();
+const chart = FirstLevel.makeLevel(undefined, { legacyCheckpoints: true });
+
+test('the current first level starts over after a Continue from either former checkpoint', () => {
+  const current = FirstLevel.makeLevel();
+  assert.deepEqual(current.checkpoints, []);
+  for (const id of ['village', 'gogol']) {
+    const run = RankedRun.create(current, id, true);
+    assert.equal(run.startTick, 0);
+    assert.equal(run.state.lives, 3);
+    assert.equal(run.state.checkpoint, undefined);
+  }
+});
 const [village, gogol] = ['village', 'gogol'];
 const point = id => chart.checkpoints.find(mark => mark.id === id);
 

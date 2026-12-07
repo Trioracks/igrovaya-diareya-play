@@ -110,6 +110,15 @@ test("the current campaign saves the server-calculated time and action points", 
   assert.equal((await call({ ...proof, chapter4: [{ end: 4, taps: [], outcome: "exit" }] })).status, 400);
 });
 
+test("accepts records from the campaign with the new Continue rules", async () => {
+  const { call } = setup();
+  const proof = { ...submission, version: "runner-campaign-4", dungeon: 6,
+    attempts: [{ end: 400, taps: [300], outcome: "exit" }] };
+  const response = await call(proof, "?preview=1");
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).score, 83);
+});
+
 test("the speedrun time keeps failed attempts even when Continue resets the points", async () => {
   const { call } = setup();
   const attempts = [...submission.attempts, { end: 400, taps: [300], outcome: "exit" }];
@@ -277,9 +286,7 @@ test("replays the current dungeon's late boxing defeat with the current engine",
   assert.deepEqual(replayChapter3(attempt, 4), { score, cleared: false });
 });
 
-test("saves a partial third chapter or the verified final, with one continuous gameplay timer", async () => {
-  const { call } = setup();
-  const runnerTaps = [
+const runnerTaps = [
     304, 576, 824, 909, 983, 1326, 1551, 1720, 1809, 1885, 1959, 2035, 2109, 2376,
     2554, 2706, 2930, 3004, 3154, 3230, 3426, 3756, 4112, 4249, 4401, 4626, 4851, 5151,
     5258, 5331, 5409, 5481, 5556, 5631, 5826, 5946, 6156, 6381, 6531, 6756, 6906, 7109,
@@ -288,7 +295,54 @@ test("saves a partial third chapter or the verified final, with one continuous g
     12074, 12146, 12230, 12336, 12416, 12682, 12770, 12832, 12919, 13286, 13412, 13597,
     13951, 14054, 14188, 14275, 14364, 14488, 14608, 14692, 14812, 14956, 15046, 15148,
     15232, 15358, 15460, 15574, 15730, 15892, 16018, 16186, 16410, 16618,
+];
+
+test("former first-level checkpoint attempts still replay for the published campaign version", async () => {
+  const { call } = setup();
+  const { FirstLevel, RankedRun, CampaignScore } = globalThis;
+  const chart = FirstLevel.makeLevel(undefined, { legacyCheckpoints: true });
+  const taps = runnerTaps.filter(tick => tick < 7350);
+  const lost = RankedRun.create(chart, undefined, true);
+  for (const tick of taps) lost.tap(tick);
+  lost.advance(RankedRun.duration);
+  assert.equal(lost.state.lives, 0);
+  assert.equal(lost.state.checkpoint, "village");
+
+  const first = { end: Math.round(lost.state.time * 120), taps };
+  const village = RankedRun.create(chart, "village", true);
+  const fromVillage = { end: village.startTick + 12, outcome: "exit", taps: [], checkpoint: "village" };
+  const proof = { ...submission, dungeon: 6, attempts: [first, fromVillage] };
+  assert.equal((await call({ ...proof, version: CampaignScore.tapRulesVersion }, "?preview=1")).status, 200);
+  assert.equal((await call({ ...proof, version: CampaignScore.version }, "?preview=1")).status, 400);
+
+  const fromStart = { end: 12, outcome: "exit", taps: [] };
+  assert.equal((await call({ ...proof, version: CampaignScore.version, attempts: [first, fromStart] }, "?preview=1")).status, 200);
+});
+
+test("current Dungeon Rap proofs replay Continue at the entrance to Guk’s part", async () => {
+  const { replayChapter3 } = await import("./campaign-replay.mjs");
+  const { Level3Core, Level3Chart } = globalThis;
+  const intro = Level3Chart.sections.find(section => section.id === "intro");
+  const run = Level3Core.createRun(Level3Chart, { mode: "play", campaignScoring: true, tapRules: true });
+  const taps = [];
+  for (let time = 0; time <= intro.start + .001; time += .01) {
+    run.advance(time);
+    if (run.frame().promptId && run.tap(time)) taps.push(time);
+    run.takeSignals();
+  }
+  run.advance(Level3Chart.duration);
+  assert.equal(run.phase, "defeated");
+  assert.equal(run.checkpoint.section, "intro");
+  const attempts = [
+    { end: run.frame().time, outcome: "failed", taps },
+    { end: intro.start + .25, outcome: "exit", taps: [] },
   ];
+  assert.equal(replayChapter3(attempts, 6, true, true, false)?.cleared, false);
+  assert.equal(replayChapter3(attempts, 6, true, true, true), null);
+});
+
+test("saves a partial third chapter or the verified final, with one continuous gameplay timer", async () => {
+  const { call } = setup();
   const lost = playChuma(state => state.hero === "goblin");
   const continued = playChuma(undefined, lost.state.kobaCheckpoint);
   const dungeonTaps = chart.events.filter(event => event.action !== "run-under").map(event => event.hit - .04);

@@ -2,7 +2,8 @@
   'use strict';
 
   const BOXING = new Set(['bulldog', 'doberman', 'efim']);
-  const CHECKPOINTS = new Set(['mine', 'turn', 'rot', ...BOXING]);
+  const GUK_START = 'intro';
+  const LEGACY_CHECKPOINTS = ['mine', 'turn', 'rot', ...BOXING];
   const FULL_HEARTS = 3;
   const FULL_HEALTH = 100;
   const TIME_EPSILON = .00001;
@@ -35,6 +36,7 @@
 
   function createRun(chart, options = {}) {
     const { sections, events, duration } = chart;
+    const checkpointSections = options.legacyCheckpoints ? LEGACY_CHECKPOINTS : [GUK_START];
     const pursuitBreach = events.find(event => event.pursuitBurst && event.breach);
     const tapGate = options.tapRules && root.CampaignScore.tapGate(.5);
     const blockedWindows = new Set();
@@ -172,7 +174,7 @@
         opponentHP = FULL_HEALTH;
         knockout = null;
       }
-      if (CHECKPOINTS.has(section.id) && runnerLossAt === Infinity) {
+      if (checkpointSections.includes(section.id) && runnerLossAt === Infinity) {
         checkpoint = { section: section.id, score: totalScore(), gukHP };
       }
       queuedSignals.push({ type: 'scene', section: section.id, at: time });

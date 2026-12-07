@@ -49,11 +49,12 @@ function progressAt(time, marks, cleared) {
   return Math.min(99, Math.floor(100 * segments / (marks.length - 1) + 1e-8));
 }
 
-export function replayChapter1(attempts, campaignScoring = false) {
-  const chart = globalThis.FirstLevel.makeLevel();
+export function replayChapter1(attempts, campaignScoring = false, legacyCheckpoints = true) {
+  const previousChart = globalThis.FirstLevel.makeLevel(undefined, { legacyCheckpoints: true });
+  const chart = legacyCheckpoints ? previousChart : { ...previousChart, checkpoints: [] };
   const { collapse, football, ending } = chart;
   const cutscenes = [[collapse.start, collapse.landing], [football.tackle + .12, football.end], [ending.portal, ending.protest]];
-  const marks = [0, ...chart.checkpoints.map(mark => mark.time), chart.duration];
+  const marks = [0, ...previousChart.checkpoints.map(mark => mark.time), chart.duration];
   let score = 0;
   let cleared = false;
   let played = 0;
@@ -166,10 +167,10 @@ export function replayChapter2(attempts, campaignScoring = false, tapRules = fal
     campaignScoring, [0, ChumaKobaCues.highFive, ChumaKobaCues.end]);
 }
 
-function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, cutscenes, dungeon, tapRules) {
+function replayDungeon({ end, taps }, checkpoint, core, chart, { campaignScoring, cutscenes, dungeon, tapRules, legacyCheckpoints }) {
   if (!Array.isArray(taps) || taps.length > maxInputs) return null;
   const run = core.createRun(chart, { mode: "play", checkpoint, campaignScoring, legacyScoring: dungeon < 4,
-    legacyFatality: dungeon === 4, tapRules });
+    legacyFatality: dungeon === 4, tapRules, legacyCheckpoints });
   const start = run.frame().time;
   let lastTime = start;
   for (const tap of taps) {
@@ -190,7 +191,7 @@ function replayDungeon({ end, taps }, checkpoint, core, chart, campaignScoring, 
   };
 }
 
-export function replayChapter3(attempts, dungeon = 1, campaignScoring = false, tapRules = false) {
+export function replayChapter3(attempts, dungeon = 1, campaignScoring = false, tapRules = false, legacyCheckpoints = true) {
   const { core, chart } = dungeon === 1 ? legacyDungeon
     : { core: Level3Core, chart: dungeon === 2 ? previousDungeonChart
       : dungeon === 3 ? singleJumpDungeonChart : dungeon < 6 ? longerFinisherDungeonChart : Level3Chart };
@@ -199,8 +200,9 @@ export function replayChapter3(attempts, dungeon = 1, campaignScoring = false, t
   const intro = chart.sections.find(section => section.id === "intro");
   if (dungeon >= 3 && intro) cutscenes.push([chart.moments.wallBreak, intro.start]);
   if (dungeon >= 4) cutscenes.push([0, 2.50]);
+  const rules = { campaignScoring, cutscenes, dungeon, tapRules, legacyCheckpoints };
   return replayAttempts(attempts, chart.duration,
-    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, campaignScoring, cutscenes, dungeon, tapRules),
+    (attempt, checkpoint) => replayDungeon(attempt, checkpoint, core, chart, rules),
     campaignScoring, intro ? [0, intro.start, chart.duration] : [0, chart.duration]);
 }
 
