@@ -4,6 +4,7 @@ import { recordsPage } from "./records-page.mjs";
 
 const { version, duration } = globalThis.RankedRun;
 const campaignScore = globalThis.CampaignScore;
+const supportedVersions = [version, campaignScore.version, campaignScore.tapRulesVersion, campaignScore.previousVersion];
 const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const firstLevelEvents = new Set([
   "start", "zone", "damage", "fall", "death", "continue", "restart", "clear", "exit", "game_over", "quit",
@@ -154,12 +155,12 @@ async function route(request, env, reply) {
   let body;
   try { body = JSON.parse(await readBody(request, "application/json", bodyLimit)); }
   catch { return reply(400, { error: "Invalid request body" }); }
-  if (!body || typeof body.runId !== "string" || !uuid.test(body.runId) ||
-      (body.version !== version && body.version !== campaignScore.version && body.version !== campaignScore.previousVersion)) {
+  if (!body || typeof body.runId !== "string" || !uuid.test(body.runId) || !supportedVersions.includes(body.version)) {
     return reply(400, { error: "Invalid run" });
   }
   if (scores) {
-    const tapRules = body.version === campaignScore.version;
+    const legacyCheckpoints = body.version !== campaignScore.version;
+    const tapRules = !legacyCheckpoints || body.version === campaignScore.tapRulesVersion;
     const campaign = tapRules || body.version === campaignScore.previousVersion;
     const preview = searchParams.get("preview") === "1";
     const name = typeof body.name === "string" ? body.name.normalize("NFC").trim() : "";
@@ -169,9 +170,10 @@ async function route(request, env, reply) {
         !Array.isArray(body.attempts) || body.attempts.length < 1 || body.attempts.length > 4 ||
         !body.attempts.every(validAttempt)) return reply(400, { error: "Invalid result" });
     if (body.bridge !== undefined && body.bridge !== "kamikaze") return reply(400, { error: "Invalid bridge version" });
-    const first = replayChapter1(body.attempts, campaign, body.bridge === "kamikaze");
+    const first = replayChapter1(body.attempts, campaign, body.bridge === "kamikaze", legacyCheckpoints);
     const second = replayChapter2(body.chapter2 === undefined ? [] : body.chapter2, campaign, tapRules);
-    const third = replayChapter3(body.chapter3 === undefined ? [] : body.chapter3, body.dungeon, campaign, tapRules);
+    const third = replayChapter3(body.chapter3 === undefined ? [] : body.chapter3,
+      body.dungeon, campaign, tapRules, legacyCheckpoints);
     const fourth = campaign ? replayChapter4(body.chapter4 === undefined ? [] : body.chapter4) : { score: 0 };
     if (!first || !second || !third || !fourth || (body.chapter2?.length && !first.cleared) ||
         (body.chapter3?.length && !second.cleared) || (body.chapter4?.length && (!campaign || !third.cleared))) {

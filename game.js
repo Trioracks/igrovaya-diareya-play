@@ -24,7 +24,7 @@
   const sirens = new Map();
   const sirenGain = { ambulance: .36, firetruck: .29, police: .40 };
   async function prepareEffects() {
-    for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "checkpoint", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
+    for (const name of ["vampire-flyby", "gorilla-roar", "foundry-pop", "foundry-blast", "foundry-stomp", "football-whistle", "select", "jump", "hit", "life-lost", "coin", "life", "crash", "thunder", "jungle-burst", "bridge-crack", "bridge-debris", "village-splat", "village-wax",
       "village-laser", "village-flame", "village-hoop-drop", "hoop-bonus", "road-break",
       "police-blast", "rocket-fire", "rocket-hit", "boss-slam", "finish-spin", "stage-victory"]) {
       sounds[name] ??= audio("assets/" + name + ".wav");
@@ -86,7 +86,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const eventSounds = {
-    jump: "jump", coin: "coin", clear: "coin", "extra-life": "life", checkpoint: "checkpoint",
+    jump: "jump", coin: "coin", clear: "coin", "extra-life": "life",
     punch: "hit", bump: "life-lost", fall: "life-lost",
     "village-splat": "village-splat", "village-wax": "village-wax",
   };
@@ -97,7 +97,7 @@
     const source = ready.paused ? ready : ready.cloneNode();
     // Start the thunder at its sharp attack. The rest of the sample supplies the rumble.
     source.currentTime = name === "thunder" ? .10 : 0;
-    source.volume = gain * ({ crash: .19, hit: .22, "life-lost": .76, life: .29, checkpoint: .52, thunder: .31, "jungle-burst": .31,
+    source.volume = gain * ({ crash: .19, hit: .22, "life-lost": .76, life: .29, thunder: .31, "jungle-burst": .31,
       "bridge-crack": .22, "bridge-debris": .48, "vampire-flyby": .43, "village-splat": .40, "village-wax": .44,
       "village-laser": .49, "village-flame": .23, "village-hoop-drop": .24, "hoop-bonus": .40,
       "road-break": .55, "police-blast": .74, "rocket-fire": .45, "rocket-hit": .37,
@@ -207,6 +207,7 @@
     frame.campaignAudio = campaignAudio;
     frame.campaignTelemetry = (kind, data) => leaderboard.chapterEvent(kind, data);
     frame.campaignFlow = {
+      continueFromGuk: window.CampaignScore.continueFromGuk,
       remaining: () => continues,
       consume() {
         if (!continues) return false;
@@ -223,7 +224,7 @@
         endRun(heading);
       },
     };
-    frame.src = "chuma.html?v=efim-tap";
+    frame.src = "chuma.html?v=continue-rules";
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
@@ -505,7 +506,7 @@
     frameId = requestAnimationFrame(tick);
   }
 
-  async function startRun(checkpoint) {
+  async function startRun() {
     if (busy || !view) return;
     busy = true;
     tapeStop.cancel();
@@ -516,7 +517,7 @@
       song.pause();
       ui.error.hidden = true;
       chart = makeLevel();
-      run = window.RankedRun.create(chart, checkpoint, true);
+      run = window.RankedRun.create(chart, undefined, true);
       song.currentTime = run.state.time;
       lifeAward = null;
       levelPlay.hidden = true;
@@ -630,9 +631,8 @@
     if (phase !== "game-over" || busy || continues === 0) return;
     continues--;
     leaderboard.record("continue", run.state.time);
-    const checkpoint = run.state.checkpoint;
-    leaderboard.startAttempt(checkpoint);
-    startRun(checkpoint);
+    leaderboard.startAttempt();
+    startRun();
   });
   exitButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy) return;

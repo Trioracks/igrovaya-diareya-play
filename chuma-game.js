@@ -912,7 +912,7 @@
       telemetry: (kind, data) => campaignFrame?.campaignTelemetry?.(kind, data),
       flow: campaignFlow,
     };
-    dungeon.src = "level3/index.html?v=efim-tap";
+    dungeon.src = "level3/index.html?v=continue-rules";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

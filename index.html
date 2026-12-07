@@ -11,8 +11,8 @@
   <link rel="stylesheet" href="game-viewport.css?v=mobile-fit">
   <link rel="stylesheet" href="menu-preview.css?v=mobile-fit">
   <script defer src="game-core.js?v=white-walls"></script>
-  <script defer src="campaign-score.js?v=tap-timing"></script>
-  <script defer src="level.js?v=white-walls"></script>
+  <script defer src="campaign-score.js?v=continue-rules"></script>
+  <script defer src="level.js?v=campaign-polish"></script>
   <script defer src="ranked-run.js?v=campaign-score-2"></script>
   <script defer src="offline-files.js?v=white-walls"></script>
   <script defer src="offline-client.js?v=white-walls"></script>
@@ -40,7 +40,7 @@
   <script defer src="game-opening.js?v=white-walls"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="game-viewport.js?v=unlock-return"></script>
-  <script defer src="game.js?v=white-walls"></script>
+  <script defer src="game.js?v=campaign-polish"></script>
 </head>
 <body>
   <main class="game-shell">
@@ -218,7 +218,7 @@
     <details>
       <summary>Как набрать очки</summary>
       <p>За каждые 0,1 секунды игры начисляется 1 очко, за монету — 100. Чистые прыжки и попадания дают очки, а точное действие на музыкальном акценте добавляет 10. За чистые серии можно получить дополнительную жизнь.</p>
-      <p>Столкновение или падение в пропасть отнимает жизнь. После обвала Гоблин попадёт на футбольное поле. Перепрыгивай подкаты, у ворот он сам пробьёт по мячу. Счёт переносится между уровнями. Если жизни закончились, Continue возвращает в игру и обнуляет счёт. На игру даётся три продолжения.</p>
+      <p>Столкновение или падение в пропасть отнимает жизнь. После обвала Гоблин попадёт на футбольное поле. Перепрыгивай подкаты, у ворот он сам пробьёт по мячу. Счёт переносится между уровнями. Если жизни закончились, Continue обнуляет счёт и запускает «Годы на бис» с начала карты. На игру даётся три продолжения.</p>
       <p>На навес можно запрыгнуть у края. На конце навеса Гоблин сам спрыгивает на тротуар. Пробел дублирует клик, Esc ставит на паузу.</p>
     </details>
     </div>

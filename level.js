@@ -198,8 +198,9 @@
   const storyTransitions = Object.values(storyCues);
   const transitionAt = time => storyTransitions.find(cue => time >= cue.start && time < cue.end);
   const castleStairs = { start: 42.27, end: 43.52, bottom: 166, top: 106, steps: 12 };
-  const checkpoints = [
-    { id: "village", time: bridge.exit + .16 },
+  const outskirtsStart = bridge.exit + .16;
+  const previousCheckpoints = [
+    { id: "village", time: outskirtsStart },
     { id: "gogol", time: ending.start },
   ];
   const cuts = [
@@ -211,12 +212,12 @@
     [storyCues.crows.cut, "castle"],
     [storyCues.vampire.cut, "city"],
     [bridge.start, "bridge"],
-    [checkpoints[0].time, "outskirts"],
+    [outskirtsStart, "outskirts"],
     [monumentCue.arrival, "village"],
     [southStart, "south"],
     [southExit.cut, "city"], [collapse.start, "collapse"],
     [football.start, "football"], [foundry.start, "factory"], [foundry.assembly, "assembly"],
-    [foundry.city, "burningCity"], [foundry.giant, "giantPumpkin"], [checkpoints[1].time, "study"],
+    [foundry.city, "burningCity"], [foundry.giant, "giantPumpkin"], [ending.start, "study"],
     [ending.protest, "protest"], [ending.chaos, "chaos"], [ending.finish, "finish"],
   ];
   function stageAt(time) {
@@ -362,7 +363,7 @@
     [89.09, "gopnik"], [89.965, "gopnik"],
   ];
 
-  function makeLevel(length = duration, { legacyBridge = false } = {}) {
+  function makeLevel(length = duration, { legacyBridge = false, legacyCheckpoints = false } = {}) {
     const roadObjects = street.map(([mark, kind, speed, appearance]) => {
       const look = stageAt(mark);
       const time = legacyBridge && mark === 55.215 ? 54.59 : mark;
@@ -414,7 +415,7 @@
     return {
       duration: length, terrain, objects: objects.sort((a,b) => a.time - b.time),
       bridge, bridgeSprinter, collapse, southStart, southExit, football, foundry, ending, gaps, blastAt, pigRide, villageAttack, jungleCombat,
-      actionSounds, checkpoints, jumpBeat: .625, platforms: [...detourPlatforms, ...olympusClouds],
+      actionSounds, checkpoints: legacyCheckpoints ? previousCheckpoints : [], jumpBeat: .625, platforms: [...detourPlatforms, ...olympusClouds],
     };
   }
 

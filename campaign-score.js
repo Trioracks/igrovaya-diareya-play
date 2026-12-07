@@ -66,7 +66,8 @@
     return level === 4 && progress === 100 ? "Полное прохождение" : prefix + level + " (" + progress + "%)";
   }
 
-  const score = { version: "runner-campaign-3", previousVersion: "runner-campaign-2",
+  const score = { version: "runner-campaign-4", tapRulesVersion: "runner-campaign-3", previousVersion: "runner-campaign-2",
+    continueFromGuk: true,
     time, action, tapGate, total, best, details, formatDuration, formatFinish };
   if (typeof module !== "undefined" && module.exports) module.exports = score;
   root.CampaignScore = score;

@@ -78,6 +78,36 @@ test('three missed traps lose the run and Continue restores the runner checkpoin
   assert.equal(retry.frame().hearts, 3);
 });
 
+test('the normal Dungeon Rap run first saves at the entrance to Guk’s part', () => {
+  const shipping = require('./chart.js');
+  const run = createRun(shipping, { mode: 'watch' });
+  for (const section of ['turn', 'rot', 'wall']) {
+    run.advance(shipping.sections.find(item => item.id === section).start + .001);
+    assert.equal(run.frame().section.id, section);
+    assert.equal(run.checkpoint.section, 'mine');
+  }
+
+  const intro = shipping.sections.find(item => item.id === 'intro');
+  run.advance(intro.start + .001);
+  const checkpoint = run.checkpoint;
+  assert.equal(checkpoint.section, 'intro');
+  assert.equal(checkpoint.gukHP, 100);
+
+  for (const section of ['bulldog', 'doberman', 'efim']) {
+    run.advance(shipping.sections.find(item => item.id === section).start + .001);
+    assert.equal(run.frame().section.id, section);
+    assert.deepEqual(run.checkpoint, checkpoint);
+  }
+
+  const lost = createRun(shipping, { checkpoint, tapRules: true });
+  lost.advance(shipping.duration);
+  assert.equal(lost.phase, 'defeated');
+  const retry = createRun(shipping, { checkpoint: lost.checkpoint, tapRules: true });
+  assert.equal(retry.frame().section.id, 'intro');
+  assert.equal(retry.frame().time, intro.start);
+  assert.equal(retry.frame().gukHP, 100);
+});
+
 test('the fourth tap can win after three misses and Guk keeps the remaining health for the trilogy', () => {
   const run = createRun(chart, { checkpoint: { section: 'bulldog', score: 0, gukHP: 100 } });
   hit(run, fightEvents[3]);
@@ -1571,7 +1601,7 @@ test('the forest round starts with the Guk health left after the ring and missed
   assert.equal(frame.section.id,'efim');
   assert.equal(frame.gukHP,65);
   assert.equal(frame.opponentHP,100);
-  assert.equal(run.checkpoint.gukHP,65);
+  assert.equal(run.checkpoint.gukHP,85);
   assert.equal(frame.results['club-rear'],'miss');
   assert.equal(frame.results['doberman-4'],'success');
 });
