@@ -9,11 +9,14 @@ const chart = FirstLevel.makeLevel(undefined, { legacyCheckpoints: true });
 test('the current first level starts over after a Continue from either former checkpoint', () => {
   const current = FirstLevel.makeLevel();
   assert.deepEqual(current.checkpoints, []);
-  for (const id of ['village', 'gogol']) {
+  for (const { id, time } of chart.checkpoints) {
     const run = RankedRun.create(current, id, true);
     assert.equal(run.startTick, 0);
     assert.equal(run.state.lives, 3);
     assert.equal(run.state.checkpoint, undefined);
+    const crossing = RunnerCore.createRun(current, { startTime: time - .015 });
+    crossing.advance(time + .05);
+    assert.equal(crossing.takeEvents().some(event => event.kind === 'checkpoint'), false);
   }
 });
 const [village, gogol] = ['village', 'gogol'];
@@ -36,7 +39,7 @@ test('Continue starts on safe ground, on the song tick, with a fresh attempt', (
   assert.equal(RankedRun.create(chart).state.time, 0);
 });
 
-test('the entry chime is raised once on safe passage and never at spawn', () => {
+test('a legacy checkpoint is recorded once on safe passage and never at spawn', () => {
   for (const id of [village, gogol]) {
     const at = point(id).time;
     const runner = RunnerCore.createRun(chart, { startTime: at - .015 });

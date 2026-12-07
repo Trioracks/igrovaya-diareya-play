@@ -310,15 +310,16 @@
   }
 
   function stairPig(subjects,sprites,s) {
-    const {id,actionAge,shotAge,chapter,progress}=s;
+    const {id,shotAge,chapter,progress,boarFireAge}=s;
     const boar=sprites.boar;
     const dead = chapter.floor6PigDead;
     const live=id==="F06A" && s.activeGoblinFight;
     const fall=dead ? Number.isFinite(s.boarDefeatAge) ? ease(s.boarDefeatAge/.30)
       : id==="F06A" ? ease((progress-.80)/.155) : 1 : 0;
     const approach=id==="F06A" ? ease((progress-(live ? .35 : .49))/.14) : 1;
-    const x=pig.x+.17*(1-approach)+.35*fall;
-    const z=pig.z+.22*(1-approach)-.16*fall;
+    const recoil=boarFireAge>=0 && !dead ? 1-ease(boarFireAge/.25) : 0;
+    const x=pig.x+.17*(1-approach)+.35*fall+.060*recoil;
+    const z=pig.z+.22*(1-approach)-.16*fall+.12*recoil;
     if (fall>.31) {
       if (fall>.74) sprite(subjects,sprites.stain,pig.x-.48,pig.y+.006,pig.z-.52,1.65,.90,
         {sideX:1,sideZ:0,rise:{x:0,y:0,z:1}});
@@ -329,15 +330,19 @@
         rise:{x:-sideZ*Math.sin(tip),y:Math.cos(tip),z:sideX*Math.sin(tip)},shade:1.02,groundY:pig.y},bodySpace);
       boar.corpse.draw(subjects,pose);
     } else {
-      const flash=live ? s.boarFireAge<.13 : actionAge>=.075 && actionAge<.185;
-      const pose=dead ? boar.fall : flash ? boar.fire : shotAge<.13 ? boar.hurt
-        : (live ? progress>.46 : progress>.61 && progress<.76) ? boar.aim : progress>.50 && progress<.61
-          ? boar.walk[Math.floor(approach*3)%boar.walk.length] : boar.ready;
-      sprite(subjects,pose,x,pig.y+.011,z,boar.size.width,boar.size.height,{primary:!dead,shade:1.09,tiltX:-.68*fall});
+      const aiming=live ? progress>.46 : progress>.61 && progress<.76;
+      const firing=boarFireAge>=0 && boarFireAge<.22;
+      const pose=dead ? boar.fall : shotAge<.13 ? boar.hurt
+        : firing ? (boarFireAge<.075 ? boar.aim : boar.fire) : aiming ? boar.aim
+          : approach>0 && approach<1 ? boar.walk[Math.floor(approach*3)] : boar.ready;
+      sprite(subjects,pose,x,pig.y+.011,z,boar.size.width,boar.size.height,{
+        primary:!dead,shade:1.09,tiltX:-.68*fall+.095*recoil,
+      });
     }
     if (dead && !chapter.shotgunPicked) {
       subjects.push({image:boar.shotgun,...shotgunPose(s,fall)});
     }
+    return {x,y:pig.y,z};
   }
 
   function brokenDoor(boxes,age) {
@@ -365,7 +370,7 @@
     const {id,chapter,progress,actionAge,damageAge} = s;
     const p = Math.min(1,Math.max(0,progress));
     const boxes = geometry(), subjects = [];
-    let shotgunPickup;
+    let shotgunPickup,boarBlast,actor;
     signSubjects(subjects);
     let camera, aim;
     if (id==="F04F") {
@@ -391,12 +396,18 @@
       stairDemon(subjects,sprites,s);
     } else {
       stairDemon(subjects,sprites,{...s,progress:0});
-      stairPig(subjects,sprites,s);
+      const boar=stairPig(subjects,sprites,s);
       if (id==="F06A") {
         const climbEnd = s.activeGoblinFight ? .38 : .53;
         camera = p<climbEnd ? climb(floor5,p/climbEnd,2.96)
           : approachLanding(climb(floor5,1,2.96),exit.y,(p-climbEnd)/.14);
-        aim = {x:pig.x,y:pig.y+1.14,z:pig.z,width:.48,height:.45};
+        aim = {...boar,y:boar.y+1.14,width:.48,height:.45};
+        actor={...boar,y:boar.y+1.34,sprayScale:2.1,wallChip:true};
+        const facing=Math.atan2(boar.x-camera.x,boar.z-camera.z);
+        boarBlast={
+          muzzle:{x:boar.x+.24*Math.cos(facing),y:boar.y+1.52,z:boar.z-.11-.24*Math.sin(facing)},
+          target:{x:camera.x,y:camera.y-.08,z:camera.z},
+        };
         const engage = ease((p-climbEnd)/.15);
         const down=s.activeGoblinFight ? ease(s.boarDefeatAge/.32) : ease((p-.81)/.16);
         const floorFocus={x:131.62,y:exit.y+.18,z:3.32};
@@ -404,9 +415,9 @@
         camera.z-=.28*down;
         if (s.activeGoblinFight) {
           const age=s.boarDodgeAge;
-          const dodge=ease((age+.045)/.09)*(1-ease((age-.11)/.17));
-          camera.x+=.39*dodge;
-          camera.y-=.20*dodge;
+          const dodge=ease((age+.10)/.12)*(1-ease((age-.10)/.22));
+          camera.x+=.57*dodge;
+          camera.y-=.28*dodge;
           camera.roll-=.13*dodge;
         }
         look(camera,chapter.floor6PigDead ? {
@@ -445,7 +456,7 @@
     }
     camera.lamps = cameraLights(camera);
     const screenBlood = id==="F06A" && damageAge<.48 ? .24*ease(1-damageAge/.48) : 0;
-    return {camera,boxes,subjects,aim,shotgunPickup,screenBlood};
+    return {camera,boxes,subjects,aim,actor,boarBlast,shotgunPickup,screenBlood};
   }
 
   buildStairwell();

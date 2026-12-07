@@ -9,9 +9,12 @@
   const shots=[102.39,103.83,105.27];
   const firstLaunch=107.07, secondLaunch=108.15, interceptShot=108.51, intercept=108.69, critical=110.67;
   const hitAt=111.44, cutIn=110.60, cutOut=112.34;
-  const aperture={x:117.80,y:.04,z:37.50};
+  const aperture=globalThis.ChumaKobaTunnels.opening;
+  const hatchCut={left:116.36,right:119.24,near:35.94,far:39.07};
+  const hatchClose={start:102.80,end:103.21};
   const roof={x:108.42,y:11.92,z:47.55};
   const ladderLength=10.19, rungSpacing=.56, halfSpan=.491;
+  const gripDepth=15*rungSpacing;
   const riderFrame={width:232,height:202,worldWidth:2.13,worldHeight:1.88};
   const ladderCarbine={x:24,y:23,width:138,height:43,muzzleX:26,muzzleY:37};
   const clamp=n=>Math.min(1,Math.max(0,n));
@@ -22,8 +25,15 @@
   const leftGroup={origin:point(110.7,0,29.24),shot:shots[1],blast:104.03,phase:1.25};
   const rightGroup={origin:point(110.7,0,46.84),shot:shots[2],blast:105.48,phase:1.51};
   const groups=[frontGroup,leftGroup,rightGroup];
+  const streetRunners=Array.from({length:17},(_,index)=>{
+    const angle=index*2.388, distance=10.4+(index*17%13)*.85;
+    return {angle,distance,index,x:aperture.x+Math.cos(angle)*distance};
+  }).filter(runner=>runner.x>=110.3 && runner.x<=128.5);
   const flightPath=[
-    [100.23,point(116.93,8.52,34.65)], [101.14,point(117.425,8.42,37.51)],
+    [99.60,point(104.24,8.52,38.48)], [100.00,point(107.25,9.47,38.46)],
+    [100.23,point(109.60,9.45,38.27)],
+    [100.52,point(111.15,9.12,38.11)],
+    [101.14,point(117.425,8.42,37.51)],
     [102.10,point(117.47,9.12,37.61)], [103.83,point(117.95,11.38,38.65)],
     [106.35,point(119.1,15.18,42.38)], [108.51,point(120.35,17.05,47.51)],
     [110.67,point(122.05,19.06,54.70)], [112.83,point(123.88,21.54,62.94)],
@@ -51,11 +61,17 @@
     return offset(at,.047*Math.sin(time*3.1),.09*Math.sin(time*4.4),.072*Math.sin(time*2.7));
   }
 
+  function approachingBank(time) {
+    if (time>=102.10) return undefined;
+    return {yaw:.37,bank:mix(.47,.74,wave(time,100.23,100.94)),blend:1-wave(time,101.43,102.10)};
+  }
+
   function ladderCenter(heli,time,depth) {
     const sag=clamp(depth/ladderLength);
     const wind=ease((time-101.32)/5.7);
+    const swing=wave(time,100.77,101.11)*(1-wave(time,101.48,102.13));
     return {
-      x:heli.x+.59+sag*(.07+Math.sin(time*2.96-depth*.27)*.11),
+      x:heli.x+.59+sag*(.07+Math.sin(time*2.96-depth*.27)*.11)-.56*sag*swing,
       y:heli.y-.44-depth+wind*sag*sag*.205,
       z:heli.z+.04+sag*(.07*Math.sin(time*2.31-depth*.32))-.99*wind*sag*sag,
     };
@@ -63,7 +79,9 @@
 
   function rungPoint(heli,time,depth,side=0) {
     const center=ladderCenter(heli,time,depth);
-    return offset(center,side*.031*Math.sin(time*2.4-depth),side*.054*Math.cos(time*2.1-depth),side*halfSpan);
+    const twist=.38*wave(time,100.77,101.06)*(1-wave(time,101.48,102.13));
+    return offset(center,side*(halfSpan*Math.sin(twist)+.031*Math.sin(time*2.4-depth)),
+      side*.054*Math.cos(time*2.1-depth),side*halfSpan*Math.cos(twist));
   }
 
   function riderDepth(time) {
@@ -138,18 +156,22 @@
     return tunnelExit;
   }
 
+  const ladderDrop=time=>wave(time,100.84,101.26);
+  const rotorFlight=time=>wave(time,99.60,100.97)*(1-wave(time,end-1.80,end));
+
   function approach(time,heli,scene) {
     const {exit}=globalThis.ChumaKobaTunnels;
     const climb=wave(time,101.28,101.93);
     const at=interpolate(exit,firingEye(time,heli),climb);
-    const camera=cameraAt(at,exit.yaw,exit.pitch,mix(scene?.camera?.fov ?? 57,67,climb),climb*.19);
+    const scan=wave(time,100.26,100.83)*(1-wave(time,101.14,101.51));
+    const camera=cameraAt(at,exit.yaw,exit.pitch,mix(scene?.camera?.fov ?? 57,67,climb)+9*scan,climb*.19);
     camera.lamps=scene?.camera?.lamps ?? [point(117.38,-1.10,36.98)];
-    const touch=rungPoint(heli,time,8.40);
-    const grab=wave(time,100.82,101.21)*(1-wave(time,101.39,101.74));
-    look(camera,offset(heli,.22,0,.05),wave(time,100.25,100.82)*(1-wave(time,101.28,101.82)));
-    const skyPitch=camera.pitch;
-    look(camera,touch,.95*grab);
-    camera.pitch=mix(skyPitch,camera.pitch,.57);
+    const touch=rungPoint(heli,time,gripDepth);
+    const unroll=wave(time,100.86,101.04)*(1-wave(time,101.08,101.23));
+    const grab=wave(time,101.03,101.24)*(1-wave(time,101.43,101.74));
+    look(camera,offset(heli,.50,.29,.05),wave(time,100.23,100.56));
+    look(camera,ladderCenter(heli,time,ladderDrop(time)*ladderLength*.48),.87*unroll);
+    look(camera,touch,.97*grab);
     const brace=wave(time,101.31,101.88);
     look(camera,groundLook(time),brace);
     const footLook=wave(time,101.39,101.63)*(1-wave(time,101.73,102.035));
@@ -465,19 +487,21 @@
       for (let i=0;i<partial;i++) {
         const a=rungPoint(heli,time,i*.218,sign);
         const b=rungPoint(heli,time,Math.min(length,(i+1)*.218),sign);
-        bar(boxes,a,b,.032,i%3===0 ? "wood" : "foyerWood",1.33+i%4*.09);
+        bar(boxes,a,b,.035,"foyerWood",1.38+i%4*.09);
         if (i%2===0) {
-          bar(boxes,offset(a,.026,.008,-.006),offset(b,.012,.007,.024),.014,"box",1.39+i%3*.11,4);
+          bar(boxes,offset(a,.023,.008,-.007),offset(b,.013,.007,.022),.015,"box",1.43+i%3*.11,4);
         }
       }
     }
     for (let i=0;i<=Math.floor(length/rungSpacing);i++) {
       const depth=i*rungSpacing;
       const left=rungPoint(heli,time,depth,-1),right=rungPoint(heli,time,depth,1);
-      bar(boxes,offset(left,0,0,-.078),offset(right,0,0,.078),.050,"wood",1.47);
+      const a=offset(left,0,0,-.075),b=offset(right,0,0,.075);
+      bar(boxes,a,b,.043,"wood",1.44,8);
+      bar(boxes,offset(a,.026,.027),offset(b,.026,.027),.010,"box",1.49,4);
       for (const rope of [left,right]) {
-        bar(boxes,offset(rope,0,-.054,-.014),offset(rope,.005,.066,.013),.061,"foyerWood",1.61);
-        bar(boxes,offset(rope,.035,-.04,-.039),offset(rope,.035,.041,.04),.019,"box",1.69,5);
+        bar(boxes,offset(rope,0,-.055,-.014),offset(rope,.005,.059,.013),.057,"foyerWood",1.53);
+        bar(boxes,offset(rope,.038,-.038,-.037),offset(rope,.038,.038,.037),.017,"box",1.65,5);
       }
     }
     if (length>.12) {
@@ -568,8 +592,8 @@
   function supportAnchors(camera,heli,time) {
     const step=Math.round((riderDepth(time)+1.54)/rungSpacing);
     return {
-      left:time>=101.16 ? projectSupport(rungPoint(heli,time,8.40,-.52),camera) : undefined,
-      right:time>=101.16 ? projectSupport(rungPoint(heli,time,8.40,.52),camera) : undefined,
+      left:time>=101.16 ? projectSupport(rungPoint(heli,time,gripDepth,-.52),camera) : undefined,
+      right:time>=101.16 ? projectSupport(rungPoint(heli,time,gripDepth,.52),camera) : undefined,
       leftFoot:projectSupport(offset(rungPoint(heli,time,(step-1)*rungSpacing,-.47),time>=102.23 ? -.18 : 0,.023),camera),
       rightFoot:projectSupport(offset(rungPoint(heli,time,step*rungSpacing,.41),time>=102.23 ? -.18 : 0,.023),camera),
     };
@@ -612,12 +636,61 @@
     if (withFire) fires.push({x:east-.79,y:height-.03,z:z+d*.33});
   }
 
+  function hatchApron(boxes) {
+    const {left,right,near,far}=hatchCut;
+    const corners=[point(left,.046,near),point(right,.046,near),point(right,.046,far),point(left,.046,far)];
+    const edge=at=>{
+      const x=at.x-aperture.x,z=at.z-aperture.z;
+      const radius=Math.hypot(x/aperture.halfWidth,z/aperture.halfDepth);
+      return [aperture.x+x/radius,at.y,aperture.z+z/radius];
+    };
+    for (let side=0;side<corners.length;side++) {
+      const a=corners[side],b=corners[(side+1)%corners.length];
+      for (let i=0;i<7;i++) {
+        const from=interpolate(a,b,i/7),to=interpolate(a,b,(i+1)/7);
+        face(boxes,[[from.x,from.y,from.z],[to.x,to.y,to.z],edge(to),edge(from)],"streetAsphalt",1.145);
+      }
+    }
+  }
+
+  function hatchCover() {
+    return bitmap("sewer-hatch-cover",48,48,ctx=>{
+      const steel=["#484445","#514d4d","#565253","#5f5855","#665f5a"];
+      for (let y=0;y<48;y++) for (let x=0;x<48;x++) {
+        const radius=Math.hypot(x-23.5,y-23.5);
+        if (radius>23.5) continue;
+        let tone=steel[(x*17+y*11+x*y*3)%steel.length];
+        if (radius>22.1 || radius>18.3 && radius<19.3) tone="#242327";
+        else if (radius>20.2) tone=y<24 ? "#9b8b7b" : "#6e625d";
+        else if (radius<17.5 && (x+y)%8===0) tone="#867d71";
+        else if (radius<17.5 && (x+y)%8===1) tone="#383435";
+        if (x>=19 && x<=28 && (y===11 || y===12 || y===35 || y===36)) tone="#272428";
+        fill(ctx,tone,x,y,1,1);
+      }
+    });
+  }
+
+  function drawHatch(boxes,subjects,time) {
+    const across=aperture.halfWidth+.034,span=aperture.halfDepth+.034;
+    const slide=1-wave(time,hatchClose.start,hatchClose.end);
+    const x=aperture.x+across*2.08*slide,y=.067,z=aperture.z;
+    const plate=Array.from({length:24},(_,i)=>{
+      const angle=i*Math.PI/12;
+      return [x+Math.cos(angle)*across,y-.021,z+Math.sin(angle)*span];
+    });
+    face(boxes,plate,"metal",.90);
+    sprite(subjects,hatchCover(),x+across,y,z,span*2,across*2,{
+      sideX:0,sideZ:1,rise:{x:-1,y:0,z:0},shade:1.04,
+    });
+  }
+
   function streetGeometry() {
     if (street.length) return street;
-    const curbY=-.12, left=116.36,right=119.24,near=35.94,far=39.07;
+    const curbY=-.12, {left,right,near,far}=hatchCut;
     for (const [x,z,w,d] of [[101.5,23,left-101.5,52],[right,23,136-right,52],[left,23,right-left,near-23],[left,far,right-left,75-far]]) {
       box(street,x,curbY+.046,z,w,.12,d,"streetAsphalt",1.06);
     }
+    hatchApron(street);
     box(street,97,-.144,75,43,.19,43,"streetAsphalt",.93);
     box(street,103.6,-.015,21.5,1.16,.21,72,"paving",1.11);
     box(street,130.3,-.016,25,1.22,.16,70.7,"paving",1.02);
@@ -674,7 +747,7 @@
       [wreck.x-.055,wreck.z+2.65],[wreck.x+1.55,wreck.z+2.65]]) {
       box(street,x,.048,z,.31,.52,.52,"dark",.61,{topInset:[.018,.018,.026,.026]});
     }
-    fires.push(offset(wreck,.65,.85,1.20),point(114.1,.08,29.9),point(107.78,.11,51.25));
+    fires.push(offset(wreck,.65,.85,1.20),{...point(114.1,.08,29.9),smokeDrift:1.55},point(107.78,.11,51.25));
     for (const [x,z] of [[106.35,47.48],[107.15,46.84]]) {
       const p=point(x,roof.y,z), top=offset(p,-.61,2.44,-.16);
       bar(street,p,top,.048,"metal",1.18);
@@ -691,7 +764,8 @@
     fires.forEach((at,index)=>{
       const span=index%4===0 ? 2.98 : 1.74;
       sprite(subjects,fx.flame(Math.floor((time+index*.13)*12)%4),at.x,at.y,at.z,span,span*.92,{shade:1.29});
-      fx.smoke(subjects,offset(at,0,.92,0),time+index*.31,2.04+index%4*.38,.87+index%3*.16,true);
+      const drift=at.smokeDrift ?? 2.04+index%4*.38;
+      fx.smoke(subjects,offset(at,0,.92,0),time+index*.31,drift,.87+index%3*.16,true);
     });
   }
 
@@ -758,13 +832,20 @@
     });
   }
 
-  function drawRunner(subjects,art,at,step,shade,flip) {
+  function drawRunner(subjects,art,camera,at,step,shade,flip) {
+    const {x,y,z}=at;
+    const dx=camera.x-x,dz=camera.z-z,range=Math.hypot(dx,dz)||1;
+    const pitch=Math.atan2(Math.max(0,camera.y-y),range)*.58;
+    const lean=Math.sin(pitch);
+    const rise={x:-dx/range*lean,y:Math.cos(pitch),z:-dz/range*lean};
     const image=runnerImage(art,step);
     const height=actorAssets.runners ? image.height*1.88/178 : 1.84;
-    sprite(subjects,image,at.x,at.y,at.z,actorAssets.runners ? image.width*1.88/178 : 1.19,height,{shade,flip});
+    sprite(subjects,image,x,y,z,actorAssets.runners ? image.width*1.88/178 : 1.19,height,{
+      shade,flip,sideX:-dz/range,sideZ:dx/range,rise,
+    });
   }
 
-  function drawKamikazes(boxes,subjects,art,time) {
+  function drawKamikazes(boxes,subjects,art,camera,time) {
     for (const group of groups) {
       const age=time-group.blast;
       const center=attack(group,Math.min(time,group.shot));
@@ -778,10 +859,11 @@
         const delay=i===0 ? 0 : .065+i%4*.058;
         const a=i*2.3999+group.phase;
         const rad=i===0 ? 0 : .78+i*.33;
-        const at=offset(center,Math.cos(a)*rad,0,Math.sin(a)*rad);
+        const dodge=i>5 ? 2.8*wave(time,group.blast,group.blast+2.25) : 0;
+        const at=offset(center,Math.cos(a)*(rad+dodge),0,Math.sin(a)*(rad+dodge));
         if (age<delay || i>5) {
           const step=((Math.floor(time*8+i*1.3)%4)+4)%4;
-          drawRunner(subjects,art,at,step,.90+i%3*.095,i%2===0);
+          drawRunner(subjects,art,camera,at,step,.90+i%3*.095,i%2===0);
         } else if (age<delay+.65) {
           fx.impact(boxes,subjects,offset(at,0,.53),age-delay,i===0 ? 1.72 : .85,false);
         } else if (age<delay+2.8) {
@@ -789,12 +871,12 @@
         }
       }
     }
-    for (let i=0;i<17;i++) {
-      const toward=clamp((time-100.99)*.20);
-      const angle=i*2.388,dist=10.4+(i*17%13)*.85-toward*2.8;
-      const x=aperture.x+Math.cos(angle)*dist,z=aperture.z+Math.sin(angle)*dist;
-      if (x<110.3||x>128.1) continue;
-      drawRunner(subjects,art,point(x,.008,z),(Math.floor(time*7+i)%4+4)%4,.98,i%2===0);
+    const run=Math.max(0,time-100.99);
+    for (const {angle,distance,index} of streetRunners) {
+      const dist=distance-2.8*clamp(run*.20);
+      const route=angle+run*(index%2 ? .052 : -.052);
+      const x=aperture.x+Math.cos(route)*dist,z=aperture.z+Math.sin(route)*dist;
+      drawRunner(subjects,art,camera,point(x,.008,z),(Math.floor(time*7+index)%4+4)%4,.98,index%2===0);
     }
   }
 
@@ -1035,7 +1117,7 @@
     const staticLayers=[{shapes:fx.cityGeometry(),after:0}];
     fx.addCityAtmosphere(subjects,t);
     let camera,aim,external=false,ladderHold=false,rifleLowered=false,bulletAt,bulletOrigin;
-    const lowering=wave(t,100.77,101.25);
+    const lowering=ladderDrop(t);
     if (s.id==="S08") {
       const early=t<102.035;
       const tunnels=t<103.74 ? exitScene(sprites,art) : null;
@@ -1048,7 +1130,6 @@
       ladderHold=t>=101.02 && t<101.60;
       rifleLowered=ladderHold || t>105.59;
       aim=early ? near.aim : pointAim(groundLook(t),.51,.55);
-      drawKamikazes(boxes,subjects,art,t);
     } else if (s.id==="S09") {
       const plan=defenseView(t,heli,rocketInterceptMissed,wolfShotMissed);
       ({camera,aim,external,bulletAt,bulletOrigin}=plan);
@@ -1060,8 +1141,10 @@
 
     staticLayers.push({shapes:streetGeometry(),after:boxes.length});
     streetFires(subjects,t);
+    drawHatch(boxes,subjects,t);
+    drawKamikazes(boxes,subjects,art,camera,t);
     drawLadder(boxes,heli,t,lowering);
-    fx.helicopter(boxes,subjects,heli,t,0,friendlyHelicopter(),true);
+    drawHelicopter(boxes,subjects,t,heli);
     if (s.id==="S08" || s.id==="S09") drawWolf(subjects,boxes,art,t,wolfShotMissed);
     if (s.id==="S09") {
       const flight=inbound(t,rocketInterceptMissed,wolfShotMissed);
@@ -1086,6 +1169,7 @@
       camera.ladderGrip=supportAnchors(camera,heli,t);
       if (s.id==="S08" && t>=101.54 && t<102.035) camera.kobaPose="ladderFeet";
       else if (ladderHold) camera.kobaPose="ladder";
+      else if (s.id==="S08" && t<101.02) camera.rifleRaise=1-.72*wave(t,100.26,100.95);
       else if (s.id==="S08" && t>=102.035 && t<102.39) camera.rifleRaise=wave(t,102.035,102.39);
       else if (rifleLowered) camera.kobaPose="lowered";
       else if (s.id==="S09" && t>=109.92 && t<cutIn) camera.kobaPose="sights";
@@ -1107,7 +1191,7 @@
       return true;
     });
     finishLayers(boxes.length);
-    const rotor={...heli,flight:clamp((t-100.41)/.70)*clamp((end-t)/1.80)};
+    const rotor={...heli,flight:rotorFlight(t)};
     return {camera,boxes:dynamicBoxes,staticLayers,subjects,aim,external,ladderHold,rifleLowered,rotor};
   }
 
@@ -1122,11 +1206,25 @@
     return geometry.concat(boxes.slice(start));
   }
 
+  function drawHelicopter(boxes,subjects,time,heli=aircraft(time)) {
+    fx.helicopter(boxes,subjects,heli,time,0,friendlyHelicopter(),true,approachingBank(time));
+  }
+
+  function rescueApproach(s,scene) {
+    if (s.musicTime>=flightPath[0][0] && !s.chapter.spiderShotMissed) {
+      const heli=aircraft(s.musicTime);
+      drawHelicopter(scene.boxes,scene.subjects,s.musicTime,heli);
+      scene.rotor={...heli,flight:rotorFlight(s.musicTime)};
+    }
+  }
+
   function prepare(view,sprites,art) {
+    friendlyHelicopter();
+    hatchCover();
     view.prepareStaticGeometry(fx.cityGeometry());
     view.prepareStaticGeometry(streetGeometry());
     view.prepareStaticGeometry(exitScene(sprites,art).boxes);
   }
 
-  globalThis.ChumaKobaFlight={scene,ready,prepare,collisionBoxes};
+  globalThis.ChumaKobaFlight={scene,ready,prepare,collisionBoxes,rescueApproach};
 })();

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090c09">
   <title>Чума во время пира · Игровая Диарея</title>
-  <link rel="stylesheet" href="chuma.css?v=tap-timing">
+  <link rel="stylesheet" href="chuma.css?v=rotor-crossing">
   <link rel="stylesheet" href="game-continue.css">
   <link rel="stylesheet" href="campaign-score.css">
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
@@ -29,22 +29,22 @@
   <script defer src="chuma-street.js"></script>
   <script defer src="chuma-street-audio.js?v=flight-audio"></script>
   <script defer src="chuma-flight-audio.js?v=koba-runner-audio"></script>
-  <script defer src="chuma-shot-effects.js?v=tap-timing"></script>
-  <script defer src="chuma-koba-cues.js?v=tap-timing"></script>
-  <script defer src="chuma-perfect.js?v=lift-hud"></script>
+  <script defer src="chuma-shot-effects.js?v=boar-blast"></script>
+  <script defer src="chuma-koba-cues.js?v=rotor-crossing"></script>
+  <script defer src="chuma-perfect.js?v=rotor-crossing"></script>
   <script defer src="chuma-perfect-actors.js"></script>
   <script defer src="chuma-corpse.js"></script>
   <script defer src="chuma-perfect-foyer.js"></script>
   <script defer src="chuma-perfect-lift.js"></script>
   <script defer src="chuma-chapter-lift.js"></script>
   <script defer src="chuma-chapter-halls.js"></script>
-  <script defer src="chuma-chapter-stairs.js"></script>
+  <script defer src="chuma-chapter-stairs.js?v=boar-blast"></script>
   <script defer src="chuma-chapter-apartments.js?v=tap-timing"></script>
-  <script defer src="chuma-chapter-boss.js?v=high-five"></script>
+  <script defer src="chuma-chapter-boss.js?v=rescue-approach"></script>
   <script defer src="chuma-koba-viewmodels.js?v=koba-branches"></script>
-  <script defer src="chuma-koba-street.js?v=tap-timing"></script>
+  <script defer src="chuma-koba-street.js?v=rotor-crossing"></script>
   <script defer src="chuma-koba-tunnels.js?v=tap-timing"></script>
-  <script defer src="chuma-koba-flight.js?v=koba-branches"></script>
+  <script defer src="chuma-koba-flight.js?v=rescue-hatch"></script>
   <script defer src="chuma-perfect-upper.js"></script>
   <script defer src="chuma-chapter-weapons.js"></script>
   <script defer src="chuma-hud.js"></script>
@@ -52,7 +52,7 @@
   <script defer src="chuma-opening.js?v=high-five"></script>
   <script defer src="game-viewport.js?v=landscape"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
-  <script defer src="chuma-game.js?v=continue-rules"></script>
+  <script defer src="chuma-game.js?v=rescue-approach"></script>
 </head>
 <body>
   <main class="stage game-viewport" data-state="ready" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
@@ -60,7 +60,7 @@
     <canvas id="overlay" width="384" height="216" tabindex="-1" aria-label="Игровая сцена. Нажми на экран или пробел при подсказке. Escape — пауза."></canvas>
     <div class="campaign-score" hidden><span>SCORE</span><strong id="campaign-score-value">0000</strong></div>
     <button class="tap-hint" id="tap-hint" type="button" hidden>
-      <span class="tap-hand" aria-hidden="true"></span><span id="tap-label">TAP</span>
+      <span class="tap-hand" aria-hidden="true"></span><span class="tap-copy"><span id="tap-label">TAP</span><span id="tap-caption" hidden></span></span>
     </button>
     <button class="pause" id="pause" type="button" aria-label="Пауза" title="Пауза" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>

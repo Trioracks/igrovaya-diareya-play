@@ -686,7 +686,7 @@
           const {spinKick,duelFinisher}=duelVolley;
           const spinAt=Math.max(frame.inputs[spinKick.id] ?? (frame.mode==='watch' && frame.results[spinKick.afterDefense]==='success' ? spinKick.hit-.28 : Infinity),spinKick.hit-.24);
           if (lastTime<spinAt && frame.time>=spinAt) play('swing',.88);
-          if (frame.results[spinKick.id]==='success' && lastTime<duelFinisher.start && frame.time>=duelFinisher.start) {
+          if (lastTime<duelFinisher.start && frame.time>=duelFinisher.start) {
             play(clips.has('announcerFinish') ? 'announcerFinish' : 'forestRound',clips.has('announcerFinish') ? 1.93 : .96);
           }
         }

@@ -171,6 +171,10 @@
     return /^(guard-|mine-log|mine-gap|mine-spikes|step-)/.test(id) || id === 'mine-arrow-right' ? -128 : 0;
   }
 
+  function showTapHint(frame) {
+    return Boolean(frame.promptId && frame.section.id !== 'chase');
+  }
+
   function drawHand(frame) {
     const pulse = (Math.floor(frame.time * 17) & 1) === 0;
     const flame = frame.promptId === 'guard-flame';
@@ -186,8 +190,7 @@
     ctx.fillStyle = flame ? (pulse ? '#a7382f' : '#7b262f') : (pulse ? '#784d25' : '#654126');
     ctx.fillRect(173, 160, 38, 40);
     pixelIcon(hand, 176, 161, 2, [null, '#231510', '#fff0bd', '#e5b16b']);
-    const fatality = frame.event?.fatalityAfter && frame.results[frame.event.fatalityAfter] === 'success';
-    const action = fatality ? 'ФАТАЛИТИ' : frame.event?.breach ? 'ПРОЛОМ' : BOX_ACTIONS[frame.event?.response];
+    const action = frame.event?.fatality ? 'ФАТАЛИТИ' : frame.event?.breach ? 'ПРОЛОМ' : BOX_ACTIONS[frame.event?.response];
     if (action) {
       ctx.fillStyle = '#321c0e';
       ctx.fillRect(136, 200, 112, 12);
@@ -283,7 +286,7 @@
         healthBar(249, OPPONENTS[frame.section.id], frame.opponentHP, true, y);
       }
     }
-    if (frame.promptId && (state === 'running' || state === 'review')) drawHand(frame);
+    if (showTapHint(frame) && (state === 'running' || state === 'review')) drawHand(frame);
     drawTapConfirmation(frame);
     if (frame.tapFaultAge < .20 && boxing) {
       ctx.save();
@@ -319,7 +322,7 @@
     stage.dataset.hearts = frame.hearts;
     stage.dataset.health = frame.gukHP;
     stage.dataset.prompt = frame.promptId ?? '';
-    elements.tap.hidden = state !== 'running' || !frame.promptId;
+    elements.tap.hidden = state !== 'running' || !showTapHint(frame);
   }
 
   function timeFromTrack(wall) {
@@ -373,7 +376,8 @@
         campaignFlow.end('Game Over');
         return;
       }
-      elements['defeat-title'].textContent = runner ? 'Жизни закончились' : 'Нокаут';
+      elements['defeat-title'].textContent = runner ? 'Жизни закончились'
+        : frame.knockout?.kind === 'soul-drain' ? 'Фаталити Ефима' : 'Нокаут';
       elements['defeat-score'].value = points(frame.score);
       elements.exit.textContent = frame.knockout?.kind === 'soul-drain' ? 'End' : 'Exit';
       if (campaignFlow && mode === 'play') {
