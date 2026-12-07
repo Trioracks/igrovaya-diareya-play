@@ -14,7 +14,7 @@
   const runnerTrack = song.getAttribute("src");
   let songEvents;
   let tapeStop = window.GameTapeStop.create(song);
-  const { makeLevel, droneCrash, emergencyTraffic, lightning, bridge, jungleCombat, storyCues, storyTransitions } = window.FirstLevel;
+  const { makeLevel, droneCrash, emergencyTraffic, lightning, bridge, jungleCombat, storyCues, storyTransitions, bridgeRunnerScream } = window.FirstLevel;
   const { createRun, createSongClock, RESPAWN_GUARD } = window.RunnerCore;
   const { audio, loadAudio, loadAll } = window.GameAssets;
   const leaderboard = window.GameLeaderboard;
@@ -392,7 +392,7 @@
     const runner = chart.bridgeSprinter;
     if (!runner || !effectsOn || waitingForAudio || time < runner.igniteAt || previous > runner.burnoutAt) return;
     const scream = sounds["bridge-scream"];
-    const cue = firstLevel.bridgeRunnerScream(runner, time);
+    const cue = bridgeRunnerScream(runner, time);
     if (!cue) scream.pause();
     const blast = previous < runner.burnoutAt && time >= runner.burnoutAt && time - runner.burnoutAt < .13;
     if (!cue && !blast) return;
