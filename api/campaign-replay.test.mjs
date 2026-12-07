@@ -42,6 +42,29 @@ test("the added record fields preserve rankings saved before the migration", () 
   assert.deepEqual({ ...row }, { name: submission.name, score: 50, duration_ms: null, finish_level: null, finish_progress: null });
 });
 
+test("continued scores include the previous clear and an authoritative round", async () => {
+  const { call, sql } = setup();
+  sql.prepare("INSERT INTO scores (run_id, version, name, score, duration_ms, finish_level, finish_progress) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(submission.runId, "runner-campaign-4", submission.name, 24000, 300000, 4, 100);
+  const proof = { ...submission, version: "runner-campaign-4", dungeon: 6,
+    runId: "257e14c7-a387-480d-ab80-680143572a7e", previousRunId: submission.runId,
+    attempts: [{ end: 400, taps: [300], outcome: "exit" }] };
+  const partial = { ...proof };
+  delete partial.previousRunId;
+  const standalone = await (await call(partial, "?preview=1")).json();
+  const response = await call(proof);
+  assert.equal(response.status, 201);
+  const combined = await response.json();
+  assert.equal(combined.score, 24000 + standalone.score);
+  assert.equal(combined.durationMs, 300000 + standalone.durationMs);
+  assert.equal(combined.level, 1);
+  assert.equal(combined.round, 2);
+  assert.equal((await call(proof)).status, 201);
+  const next = { ...proof, runId: "1e560d2e-7eaa-4ca2-90da-6dc64a633f42" };
+  assert.equal((await call(next)).status, 400);
+  assert.equal((await call({ ...next, previousRunId: proof.runId })).status, 400);
+});
+
 test("top-level form submission saves verified scores and returns to the game's recovery page", async () => {
   const { call, env } = setup();
   env.ALLOWED_ORIGIN = "https://game.example";

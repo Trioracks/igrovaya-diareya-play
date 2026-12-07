@@ -132,7 +132,7 @@
         run = createRun(chart);
         lifeAward = null;
       }
-      const titleScore = level === 1 ? run.state.score : leaderboard.currentScore(level, 0);
+      const titleScore = leaderboard.currentScore(level, level === 1 ? run.state.score : 0);
       setText(ui.score, scoreText(titleScore));
       renderLives(run.state);
       ui.score.parentElement.hidden = false;
@@ -169,7 +169,7 @@
           endRun("Game Over");
           return;
         }
-        setText(ui["game-over-record"], scoreText(run.state.score));
+        setText(ui["game-over-record"], scoreText(leaderboard.currentScore(1, run.state.score)));
         setText(ui["continue-count"], String(continues).padStart(2, "0"));
         continueButton.disabled = continues === 0;
         const selected = continueButton.disabled ? exitButton : continueButton;
@@ -234,6 +234,7 @@
   }
 
   function returnToMenu(focus = ui.start) {
+    updateStartLabel();
     opening.enterMenu();
     focus.focus({ preventScroll: true });
   }
@@ -333,7 +334,7 @@
     const showVictory = (phase === "running" || phase === "paused") && Number.isFinite(state.finishContactAt) &&
       window.RunnerFinale.finishFrame(state, chart.ending, reducedMotion.matches).showCompletion;
     ui["victory-banner"].hidden = !showVictory;
-    setText(ui.score, scoreText(state.score));
+    setText(ui.score, scoreText(leaderboard.currentScore(1, state.score)));
     renderLives(state);
     const hintAge = state.time - .24;
     ui["tap-hint"].hidden = phase !== "running" || hintAge < 0 || hintAge >= 1.875 ||
@@ -540,10 +541,14 @@
     }
   }
 
+  function updateStartLabel() {
+    ui.start.lastChild.textContent = leaderboard.continuation() ? "Продолжить" : "Новая игра";
+  }
+
   function startNewRun() {
     if (busy || !view) return;
     continues = maxContinues;
-    leaderboard.start();
+    leaderboard.start(Boolean(leaderboard.continuation()));
     return startRun();
   }
 
@@ -609,6 +614,8 @@
     displayPhase("records");
     leaderboard.openBoard("Рекорды", () => returnToMenu(recordsButton));
   });
+  updateStartLabel();
+  window.addEventListener("campaign-continuation", updateStartLabel);
   ui.start.addEventListener("click", () => {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (AudioContext) {

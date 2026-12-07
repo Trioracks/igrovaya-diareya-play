@@ -48,6 +48,8 @@
     const motion = ride.at(end);
     const points = score.advance(end, motion, ride.at);
     const outcome = outcomeAt(end, motion) ?? 'exit';
+    const earlier = end - .25;
+    if (outcome !== 'exit' && earlier > last && outcomeAt(earlier, ride.at(earlier))) return null;
     const retry = outcome === 'failed' && !motion.getaway?.finale?.gate?.crash && (motion.defeat || motion.busted)
       ? (motion.getaway || motion.busted ? departure.wipe + .08 : 0) : undefined;
     return { time: end, played: end - opening, score: points, outcome, checkpoint: retry };

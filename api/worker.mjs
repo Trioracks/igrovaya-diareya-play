@@ -20,7 +20,7 @@ const testCohort = /^[a-z0-9][a-z0-9-]{0,23}$/;
 const bodyLimit = 65_536;
 const boardSize = 10;
 const ranking = "score DESC, created_at, rowid";
-const detailColumns = "duration_ms AS durationMs, finish_level AS level, finish_progress AS progress";
+const detailColumns = "duration_ms AS durationMs, finish_level AS level, finish_progress AS progress, campaign_round AS round";
 
 function integer(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max;
@@ -84,8 +84,8 @@ function scorePosition(db, runId, withName = false) {
   ).bind(runId);
 }
 
-function scoreEntry({ durationMs, level, progress, ...entry }) {
-  return { ...entry, ...campaignScore.details({ durationMs, level, progress }) };
+function scoreEntry({ durationMs, level, progress, round, ...entry }) {
+  return { ...entry, ...campaignScore.details({ durationMs, level, progress, round }) };
 }
 
 function recoveryLocation(env) {
@@ -128,7 +128,7 @@ async function route(request, env, reply) {
   if (path === "/records/submit" && request.method === "POST") return submitFromPage(request, env, reply);
   const scores = path === "/api/scores";
   if (request.method === "GET" && (scores || path === "/records")) {
-    if (scores && searchParams.get("rules") === "1") return reply(200, { getaway: true, versions: supportedVersions });
+    if (scores && searchParams.get("rules") === "1") return reply(200, { getaway: true, rounds: true, versions: supportedVersions });
     const runId = scores && searchParams.get("run");
     if (runId) {
       if (!uuid.test(runId)) return reply(400, { error: "Invalid run" });
@@ -179,18 +179,31 @@ async function route(request, env, reply) {
         (body.chapter3?.length && !second.cleared) || (body.chapter4?.length && (!campaign || !third.cleared))) {
       return reply(400, { error: "Run did not reach its recorded end" });
     }
+    const { previousRunId } = body;
+    let previous;
+    if (previousRunId !== undefined) {
+      if (body.version !== campaignScore.version || typeof previousRunId !== "string" ||
+          previousRunId === body.runId || !uuid.test(previousRunId)) return reply(400, { error: "Invalid previous run" });
+      const { results } = await env.DB.prepare(
+        "SELECT score, duration_ms AS durationMs, campaign_round AS round FROM scores WHERE run_id = ? AND finish_level = 4 AND finish_progress = 100",
+      ).bind(previousRunId).all();
+      [previous] = results;
+      if (!previous) return reply(400, { error: "Previous run did not clear the campaign" });
+    }
     const chapters = [body.attempts, body.chapter2, body.chapter3, body.chapter4];
     if (campaign && chapters.reduce((count, attempts) => count + Math.max(0, (attempts?.length ?? 0) - 1), 0) > 3) {
       return reply(400, { error: "Too many continues" });
     }
     const replays = [first, second, third, fourth];
-    const total = campaign ? campaignScore.total(replays.map(({ score }, index) =>
+    const current = campaign ? campaignScore.total(replays.map(({ score }, index) =>
       ({ score, attempts: chapters[index]?.length ?? 0 }))) : first.score + second.score + third.score;
+    const total = (previous?.score ?? 0) + current;
     const last = chapters.findLastIndex(attempts => attempts?.length);
     const details = campaign ? {
-      durationMs: Math.round(replays.reduce((sum, chapter) => sum + chapter.played, 0) * 1000),
+      durationMs: (previous?.durationMs ?? 0) + Math.round(replays.reduce((sum, chapter) => sum + chapter.played, 0) * 1000),
       level: last + 1,
       progress: replays[last].progress,
+      ...(previous && { round: previous.round + 1 }),
     } : {};
     if (preview) {
       const { results } = await env.DB.prepare("SELECT COUNT(*) + 1 AS place FROM scores WHERE score >= ?").bind(total).all();
@@ -198,12 +211,14 @@ async function route(request, env, reply) {
     }
     const [, position] = await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO scores (run_id, version, name, score, duration_ms, finish_level, finish_progress) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id) DO NOTHING",
-      ).bind(body.runId, body.version, name, total, details.durationMs ?? null, details.level ?? null, details.progress ?? null),
+        "INSERT INTO scores (run_id, version, name, score, duration_ms, finish_level, finish_progress, campaign_round, previous_run_id) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+      ).bind(body.runId, body.version, name, total, details.durationMs ?? null, details.level ?? null, details.progress ?? null,
+        details.round ?? 1, previousRunId ?? null),
       scorePosition(env.DB, body.runId),
     ]);
-    return reply(201, { saved: true, ...scoreEntry(position.results[0]) });
+    const [saved] = position.results;
+    return saved ? reply(201, { saved: true, ...scoreEntry(saved) }) : reply(400, { error: "Previous run already continued" });
   }
   if (!Array.isArray(body.events) || body.events.length < 1 || body.events.length > 20 ||
       !body.events.every(validEvent)) return reply(400, { error: "Invalid events" });

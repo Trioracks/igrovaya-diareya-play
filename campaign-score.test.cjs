@@ -64,4 +64,7 @@ test("formats time and progress for a partial run and a campaign clear", () => {
   assert.equal(formatFinish({ ...partial, level: 4, progress: 100 }), "Полное прохождение");
   assert.equal(formatDuration({}), "—");
   assert.equal(formatFinish({}), "—");
+  assert.equal(formatFinish({ ...partial, level: 4, progress: 100, round: 2 }), "Полное прохождение (2)");
+  assert.equal(formatFinish({ ...partial, level: 1, round: 2 }), "Уровень 1 (50%) (2)");
+  assert.equal(formatFinish({ ...partial, level: 1, round: 2 }, ""), "1 (50%) (2)");
 });

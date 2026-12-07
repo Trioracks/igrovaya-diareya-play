@@ -41,6 +41,7 @@
   let relayPreferred = false;
   let relayRequestId = 0;
   let getawayVerified = false;
+  let roundsVerified = false;
   let verifiedVersions = [];
   let verificationPending = false;
   let versionCheck;
@@ -138,10 +139,11 @@
     const needsVersion = proof.version &&
       ![legacyVersion, "runner-campaign-2", "runner-campaign-3"].includes(proof.version);
     const compatible = () => (!needsGetaway || getawayVerified) &&
-      (!needsVersion || verifiedVersions.includes(proof.version));
+      (!proof.previousRunId || roundsVerified) && (!needsVersion || verifiedVersions.includes(proof.version));
     if (compatible()) return true;
     versionCheck ??= send("scores?rules=1").then(response => response.json()).then(result => {
       getawayVerified = result.getaway === true;
+      roundsVerified = result.rounds === true;
       verifiedVersions = Array.isArray(result.versions) ? result.versions : [];
     }).finally(() => { versionCheck = undefined; });
     await versionCheck;
@@ -164,20 +166,19 @@
     if (sendingScore || (!force && !navigator.onLine)) return;
     clearTimeout(scoreRetry);
     scoreRetry = undefined;
-    const keys = entries("score");
-    if (!keys.length) return;
+    const scores = entries("score").map(key => [key, read(key)]).filter(([, score]) => score);
+    if (!scores.length) return;
+    scores.sort(([, a], [, b]) => (a.round ?? 1) - (b.round ?? 1));
     sendingScore = true;
     if (screen) renderBoard();
     let wait = 1500;
     verificationPending = false;
     try {
-      for (const key of keys) {
-        const score = read(key);
-        if (!score) continue;
+      for (const [key, score] of scores) {
         if (!await canVerify(score)) {
           verificationPending = true;
           wait = 60_000;
-          continue;
+          break;
         }
         const response = await send("scores", score);
         const result = await response.json().catch(() => ({}));
@@ -193,6 +194,13 @@
         if (rejected && !write(rejectKey, { ...score, checkedAfterUpdate: true })) throw new Error("Keep score");
         if (saved && read(rejectKey)) remove(rejectKey);
         remove(key);
+        if (continuation()?.runId === score.runId) {
+          if (saved) write("continuation", { runId: score.runId, score: result.score, round: result.round ?? 1, name: score.name });
+          else if (rejected) {
+            remove("continuation");
+            window.dispatchEvent?.(new Event("campaign-continuation"));
+          }
+        }
         deliveryError = "";
         let personal;
         if (saved && Number.isSafeInteger(result.place)) {
@@ -331,8 +339,16 @@
     record("start", 0);
   }
 
-  function start() {
-    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, attempts: [], chapter2: [], chapter3: [], chapter4: [], telemetry: {} };
+  function continuation() {
+    const saved = read("continuation");
+    return saved && typeof saved.runId === "string" && typeof saved.name === "string" &&
+      Number.isSafeInteger(saved.score) && saved.score >= 0 && Number.isSafeInteger(saved.round) && saved.round > 0 ? saved : null;
+  }
+
+  function start(resume = false) {
+    const prior = resume ? continuation() : null;
+    session = { runId: crypto.randomUUID(), seq: 0, attempt: 0, attempts: [], chapter2: [], chapter3: [], chapter4: [], telemetry: {},
+      prior, round: (prior?.round ?? 0) + 1 };
     startAttempt();
     if (cohort) record("test_run", 0, cohort);
   }
@@ -394,7 +410,7 @@
   }
 
   function currentScore(level, points) {
-    return (session?.scores.slice(1, level).reduce((sum, score) => sum + score, 0) ?? 0) + points;
+    return (session?.prior?.score ?? 0) + (session?.scores.slice(1, level).reduce((sum, score) => sum + score, 0) ?? 0) + points;
   }
 
   function renderBoard() {
@@ -418,8 +434,10 @@
       placeLabel.textContent = Number.isSafeInteger(screen.place) ? String(screen.place) + (lastKnown ? " (последнее известное)" : "")
         : screen.checkingPlace ? "считаем…" : "уточнится онлайн";
     }
-    scoreDetails.hidden = details(personal).level === undefined;
-    scoreDetails.textContent = scoreDetails.hidden ? "" : "Время " + formatDuration(personal) + " · " + formatFinish(personal);
+    const finish = formatFinish(personal);
+    const duration = formatDuration(personal);
+    scoreDetails.hidden = finish === "—";
+    scoreDetails.textContent = scoreDetails.hidden ? "" : (duration === "—" ? "" : "Время " + duration + " · ") + finish;
     personalLabel.hidden = !screen.personal;
     personalName.textContent = screen.personal?.name ?? "";
     nameInput.hidden = nameInput.disabled = saveButton.hidden = !canEnter;
@@ -532,11 +550,11 @@
     title.textContent = heading;
     scoreLabel.hidden = !proposal && !personal;
     formError.textContent = "";
-    nameInput.value = "";
+    nameInput.value = proposal ? session?.prior?.name ?? "" : "";
     board.hidden = false;
     board.scrollTop = 0;
     renderBoard();
-    skipButton.focus({ preventScroll: true });
+    (proposal ? nameInput : skipButton).focus({ preventScroll: true });
     void refreshScores();
     void refreshPlace();
   }
@@ -544,11 +562,14 @@
   function offer(heading, complete) {
     let proposal;
     if (session?.attempts.length) {
-      const { runId, attempts, chapter2, chapter3, chapter4 } = session;
+      const { runId, attempts, chapter2, chapter3, chapter4, prior, round } = session;
       const bridge = attempts.some(({ end }) => end / 120 >= (window.FirstLevel?.bridge?.start ?? Infinity));
-      proposal = { score: currentScore(5, 0), proof: {
-        runId, version, dungeon: 6, attempts, chapter2, chapter3, chapter4, ...(bridge && { bridge: "kamikaze" }),
-      } };
+      const cleared = heading === "Game Clear";
+      if (!cleared && prior && continuation()?.runId === prior.runId) remove("continuation");
+      proposal = { score: currentScore(5, 0), cleared, round, proof: {
+        runId, version, dungeon: 6, attempts, chapter2, chapter3, chapter4,
+        ...(bridge && { bridge: "kamikaze" }), ...(prior && { previousRunId: prior.runId }),
+      }, ...(cleared && { level: 4, progress: 100 }) };
       if (session.finish && !session.resultRecorded) {
         const { level, time, zone, attempt } = session.finish;
         const outcome = heading === "Game Clear" ? "completed" : heading === "Game Over" ? "game_over" : "exit";
@@ -556,13 +577,16 @@
         session.resultRecorded = true;
       }
     }
-    openBoard(heading, complete, proposal);
+    openBoard(proposal?.cleared ? formatFinish(proposal) : heading, complete, proposal);
   }
 
   function closeBoard() {
     if (!screen) return;
     const { complete, proposal } = screen;
-    if (proposal) session = undefined;
+    if (proposal) {
+      if (session?.prior && continuation()?.runId === session.prior.runId) remove("continuation");
+      session = undefined;
+    }
     screen = undefined;
     requestId++;
     board.hidden = true;
@@ -577,17 +601,21 @@
       formError.textContent = "Имя до 8 букв или цифр. Можно добавить дефис или подчёркивание.";
       return;
     }
-    const { proof } = screen.proposal;
-    if (!write("score." + proof.runId, { ...proof, name })) {
+    const { proof, cleared, score, round } = screen.proposal;
+    if (!write("score." + proof.runId, { ...proof, name, round })) {
       formError.textContent = "Браузер не смог сохранить результат на устройстве.";
       return;
     }
+    if (cleared) write("continuation", { runId: proof.runId, name, score, round });
     screen.submitted = true;
     screen.feedback = "";
     deliveryError = "";
     formError.textContent = "";
-    renderBoard();
-    skipButton.focus({ preventScroll: true });
+    if (cleared || round > 1) closeBoard();
+    else {
+      renderBoard();
+      skipButton.focus({ preventScroll: true });
+    }
     void flushScores();
   });
   nameInput.addEventListener("input", () => {
@@ -623,7 +651,7 @@
     if (read(queued) || write(queued, record)) write(key, { ...record, checkedAfterUpdate: true });
   }
   if (entries("score").length) status.textContent = "Есть рекорды, ожидающие отправки";
-  window.GameLeaderboard = { start, startAttempt, tap, trace, finishAttempt, chapterAttempt, chapterEvent, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,
+  window.GameLeaderboard = { start, continuation, startAttempt, tap, trace, finishAttempt, chapterAttempt, chapterEvent, resetScores, currentScore, offer, openBoard, closeBoard, record, toTick,
     get modalOpen() { return !board.hidden; } };
   queueEvent(crypto.randomUUID(), { seq: 1, attempt: 1, at: 0, kind: "visit", cause: cohort, value: null });
   void flush();

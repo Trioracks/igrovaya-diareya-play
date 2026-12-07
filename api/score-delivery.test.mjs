@@ -71,6 +71,41 @@ test("test cohort, fatal obstacle and game score remain in the offline queue und
   assert.ok(!Object.keys(storage).some(key => key.includes(".score.")));
 });
 
+test("a saved clear unlocks the next round until it is lost or abandoned", async () => {
+  const storage = {};
+  const { leaderboard, element } = await setup(async path => {
+    if (path === "/api/scores") throw new Error("offline");
+    return Response.json(path === "/api/events" ? { saved: true } : { scores: [] });
+  }, storage);
+  leaderboard.closeBoard();
+  leaderboard.start();
+  leaderboard.finishAttempt({ time: 58, score: 2000 }, "clear");
+  leaderboard.chapterAttempt(4, { end: 96, outcome: "complete", taps: [] }, 1500);
+  leaderboard.offer("Game Clear", () => {});
+  assert.equal(leaderboard.continuation(), null);
+  element("#score-name").value = "Гоблин";
+  element("#score-form").listeners.submit({ preventDefault() {} });
+  assert.equal(leaderboard.modalOpen, false);
+  assert.equal(leaderboard.continuation().score, 3500);
+
+  leaderboard.start(true);
+  assert.equal(leaderboard.currentScore(1, 120), 3620);
+  leaderboard.resetScores();
+  assert.equal(leaderboard.currentScore(1, 0), 3500);
+  leaderboard.finishAttempt({ time: 15, score: 250 }, "death");
+  leaderboard.offer("Game Over", () => {});
+  assert.equal(leaderboard.continuation(), null);
+  assert.equal(element("#submit-score-value").textContent, "3750");
+  element("#score-name").value = "Гоблин";
+  element("#score-form").listeners.submit({ preventDefault() {} });
+  const result = JSON.parse(storage["igrovaya.leaderboard.score.3"]);
+  assert.equal(result.previousRunId, "2");
+  assert.equal(result.round, 2);
+  assert.equal(leaderboard.modalOpen, false);
+  leaderboard.start();
+  assert.equal(leaderboard.currentScore(1, 0), 0);
+});
+
 test("respawning across a gap does not turn its missed tap into a second successful event", async () => {
   const storage = {};
   const { leaderboard } = await setup(async path => Response.json(path === "/api/events" ? { saved:true }
@@ -238,6 +273,32 @@ test("a Worker that supports the getaway can still be too old for the current ca
   assert.ok(storage[key]);
   assert.ok(Object.keys(storage).some(key => key.includes(".event.")));
   updated = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(submissions, 1);
+  assert.equal(storage[key], undefined);
+});
+
+test("second-round records wait for support even when ordinary records work", async () => {
+  const runId = "fe29ac4b-b534-4e98-b9e0-c3bbca29719f";
+  const key = "igrovaya.leaderboard.score." + runId;
+  const version = globalThis.CampaignScore.version;
+  const record = { runId, name: "КОБА", version, previousRunId: "fe29ac4b-b534-4e98-b9e0-c3bbca29719e" };
+  const storage = { [key]: JSON.stringify(record) };
+  let rounds = false;
+  let submissions = 0;
+  const { element, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") return Response.json({ getaway: true, versions: [version], rounds });
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions++;
+      assert.deepEqual(JSON.parse(options.body), record);
+      return Response.json({ saved: true, score: 100, place: 2, round: 2 });
+    }
+    return Response.json({ scores: [], more: false });
+  }, storage);
+  assert.equal(submissions, 0);
+  assert.ok(storage[key]);
+  rounds = true;
   element("#retry-leaderboard").listeners.click();
   await settle();
   assert.equal(submissions, 1);

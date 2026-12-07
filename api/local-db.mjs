@@ -8,6 +8,9 @@ export function prepareLocalDatabase(sql) {
     if (!sql.prepare("SELECT 1 FROM pragma_table_info('scores') WHERE name = 'duration_ms'").get()) {
       sql.exec(migration("0004_score_run_details.sql"));
     }
+    if (!sql.prepare("SELECT 1 FROM pragma_table_info('scores') WHERE name = 'campaign_round'").get()) {
+      sql.exec(migration("0005_campaign_rounds.sql"));
+    }
     sql.exec("COMMIT");
   } catch (error) {
     sql.exec("ROLLBACK");

@@ -44,11 +44,11 @@
   }
 
   function details(record) {
-    const { durationMs, level, progress } = record ?? {};
+    const { durationMs, level, progress, round } = record ?? {};
     if (!Number.isSafeInteger(durationMs) || durationMs < 0 ||
         !Number.isInteger(level) || level < 1 || level > 4 ||
         !Number.isInteger(progress) || progress < 0 || progress > 100) return {};
-    return { durationMs, level, progress };
+    return { durationMs, level, progress, ...(Number.isSafeInteger(round) && round > 1 && { round }) };
   }
 
   function formatDuration(record) {
@@ -61,9 +61,11 @@
   }
 
   function formatFinish(record, prefix = "Уровень ") {
-    const { level, progress } = details(record);
-    if (level === undefined) return "—";
-    return level === 4 && progress === 100 ? "Полное прохождение" : prefix + level + " (" + progress + "%)";
+    const { level, progress, round } = record ?? {};
+    if (!Number.isInteger(level) || level < 1 || level > 4 ||
+        !Number.isInteger(progress) || progress < 0 || progress > 100) return "—";
+    const result = level === 4 && progress === 100 ? "Полное прохождение" : prefix + level + " (" + progress + "%)";
+    return Number.isSafeInteger(round) && round > 1 ? result + " (" + round + ")" : result;
   }
 
   const score = { version: "runner-campaign-4", tapRulesVersion: "runner-campaign-3", previousVersion: "runner-campaign-2",
