@@ -1,6 +1,28 @@
 {
-  "updatedAt": "2026-12-07T16:18:15.858Z",
+  "updatedAt": "2026-12-08T05:26:36.282Z",
   "scores": [
+    {
+      "name": "МФПУК",
+      "score": 59782,
+      "durationMs": 1005975,
+      "level": 4,
+      "progress": 79,
+      "round": 2
+    },
+    {
+      "name": "КОБЫФАН",
+      "score": 31690,
+      "durationMs": 518893,
+      "level": 4,
+      "progress": 100
+    },
+    {
+      "name": "anxe",
+      "score": 22459,
+      "durationMs": 365780,
+      "level": 4,
+      "progress": 100
+    },
     {
       "name": "Tester",
       "score": 22455
@@ -13,11 +35,47 @@
       "progress": 90
     },
     {
+      "name": "Вертушка",
+      "score": 19795,
+      "durationMs": 328102,
+      "level": 3,
+      "progress": 75
+    },
+    {
+      "name": "Уебок",
+      "score": 19160,
+      "durationMs": 305210,
+      "level": 3,
+      "progress": 47
+    },
+    {
+      "name": "Ooops",
+      "score": 15820,
+      "durationMs": 277430,
+      "level": 3,
+      "progress": 25
+    },
+    {
+      "name": "УЖАС",
+      "score": 15163,
+      "durationMs": 745530,
+      "level": 1,
+      "progress": 42,
+      "round": 2
+    },
+    {
       "name": "Изи",
       "score": 15027,
       "durationMs": 418426,
       "level": 3,
       "progress": 90
+    },
+    {
+      "name": "Злодей",
+      "score": 12596,
+      "durationMs": 671747,
+      "level": 4,
+      "progress": 100
     },
     {
       "name": "очередня",
@@ -36,6 +94,13 @@
       "durationMs": 184260,
       "level": 2,
       "progress": 36
+    },
+    {
+      "name": "Санягей",
+      "score": 8101,
+      "durationMs": 182226,
+      "level": 2,
+      "progress": 34
     },
     {
       "name": "Чел",
@@ -73,6 +138,13 @@
       "progress": 17
     },
     {
+      "name": "Pizda",
+      "score": 3893,
+      "durationMs": 596654,
+      "level": 4,
+      "progress": 89
+    },
+    {
       "name": "Vika",
       "score": 3770
     },
@@ -91,11 +163,74 @@
       "progress": 45
     },
     {
+      "name": "РепМент",
+      "score": 2065,
+      "durationMs": 65033,
+      "level": 1,
+      "progress": 36
+    },
+    {
+      "name": "РепМент",
+      "score": 2036,
+      "durationMs": 204067,
+      "level": 1,
+      "progress": 32
+    },
+    {
+      "name": "РепМент",
+      "score": 1943,
+      "durationMs": 61867,
+      "level": 1,
+      "progress": 34
+    },
+    {
+      "name": "pupalupa",
+      "score": 1811,
+      "durationMs": 171283,
+      "level": 1,
+      "progress": 32
+    },
+    {
+      "name": "KAL",
+      "score": 1475,
+      "durationMs": 43050,
+      "level": 1,
+      "progress": 24
+    },
+    {
+      "name": "trtr",
+      "score": 1290,
+      "durationMs": 182000,
+      "level": 1,
+      "progress": 25
+    },
+    {
+      "name": "AndyDick",
+      "score": 1266,
+      "durationMs": 91558,
+      "level": 1,
+      "progress": 22
+    },
+    {
+      "name": "РепМент",
+      "score": 999,
+      "durationMs": 95192,
+      "level": 1,
+      "progress": 19
+    },
+    {
       "name": "Лох",
       "score": 789,
       "durationMs": 34475,
       "level": 1,
       "progress": 19
+    },
+    {
+      "name": "Loh",
+      "score": 580,
+      "durationMs": 398240,
+      "level": 3,
+      "progress": 66
     },
     {
       "name": "Ого",
@@ -111,6 +246,13 @@
     {
       "name": "Пенис",
       "score": 35
+    },
+    {
+      "name": "кобик",
+      "score": 11,
+      "durationMs": 83392,
+      "level": 1,
+      "progress": 0
     },
     {
       "name": "Лох",
