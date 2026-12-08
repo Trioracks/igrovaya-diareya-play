@@ -2,6 +2,7 @@
   "use strict";
 
   const INTRO_LENGTH = 5.568;
+  const INTRO_STALL_MS = 1200;
   const SLIDE_LENGTH = 1;
   const FULL_ROW_HOLD = .33;
   const LOADING_CELLS = 12;
@@ -189,6 +190,8 @@
     let resumingIntro = false;
     let artProgress = 0;
     let altIntro = null;
+    let introSample = 0;
+    let introAdvancedAt = 0;
     let waitingForArt = false;
     let litCells = 0;
     let bootActive = false;
@@ -263,7 +266,11 @@
       resumingIntro = true;
       intro.currentTime = elapsed;
       intro.play().then(() => {
-        if (bootActive) altIntro = null;
+        if (bootActive) {
+          introSample = intro.currentTime;
+          introAdvancedAt = performance.now();
+          altIntro = null;
+        }
       }, () => {}).finally(() => { resumingIntro = false; });
     }
 
@@ -312,7 +319,17 @@
       if (!bootActive) return;
       const duration = Number.isFinite(intro.duration) ? intro.duration : INTRO_LENGTH;
       const now = performance.now();
-      let elapsed = altIntro === null ? intro.currentTime : (now - altIntro) / 1000;
+      if (altIntro === null) {
+        const sample = intro.currentTime;
+        if (sample !== introSample || waitingForArt) {
+          introSample = sample;
+          introAdvancedAt = now;
+        } else if (now - introAdvancedAt >= INTRO_STALL_MS) {
+          altIntro = now - sample * 1000;
+          intro.pause();
+        }
+      }
+      let elapsed = altIntro === null ? introSample : (now - altIntro) / 1000;
       const fillDeadline = duration - SLIDE_LENGTH - FULL_ROW_HOLD;
       if (artProgress < 100 && elapsed >= fillDeadline) {
         if (altIntro === null && !intro.paused) {
@@ -339,16 +356,16 @@
 
     function startBoot() {
       bootActive = true;
-      if (intro.readyState === 0) {
-        altIntro = performance.now();
-        frame = requestAnimationFrame(boot);
-        return;
-      }
+      introSample = 0;
+      introAdvancedAt = performance.now();
+      altIntro = intro.readyState === 0 ? introAdvancedAt : null;
+      // A stalled media start can leave play() pending while the page is already visible.
+      frame = requestAnimationFrame(boot);
+      if (altIntro !== null) return;
       play(intro).catch(error => {
+        if (!bootActive || altIntro !== null) return;
         autoplayBlocked = error.name === "NotAllowedError";
-        altIntro = performance.now();
-      }).then(() => {
-        if (bootActive) frame = requestAnimationFrame(boot);
+        altIntro = performance.now() - introSample * 1000;
       });
     }
 
@@ -356,6 +373,7 @@
       artProgress = percent;
       if (percent === 100 && waitingForArt) {
         waitingForArt = false;
+        introAdvancedAt = performance.now();
         intro.play().catch(() => {
           altIntro = performance.now() - intro.currentTime * 1000;
         });
