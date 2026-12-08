@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import "../campaign-score.js";
 
-async function setup(fetch, localStorage = {}, search = "") {
+async function setup(fetch, localStorage = {}, search = "", clock = Date) {
   const source = await readFile(new URL("../leaderboard.js", import.meta.url), "utf8");
   Object.defineProperties(localStorage, {
     getItem: { value: name => localStorage[name] ?? null },
@@ -40,7 +40,7 @@ async function setup(fetch, localStorage = {}, search = "") {
   runInNewContext(source, {
     window, localStorage, document: { querySelector: element, addEventListener() {} },
     navigator: { onLine: true }, crypto: { randomUUID: () => String(++uuid) },
-    AbortController, URLSearchParams, location: {search}, fetch,
+    AbortController, URLSearchParams, location: {search}, fetch, Date: clock,
     setTimeout(callback, delay) { return scheduled.push({ callback, delay }); }, clearTimeout() {},
   });
   const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -551,6 +551,8 @@ test("a D1 quota pause retains the queues and defers automatic score and event r
   }, storage);
   assert.equal(submissions, 1);
   assert.equal(publicReads, 0, "opening the board uses the snapshot during a known quota pause");
+  assert.match(element("#leaderboard-message").textContent, /Сервер рекордов временно недоступен/);
+  assert.match(element("#leaderboard-message").textContent, /Результат сохранён на устройстве/);
   assert.ok(storage[scoreKey]);
   const retry = scheduled.find(timer => timer.delay > 7_190_000);
   assert.ok(retry, "automatic retries use the server pause");
@@ -591,4 +593,42 @@ test("a cached leaderboard never highlights someone else's result at the player'
   element("#retry-leaderboard").listeners.click();
   await settle();
   assert.equal(rows[1].dataset.player, "");
+});
+
+test("the board explains a 503 with the server's retry time and labels the snapshot", async () => {
+  const clock = class extends Date { static now() { return Date.parse("2026-12-08T22:00:00Z"); } };
+  const scores = [{ name: "ГУК", score: 100 }];
+  let recovered = false;
+  const personal = { runId: "saved", name: "ГУК", score: 100, place: 1 };
+  const storage = { "igrovaya.leaderboard.personal": JSON.stringify(personal) };
+  const { element, rows, settle, leaderboard } = await setup(async path => {
+    if (path === "./leaderboard-snapshot.json") return Response.json({ scores, updatedAt: "2026-12-08T12:00:00Z" });
+    if (!recovered && ["/api/scores?offset=0", "/api/scores?run=saved"].includes(path)) {
+      return Response.json({}, { status: 503, headers: { "Retry-After": "7205" } });
+    }
+    if (path === "/api/scores?run=saved") return Response.json(personal);
+    return Response.json({ scores, more: false });
+  }, storage, "", clock);
+  assert.equal(rows[0][1].textContent, "ГУК");
+  const status = element("#leaderboard-message");
+  assert.match(status.textContent, /Сервер рекордов временно недоступен/);
+  assert.match(status.textContent, /после 03:00 МСК/);
+  assert.match(status.textContent, /последняя сохранённая таблица/);
+  recovered = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(status.textContent, "");
+  leaderboard.closeBoard();
+  leaderboard.openBoard("Рекорды", () => {});
+  await settle();
+  assert.equal(status.textContent, "");
+  assert.equal(storage["igrovaya.leaderboard.storage-retry-at"], undefined);
+});
+
+test("an ordinary 503 reports the outage without inventing a retry time", async () => {
+  const { element } = await setup(async path => path === "/api/scores?offset=0"
+    ? Response.json({}, { status: 503 }) : Response.json({ saved: true }));
+  const status = element("#leaderboard-message").textContent;
+  assert.match(status, /Сервер рекордов временно недоступен/);
+  assert.doesNotMatch(status, /после|МСК/);
 });

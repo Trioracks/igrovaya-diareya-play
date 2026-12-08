@@ -38,6 +38,7 @@
   let scoreDelay = 3000;
   let eventDelay = 3000;
   let deliveryError = "";
+  let deliveryUnavailable = false;
   let relay;
   let relayPreferred = false;
   let relayRequestId = 0;
@@ -209,11 +210,26 @@
     write("storage-retry-at", Date.now() + delay);
   }
 
+  function resumeStorage() {
+    if (!storageRetryDelay()) return;
+    remove("storage-retry-at");
+    flush();
+  }
+
+  function storageOutageMessage(retryDelay, outage) {
+    const notice = outage ? "Сервер рекордов временно недоступен." : "Обновление рекордов на паузе.";
+    if (!retryDelay) return notice;
+    const retryTime = new Date(Date.now() + retryDelay).toLocaleTimeString("ru-RU", {
+      timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit",
+    });
+    return notice + " Попробуйте снова после " + retryTime + " МСК.";
+  }
+
   function pendingDelivery() {
     if (!scoreQueueKeys().length) return "";
     if (sendingScore) return "Отправляем результат…";
     if (!navigator.onLine) return "Результат на устройстве. Отправим при подключении.";
-    if (storageRetryDelay()) return "Результат на устройстве. Повторим отправку, когда сервер будет доступен.";
+    if (storageRetryDelay()) return "Результат сохранён на устройстве.";
     if (verificationPending) return "Результат сохранён на устройстве. Сервер рекордов ещё обновляется.";
     return deliveryError || "Результат на устройстве. Ждём подтверждения сервера.";
   }
@@ -248,7 +264,9 @@
         const rejected = response.status === 400 && typeof result.error === "string";
         if (!saved && !rejected) {
           deferStorageRetry(response);
-          deliveryError = response.status === 429 ? "Слишком много запросов. Результат на устройстве."
+          deliveryUnavailable = response.status === 503;
+          deliveryError = deliveryUnavailable ? "Результат сохранён на устройстве."
+            : response.status === 429 ? "Слишком много запросов. Результат на устройстве."
             : response.ok ? "Сервер прислал неполный ответ. Результат на устройстве."
             : "Ошибка сервера (" + response.status + "). Результат на устройстве.";
           throw new Error("Retry score");
@@ -257,10 +275,7 @@
         if (rejected && !write(rejectKey, { ...score, checkedAfterUpdate: true })) throw new Error("Keep score");
         if (saved && read(rejectKey)) remove(rejectKey);
         remove(key);
-        if (saved && force && storageRetryDelay()) {
-          remove("storage-retry-at");
-          void flushEvents();
-        }
+        if (saved && force) resumeStorage();
         if (continuation()?.runId === score.runId) {
           if (saved) write("continuation", { runId: score.runId, score: result.score, round: result.round ?? 1, name: score.name });
           else if (rejected) {
@@ -269,6 +284,7 @@
           }
         }
         deliveryError = "";
+        deliveryUnavailable = false;
         let personal;
         if (saved && Number.isSafeInteger(result.place)) {
           const candidate = { runId: score.runId, name: score.name, place: result.place, score: result.score, ...details(result) };
@@ -535,7 +551,13 @@
     if (recoverLink) recoverLink.hidden = !pending || !deliveryError || sendingScore || verificationPending;
     moreButton.hidden = !screen.more;
     moreButton.disabled = screen.loading && !screen.snapshot;
-    message.textContent = pending || screen.feedback || (screen.snapshot ? "Копия таблицы. Новые рекорды появятся с задержкой."
+    const retryDelay = storageRetryDelay();
+    const outage = screen.tableUnavailable || screen.placeUnavailable || (pending && deliveryUnavailable);
+    const waiting = retryDelay && (screen.failed || screen.placeFailed || pending);
+    if (outage || waiting) {
+      const fallback = screen.scores.length && (screen.failed || screen.snapshot) ? "Показана последняя сохранённая таблица." : "";
+      message.textContent = [storageOutageMessage(retryDelay, outage), pending || screen.feedback, fallback].filter(Boolean).join(" ");
+    } else message.textContent = pending || screen.feedback || (screen.snapshot ? "Копия таблицы. Новые рекорды появятся с задержкой."
       : screen.loading ? "Загружаем топ-10…"
       : screen.failed ? (screen.scores.length ? "Последняя загруженная таблица. Связь с сервером недоступна."
         : "Связь с сервером недоступна. Можно повторить.")
@@ -580,9 +602,11 @@
       renderBoard();
       return;
     }
+    let unavailable = false;
     try {
       const response = await send("scores?offset=" + offset);
       if (!response.ok) {
+        unavailable = response.status === 503;
         deferStorageRetry(response);
         throw new Error("Leaderboard unavailable");
       }
@@ -595,13 +619,14 @@
           write("cached-at", Date.now());
         }
         Object.assign(screen, {
-          scores: append ? screen.scores.concat(scores) : scores, more, failed: false, loading: false, snapshot: undefined,
+          scores: append ? screen.scores.concat(scores) : scores, more, failed: false, loading: false,
+          tableUnavailable: false, snapshot: undefined,
         });
         renderBoard();
       }
     } catch {
       if (screen && id === requestId) {
-        Object.assign(screen, { failed: true, loading: false });
+        Object.assign(screen, { failed: true, loading: false, tableUnavailable: unavailable });
         renderBoard();
       }
     }
@@ -617,6 +642,7 @@
       return;
     }
     current.checkingPlace = true;
+    let unavailable = false;
     const runId = current.personal?.runId;
     renderBoard();
     try {
@@ -624,6 +650,7 @@
       const response = current.proposal ? await send("scores?preview=1", current.proposal.proof)
         : await send("scores?run=" + encodeURIComponent(runId));
       if (!response.ok) {
+        unavailable = response.status === 503;
         deferStorageRetry(response);
         throw new Error("Place unavailable");
       }
@@ -638,9 +665,11 @@
         }
       }
       current.placeFailed = false;
+      if (force) resumeStorage();
     } catch { current.placeFailed = true; }
     finally {
       current.checkingPlace = false;
+      current.placeUnavailable = unavailable;
       if (screen === current) renderBoard();
     }
   }
@@ -713,6 +742,7 @@
     screen.submitted = true;
     screen.feedback = "";
     deliveryError = "";
+    deliveryUnavailable = false;
     formError.textContent = "";
     if (cleared || round > 1) closeBoard();
     else {
