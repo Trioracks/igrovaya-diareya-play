@@ -213,6 +213,7 @@
     track.volume = volume ? track.volume / volume * nextVolume : nextVolume;
     volume = nextVolume;
     track.muted = volume === 0;
+    engine.setMuted(track.muted);
     for (const effect of effects) effect.muted = track.muted;
     updateEffectVolumes();
     if (track.muted) hushEngine();

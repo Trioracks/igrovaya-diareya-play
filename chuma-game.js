@@ -88,11 +88,12 @@
     setShade: shade => cutscene.style.setProperty("--shade", shade),
     playMusic() {
       track.pause();
+      track.muted = pauseControls.volume === 0;
       track.currentTime = 0;
       track.volume = 0;
       track.play().catch(() => {});
     },
-    setMusicVolume: volume => { track.volume = volume; },
+    setMusicVolume: volume => { track.volume = volume * (mixer ? 1 : pauseControls.volume); },
     stopMusic: () => track.pause(),
   });
   interlude.prepare();
@@ -240,6 +241,7 @@
       cue.volume = cueVolumes[index] * nativeVolume;
     });
     if (mixer) mixer.output.gain.value = .87 * volume;
+    streetAudio.setVolume(volume);
   }
 
   function resumeAudio() {
@@ -965,7 +967,7 @@
     const start = new Promise(resolve => { launch = resolve; });
     const { mode, context, trackSource, telemetry, flow } = dungeon.campaign;
     frame.campaign = { mode, context, trackSource, telemetry, flow, track, start };
-    frame.src = "level4/index.html?v=shared-pause";
+    frame.src = "level4/index.html?v=shared-volume";
     dungeon.after(frame);
     return () => {
       frame.hidden = false;
@@ -991,7 +993,7 @@
       flow: campaignFlow,
       preloadGetaway,
     };
-    dungeon.src = "level3/index.html?v=shared-pause";
+    dungeon.src = "level3/index.html?v=shared-volume";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

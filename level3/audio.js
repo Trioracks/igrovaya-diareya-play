@@ -426,10 +426,21 @@
       bladeMusic.gain.setTargetAtTime(target,context.currentTime,ramp);
     }
 
-    function syncVolume(ramp = .015) {
+    function syncVolume(ramp = 0) {
       const headroom = bladeWindow ? .78 : 1;
-      if (output) output.gain.setTargetAtTime(paused ? 0 : volume * headroom, context.currentTime, ramp);
-      if (!context || root.location.protocol === 'file:') track.volume = volume * (bladeWindow ? .85 * headroom : 1);
+      if (output) {
+        const gain = output.gain;
+        const now = context.currentTime;
+        const target = paused ? 0 : volume * headroom;
+        gain.cancelScheduledValues(now);
+        if (target && ramp) gain.setTargetAtTime(target, now, ramp);
+        else gain.setValueAtTime(target, now);
+      }
+      if (!context || root.location.protocol === 'file:') setMusicVolume(bladeWindow ? .85 * headroom : 1);
+    }
+
+    function setMusicVolume(gain) {
+      track.volume = gain * (!context || root.location.protocol === 'file:' ? volume : 1);
     }
 
     function setVolume(value) {
@@ -471,8 +482,8 @@
         }
         effects.connect(output);
         bladeBus.connect(bladeLevel).connect(output);
+        output.gain.value = paused ? 0 : volume;
         output.connect(context.destination);
-        syncVolume();
       }
       if (context.state !== 'running') await context.resume();
       void prepareEffects();
@@ -920,7 +931,7 @@
       return capture.stream.getAudioTracks()[0];
     }
 
-    return { unlock, prepareEffects, play, reset, step, getCaptureTrack, setVolume, setPaused };
+    return { unlock, prepareEffects, play, reset, step, getCaptureTrack, setVolume, setPaused, setMusicVolume };
   }
 
   function modePerformsTap(frame) {

@@ -111,16 +111,30 @@
     const skip = get("skip-scene");
     const title = get("level-title");
 
+    const gains = new Map();
+    const preparingAudio = new Map();
+    let masterVolume = 1;
+
+    function applyVolume(media) {
+      media.volume = preparingAudio.has(media) ? 0 : gains.get(media) * masterVolume;
+      media.muted = masterVolume === 0;
+    }
+
+    function setGain(media, gain) {
+      gains.set(media, gain);
+      applyVolume(media);
+    }
+
     function audio(file, volume, loop = false) {
       const media = root.GameAssets.audio("assets/" + file);
       media.crossOrigin = "anonymous";
-      media.volume = volume;
+      setGain(media, volume);
       media.loop = loop;
       return media;
     }
 
     const intro = audio("opening-intro.mp3", .84);
-    const menu = audio("opening-menu.mp3", .72, true);
+    const menu = audio("opening-menu.mp3", 1, true);
     const scene = audio("opening-scene.mp3", SCENE_MUSIC_VOLUME);
     const loadCue = audio("opening-load.wav", .32);
     const impact = audio("crash.wav", .51);
@@ -132,8 +146,8 @@
     const interlude = root.GameInterlude.create({
       art, reducedMotion, showDialogue, setLetters,
       setShade: shade => cutscene.style.setProperty("--shade", shade),
-      playMusic: () => { scene.volume = 0; play(scene).catch(() => {}); },
-      setMusicVolume: volume => { scene.volume = volume; },
+      playMusic: () => { setGain(scene, 0); play(scene).catch(() => {}); },
+      setMusicVolume: volume => setGain(scene, volume),
       stopMusic: () => stop(scene),
     });
     const sceneLoading = get("scene-loading");
@@ -170,7 +184,6 @@
     let rainTimer = null;
     let autoplayBlocked = false;
     let resumingIntro = false;
-    const preparingAudio = new Map();
     let artProgress = 0;
     let altIntro = null;
     let waitingForArt = false;
@@ -184,8 +197,10 @@
 
     function restoreVolume(media) {
       if (!preparingAudio.has(media)) return;
-      media.volume = preparingAudio.get(media);
+      const settings = preparingAudio.get(media);
       preparingAudio.delete(media);
+      if (gains.has(media)) applyVolume(media);
+      else Object.assign(media, settings);
     }
 
     function stop(media) {
@@ -202,8 +217,9 @@
 
     function prepareAudio(media) {
       if (!media.paused || preparingAudio.has(media)) return;
-      preparingAudio.set(media, media.volume);
+      preparingAudio.set(media, { volume: media.volume, muted: media.muted });
       media.volume = 0;
+      if (masterVolume === 0) media.muted = true;
       media.play().then(() => {
         if (preparingAudio.has(media)) stop(media);
       }, () => restoreVolume(media));
@@ -217,12 +233,14 @@
       });
     }
 
-    function setMenuVolume(fraction, preview = false) {
-      menu.volume = fraction;
-      if (preview && fraction > 0) {
-        const feedback = new Audio(confirmCue.src);
-        feedback.volume = sceneFxVolume.confirm * fraction;
-        feedback.play().catch(() => {});
+    function setVolume(fraction, preview = false) {
+      masterVolume = fraction;
+      for (const media of gains.keys()) applyVolume(media);
+      if (!preview) return;
+      stop(confirmCue);
+      if (fraction > 0) {
+        setGain(confirmCue, sceneFxVolume.confirm);
+        play(confirmCue).catch(() => {});
       }
     }
 
@@ -389,9 +407,9 @@
       const sampleTime = laughPlayed && !laugh.paused && !laugh.seeking ? laugh.currentTime : -Infinity;
       paintVillain(time, sampleTime);
       cutscene.style.setProperty("--shade", Math.max(1 - clamp(time / .25), clamp(tailStart)));
-      scene.volume = sceneMusicVolume(time, tailStart, sampleTime);
-      talk.volume = sceneFxVolume.talk * (1 - clamp(tailStart));
-      laugh.volume = sceneFxVolume.laugh * (1 - clamp(tailStart));
+      setGain(scene, sceneMusicVolume(time, tailStart, sampleTime));
+      setGain(talk, sceneFxVolume.talk * (1 - clamp(tailStart)));
+      setGain(laugh, sceneFxVolume.laugh * (1 - clamp(tailStart)));
     }
 
     function skipScene() {
@@ -405,11 +423,11 @@
       cancelAnimationFrame(frame);
       const fadeAt = performance.now();
       const elapsed = (fadeAt - startTime) / 1000;
-      const volume = confirmCue.volume;
+      const volume = gains.get(confirmCue);
       function tick(now) {
         const fade = clamp((now - fadeAt) / 320);
         fadeScene(elapsed + (now - fadeAt) / 1000, Math.max(activeShot.beat(elapsed).fade, fade));
-        confirmCue.volume = volume * (1 - fade);
+        setGain(confirmCue, volume * (1 - fade));
         if (fade < 1) frame = requestAnimationFrame(tick);
         else finishScene();
       }
@@ -439,8 +457,8 @@
       };
       finishStarted = false;
       skip.disabled = false;
-      scene.volume = 0;
-      confirmCue.volume = sceneFxVolume.confirm;
+      setGain(scene, 0);
+      setGain(confirmCue, sceneFxVolume.confirm);
       talk.playbackRate = 1.12;
       laugh.playbackRate = LAUGH_RATE;
       cutscene.setAttribute("aria-label", label);
@@ -536,7 +554,7 @@
     });
 
     return {
-      prepareBoot, prepareScene, startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare, setMenuVolume,
+      prepareBoot, prepareScene, startBoot, setProgress, enterMenu, startInterlude, prepareInterlude: interlude.prepare, setVolume,
       cancelBoot() {
         cancelAnimationFrame(frame);
         bootActive = false;

@@ -40,7 +40,10 @@
   }
 
   let activeSiren;
-  const pauseControls = window.GamePause.create(ui.screen, setGameVolume);
+  const pauseControls = window.GamePause.create(ui.screen, next => {
+    setGameVolume(next);
+    syncOpeningVolume();
+  });
   const foundryAudio = window.FoundryAudio.create(() => pauseControls.volume);
   const activeActionSounds = new Set();
 
@@ -74,7 +77,7 @@
   let run = createRun(chart);
   let phase = "ready";
   let busy = false;
-  let gameVolume = 1;
+  let gameVolume = pauseControls.volume;
   let frameId = 0;
   let lifeAward = null;
   const maxContinues = 3;
@@ -117,6 +120,7 @@
     ui.screen.dataset.state = next;
     ui.intro.hidden = next !== "loading" && next !== "menu";
     ui["boot-menu"].inert = next !== "menu";
+    if (next === "menu") syncOpeningVolume();
     ui.cutscene.hidden = next !== "cutscene";
     ui["level-title"].hidden = next !== "level-title";
     pauseControls.show(next === "running" || next === "paused", next === "paused");
@@ -219,7 +223,7 @@
       if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
     }
     frame.addEventListener("load", frameLoaded);
-    frame.src = "chuma.html?v=shared-pause";
+    frame.src = "chuma.html?v=shared-volume";
     chumaPreparation = { load, startChapter, releaseMedia, frameLoaded };
     return chumaPreparation;
   }
@@ -543,6 +547,7 @@
     discardChuma();
     tapeStop.cancel();
     stopSceneSounds();
+    setGameVolume(pauseControls.volume);
     if (phase !== "level-title") effect("select");
     cancelAnimationFrame(frameId);
     try {
@@ -553,7 +558,6 @@
       song.currentTime = run.state.time;
       lifeAward = null;
       levelPlay.hidden = true;
-      setGameVolume(pauseControls.volume);
       resumeBridgeAudio();
       await song.play();
       beginFrames();
@@ -627,18 +631,15 @@
   const volumeButton = document.querySelector("#opening-volume");
   const volumeValue = document.querySelector("#opening-volume-value");
   const recordsButton = document.querySelector("#open-leaderboard");
-  let menuVolume = 70;
-  try {
-    const stored = localStorage.getItem("plata-goblina.menu-volume");
-    if (/^(?:[0-9]0|0|100)$/.test(stored)) menuVolume = Number(stored);
-  } catch { /* The menu volume still works for this page. */ }
-  volumeValue.textContent = menuVolume + "%";
-  opening.setMenuVolume(menuVolume / 100);
+  function syncOpeningVolume(preview = false) {
+    const fraction = pauseControls.volume;
+    volumeValue.textContent = Math.round(fraction * 100) + "%";
+    opening.setVolume(fraction, preview);
+  }
+  syncOpeningVolume();
   volumeButton.addEventListener("click", () => {
-    menuVolume = (menuVolume + 10) % 110;
-    opening.setMenuVolume(menuVolume / 100, true);
-    volumeValue.textContent = menuVolume + "%";
-    try { localStorage.setItem("plata-goblina.menu-volume", String(menuVolume)); } catch {}
+    window.GamePause.nextVolume();
+    syncOpeningVolume(true);
   });
   recordsButton.addEventListener("click", () => {
     if (phase !== "menu") return;

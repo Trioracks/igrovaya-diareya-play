@@ -67,7 +67,7 @@
     drawIllustration:(canvas,shot)=>Level3BoxingView.drawPhoneInterlude(canvas,shot,interludeFrame),
     setShade:shade=>cutscene.style.setProperty('--shade',shade),
     playMusic:()=>{ track.volume=0; track.play().catch(()=>{}); },
-    setMusicVolume:volume=>{track.volume=volume;},
+    setMusicVolume:audio.setMusicVolume,
     stopMusic:()=>track.pause(),
   });
   chapterFourInterlude.prepare(campaign?.context);
@@ -415,6 +415,7 @@
   function startChapterFourInterlude(frame, next) {
     interludeFrame=frame;
     panel('interlude');
+    audio.setVolume(pauseControls.volume);
     track.src=new URL('../assets/opening-scene.mp3',location.href).href;
     track.playbackRate=1;
     if (previewInterlude) {
@@ -437,7 +438,7 @@
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
         setTimeout(() => {
-          const next = campaign.preloadGetaway?.() ?? (() => location.replace('../level4/index.html?v=shared-pause'));
+          const next = campaign.preloadGetaway?.() ?? (() => location.replace('../level4/index.html?v=shared-volume'));
           startChapterFourInterlude(frame, next);
         }, 1700);
         return;

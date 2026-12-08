@@ -88,6 +88,7 @@
           if (media.volume !== 0) continue;
           voice.media = media;
         }
+        voice.media.muted = gameVolume() === 0;
         voice.media.play().catch(() => {});
       }
     }
@@ -130,7 +131,12 @@
         try {
           shared = Boolean(mixer);
           context = mixer?.context ?? (AudioContext ? new AudioContext() : null);
-          output = mixer?.input ?? context?.destination;
+          output = mixer?.input;
+          if (!shared && context) {
+            output = context.createGain();
+            output.gain.value = gameVolume();
+            output.connect(context.destination);
+          }
         } catch { /* Audio is optional when no output device is available. */ }
         filePlayback = !context || root.location?.protocol === "file:";
         if (!filePlayback) for (const voice of voices) buildGraph(voice);
@@ -172,6 +178,13 @@
       if (!shared) context?.suspend()?.catch(() => {});
     }
 
+    function setVolume(volume) {
+      if (!shared && output) output.gain.value = volume;
+      for (const voice of voices) {
+        if (voice.media) voice.media.muted = volume === 0;
+      }
+    }
+
     function shatter(camera, point) {
       if (!active || !context || !camera || !point || glassSource) return;
       const mix = mixAt(glass, camera, { ...point, strike: 1 }, 0);
@@ -180,7 +193,7 @@
       const volume = context.createGain();
       const pan = context.createStereoPanner?.();
       source.buffer = glassBuffer;
-      volume.gain.value = mix.gain * (shared ? 1 : gameVolume());
+      volume.gain.value = mix.gain;
       source.connect(volume);
       if (pan) {
         pan.pan.value = mix.pan;
@@ -204,10 +217,9 @@
       for (const voice of voices) {
         const point = street?.[voice.name];
         const mix = mixAt(voice.clip, camera, point, occlusion);
-        if (!shared) mix.gain *= gameVolume();
         const pitch = voice.name === "drone" && point ? .72 + .48 * point.flight : undefined;
         if (voice.media) {
-          voice.media.volume += (mix.gain - voice.media.volume) * .32;
+          voice.media.volume += (mix.gain * gameVolume() - voice.media.volume) * .32;
           if (pitch !== undefined) voice.media.playbackRate = pitch;
           continue;
         }
@@ -233,7 +245,7 @@
       }
     }
 
-    return { prepare, resume, pause, update, shatter };
+    return { prepare, resume, pause, update, shatter, setVolume };
   }
 
   root.ChumaStreetAudio = { create };

@@ -232,6 +232,8 @@
     function sound(name, volume, rate = 1, loop = false) {
       const clip = clips.get(name);
       stopClip(clip);
+      volume *= root.GamePause?.volume ?? 1;
+      if (!volume) return;
       if (clip.buffer && audioContext?.state === "running") {
         const source = audioContext.createBufferSource();
         const gain = audioContext.createGain();
@@ -256,7 +258,8 @@
     }
 
     function dial(tones, seconds = .085, volume = .105) {
-      if (audioContext?.state !== "running") return;
+      volume *= root.GamePause?.volume ?? 1;
+      if (!volume || audioContext?.state !== "running") return;
       const rate = 16000;
       const buffer = audioContext.createBuffer(1, Math.round(seconds * rate), rate);
       const samples = buffer.getChannelData(0);

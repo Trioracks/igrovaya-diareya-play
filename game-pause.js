@@ -1,7 +1,24 @@
 (() => {
   "use strict";
 
-  let volume = 1;
+  const storageKey = "plata-goblina.menu-volume";
+  let parentSettings;
+  try {
+    if (window.top !== window && typeof window.top.GamePause?.nextVolume === "function") parentSettings = window.top.GamePause;
+  } catch { /* The embedding page is on a different origin. */ }
+
+  let percent = 70;
+  try {
+    const saved = window.localStorage.getItem(storageKey);
+    if (/^(?:[0-9]0|0|100)$/.test(saved)) percent = Number(saved);
+  } catch { /* The setting is still available for the current page. */ }
+
+  function nextVolume() {
+    if (parentSettings) return parentSettings.nextVolume();
+    percent = percent === 0 ? 100 : percent - 10;
+    try { window.localStorage.setItem(storageKey, String(percent)); } catch {}
+    return percent / 100;
+  }
 
   function create(stage, onVolume) {
     const controls = document.createElement("div");
@@ -23,7 +40,7 @@
     try {
       if (window.top.document) host = window.top;
     } catch { /* The embedding page is on a different origin. */ }
-    const settings = host.GamePause ?? window.GamePause;
+    const settings = window.GamePause;
     const fullDocument = host.document;
     const fullRoot = fullDocument.documentElement;
     const request = fullRoot.requestFullscreen ?? fullRoot.webkitRequestFullscreen;
@@ -76,9 +93,9 @@
     }
 
     sound.addEventListener("click", () => {
-      settings.volume = settings.volume ? settings.volume - .25 : 1;
+      const next = settings.nextVolume();
       syncSound();
-      onVolume(settings.volume);
+      onVolume(next);
     });
 
     function show(enabled, paused, visible = enabled) {
@@ -96,7 +113,7 @@
 
   window.GamePause = {
     create,
-    get volume() { return volume; },
-    set volume(value) { volume = value; },
+    get volume() { return parentSettings?.volume ?? percent / 100; },
+    nextVolume,
   };
 })();

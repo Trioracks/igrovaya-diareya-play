@@ -34,10 +34,10 @@
     return buffer;
   }
 
-  function setupTrains(context) {
+  function setupTrains(context, output) {
     const master = context.createGain();
     master.gain.value = 0;
-    master.connect(context.destination);
+    master.connect(output);
     const buffer = trainLoop(context);
     const voices = [-1, 1].map(side => {
       const loop = context.createBufferSource();
@@ -77,13 +77,15 @@
   function create() {
     let graph;
     let trains;
+    let muted = false;
 
     function setup(context) {
       const output = context.createGain();
       output.gain.value = 0;
       const pan = context.createStereoPanner();
-      output.connect(pan);
-      pan.connect(context.destination);
+      const master = context.createGain();
+      master.gain.value = muted ? 0 : 1;
+      output.connect(pan).connect(master).connect(context.destination);
 
       const body = context.createBiquadFilter();
       body.type = 'lowpass';
@@ -125,7 +127,7 @@
       tread.connect(road);
       road.connect(output);
       tires.start();
-      return { context, output, pan, body, cylinders, crank, tread, road };
+      return { context, master, output, pan, body, cylinders, crank, tread, road };
     }
 
     function resume() {
@@ -152,10 +154,15 @@
       if (graph) graph.output.gain.setTargetAtTime(0, graph.context.currentTime, .036);
     }
 
+    function setMuted(value) {
+      muted = value;
+      if (graph) graph.master.gain.value = muted ? 0 : 1;
+    }
+
     function updateTrains(mix, audible) {
       if (!graph) return;
       if (!trains && !mix.some(voice => voice?.gain > .002)) return;
-      trains ??= setupTrains(graph.context);
+      trains ??= setupTrains(graph.context, graph.master);
       const now = graph.context.currentTime;
       trains.master.gain.setTargetAtTime(audible ? 1 : 0, now, .025);
       for (const [i, voice] of trains.voices.entries()) {
@@ -168,7 +175,7 @@
       }
     }
 
-    return { resume, update, silence, updateTrains };
+    return { resume, update, silence, setMuted, updateTrains };
   }
 
   function createRider(rumble, load, tires) {
