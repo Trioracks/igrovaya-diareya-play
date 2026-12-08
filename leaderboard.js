@@ -110,12 +110,12 @@
         reject(new Error("Leaderboard response timed out"));
       }, 15_000);
       channel.port1.onmessage = event => {
-        const { id: received, status, body } = event.data ?? {};
+        const { id: received, status, retryAfter, body } = event.data ?? {};
         if (received !== id || !Number.isInteger(status)) return;
         clearTimeout(timeout);
         channel.port1.close();
         relayPreferred = true;
-        resolve({ status, ok: status >= 200 && status < 300, json: async () => body });
+        resolve({ status, ok: status >= 200 && status < 300, retryAfter, json: async () => body });
       };
       frame.postMessage({ type: "leaderboard-request", id, path, payload }, relayOrigin, [channel.port2]);
     });
@@ -196,10 +196,24 @@
     localStorage.removeItem(prefix + key);
   }
 
+  function storageRetryDelay() {
+    const until = read("storage-retry-at");
+    return Number.isSafeInteger(until) ? Math.max(0, until - Date.now()) : 0;
+  }
+
+  function deferStorageRetry(response) {
+    if (response.status !== 503) return;
+    const seconds = Number(response.headers?.get("Retry-After") ?? response.retryAfter);
+    if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 86_460) return;
+    const delay = Math.max(storageRetryDelay(), seconds * 1000 + Math.floor(Math.random() * 15_000));
+    write("storage-retry-at", Date.now() + delay);
+  }
+
   function pendingDelivery() {
     if (!scoreQueueKeys().length) return "";
     if (sendingScore) return "Отправляем результат…";
     if (!navigator.onLine) return "Результат на устройстве. Отправим при подключении.";
+    if (storageRetryDelay()) return "Результат на устройстве. Повторим отправку, когда сервер будет доступен.";
     if (verificationPending) return "Результат сохранён на устройстве. Сервер рекордов ещё обновляется.";
     return deliveryError || "Результат на устройстве. Ждём подтверждения сервера.";
   }
@@ -210,6 +224,12 @@
     scoreRetry = undefined;
     const scores = scoreQueueKeys().map(key => [key, read(key)]).filter(([, score]) => score);
     if (!scores.length) return;
+    const deferred = force ? 0 : storageRetryDelay();
+    if (deferred) {
+      scoreRetry = setTimeout(flushScores, deferred);
+      if (screen) renderBoard();
+      return;
+    }
     scores.sort(([, a], [, b]) => (a.round ?? 1) - (b.round ?? 1));
     sendingScore = true;
     if (screen) renderBoard();
@@ -227,6 +247,7 @@
         const saved = response.ok && result.saved === true;
         const rejected = response.status === 400 && typeof result.error === "string";
         if (!saved && !rejected) {
+          deferStorageRetry(response);
           deliveryError = response.status === 429 ? "Слишком много запросов. Результат на устройстве."
             : response.ok ? "Сервер прислал неполный ответ. Результат на устройстве."
             : "Ошибка сервера (" + response.status + "). Результат на устройстве.";
@@ -236,6 +257,10 @@
         if (rejected && !write(rejectKey, { ...score, checkedAfterUpdate: true })) throw new Error("Keep score");
         if (saved && read(rejectKey)) remove(rejectKey);
         remove(key);
+        if (saved && force && storageRetryDelay()) {
+          remove("storage-retry-at");
+          void flushEvents();
+        }
         if (continuation()?.runId === score.runId) {
           if (saved) write("continuation", { runId: score.runId, score: result.score, round: result.round ?? 1, name: score.name });
           else if (rejected) {
@@ -258,6 +283,7 @@
             screen.submitted = saved;
             if (saved) {
               screen.place = result.place;
+              screen.proposal.name = result.name ?? score.name;
               screen.proposal.score = result.score ?? screen.proposal.score;
               Object.assign(screen.proposal, details(result));
             }
@@ -275,7 +301,7 @@
       scoreDelay = 3000;
     } catch {
       deliveryError ||= "Связь с лидербордом прервалась. Результат на устройстве.";
-      wait = scoreDelay;
+      wait = Math.max(scoreDelay, storageRetryDelay());
       scoreDelay = Math.min(scoreDelay * 2, 60_000);
     } finally {
       sendingScore = false;
@@ -294,6 +320,11 @@
     eventRetry = undefined;
     const keys = eventQueueKeys();
     if (!keys.length) return;
+    const deferred = storageRetryDelay();
+    if (deferred) {
+      eventRetry = setTimeout(flushEvents, deferred);
+      return;
+    }
     sendingEvents = true;
     let wait = 1500;
     try {
@@ -305,7 +336,10 @@
           continue;
         }
         const response = await send("events", { ...batch, events: batch.events.slice(0, 20) });
-        if (!response.ok && response.status !== 400) throw new Error("Retry events");
+        if (!response.ok && response.status !== 400) {
+          deferStorageRetry(response);
+          throw new Error("Retry events");
+        }
         const outstanding = read(key);
         if (!outstanding) continue;
         const confirmed = batch.events[Math.min(19, batch.events.length - 1)].seq;
@@ -315,7 +349,7 @@
       }
       eventDelay = 3000;
     } catch {
-      wait = eventDelay;
+      wait = Math.max(eventDelay, storageRetryDelay());
       eventDelay = Math.min(eventDelay * 2, 60_000);
     } finally {
       sendingEvents = false;
@@ -337,7 +371,7 @@
     const urgent = event.kind === "quit" || event.kind === "game_over" || event.kind === "campaign_clear" || event.kind.endsWith("_result");
     if (!sendingEvents && (!eventRetry || urgent)) {
       clearTimeout(eventRetry);
-      eventRetry = setTimeout(flushEvents, urgent ? 100 : 6000);
+      eventRetry = setTimeout(flushEvents, Math.max(urgent ? 100 : 6000, storageRetryDelay()));
     }
   }
 
@@ -471,7 +505,10 @@
     for (let index = 0; index < Math.max(pageSize, screen.scores.length); index++) {
       const entry = screen.scores[index];
       const row = list.insertRow();
-      if (!screen.snapshot && (screen.submitted || screen.personal) && screen.place === index + 1) row.dataset.player = "";
+      if (!screen.snapshot && (screen.submitted || screen.personal) && screen.place === index + 1 &&
+          entry && personal && entry.name === personal.name && entry.score === personal.score &&
+          entry.durationMs === personal.durationMs && entry.level === personal.level &&
+          entry.progress === personal.progress && entry.round === personal.round) row.dataset.player = "";
       row.insertCell().textContent = String(index + 1).padStart(2, "0");
       row.insertCell().textContent = entry?.name ?? "—";
       row.insertCell().textContent = entry?.score ?? "—";
@@ -526,7 +563,7 @@
     } catch { /* The live table and existing offline cache remain available. */ }
   }
 
-  async function refreshScores(append = false) {
+  async function refreshScores(append = false, force = false) {
     if (!screen) return;
     if (append && screen.snapshot) {
       showSnapshot(screen.snapshot, screen.scores.length + pageSize);
@@ -538,9 +575,17 @@
     const offset = append ? screen.scores.length : 0;
     let liveAvailable = false;
     if (!append && navigator.onLine) void loadSnapshot(id, () => liveAvailable);
+    if (!force && storageRetryDelay()) {
+      Object.assign(screen, { failed: true, loading: false });
+      renderBoard();
+      return;
+    }
     try {
       const response = await send("scores?offset=" + offset);
-      if (!response.ok) throw new Error("Leaderboard unavailable");
+      if (!response.ok) {
+        deferStorageRetry(response);
+        throw new Error("Leaderboard unavailable");
+      }
       const { scores, more } = await response.json();
       if (!Array.isArray(scores)) throw new Error("Incomplete leaderboard");
       liveAvailable = true;
@@ -562,10 +607,15 @@
     }
   }
 
-  async function refreshPlace() {
+  async function refreshPlace(force = false) {
     const current = screen;
     if (!current || !(current.proposal || current.personal) ||
         current.checkingPlace || current.submitted || !navigator.onLine) return;
+    if (!force && storageRetryDelay()) {
+      current.placeFailed = true;
+      renderBoard();
+      return;
+    }
     current.checkingPlace = true;
     const runId = current.personal?.runId;
     renderBoard();
@@ -573,7 +623,10 @@
       if (current.proposal && !await canVerify(current.proposal.proof)) return;
       const response = current.proposal ? await send("scores?preview=1", current.proposal.proof)
         : await send("scores?run=" + encodeURIComponent(runId));
-      if (!response.ok) throw new Error("Place unavailable");
+      if (!response.ok) {
+        deferStorageRetry(response);
+        throw new Error("Place unavailable");
+      }
       const result = await response.json();
       if (!Number.isSafeInteger(result.place) || !Number.isSafeInteger(result.score)) throw new Error("Incomplete rank");
       if (!current.submitted && (current.proposal || current.personal.runId === runId)) {
@@ -677,8 +730,8 @@
   retryButton.addEventListener("click", () => {
     if (sendingScore) return;
     void flushScores(true);
-    void refreshScores();
-    void refreshPlace();
+    void refreshScores(false, true);
+    void refreshPlace(true);
   });
   moreButton.addEventListener("click", () => { void refreshScores(true); });
   function reconnect() {

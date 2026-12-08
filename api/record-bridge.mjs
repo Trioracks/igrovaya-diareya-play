@@ -18,7 +18,8 @@ function connectToGame(gameOrigin) {
     let response;
     try {
       const result = await fetch("/api/" + request.path, options);
-      response = { status: result.status, body: await result.json() };
+      const retryAfter = result.headers.get("Retry-After");
+      response = { status: result.status, body: await result.json(), ...(retryAfter && { retryAfter }) };
     } catch { response = { status: 503, body: { error: "Leaderboard unavailable" } }; }
     port.postMessage({ id: request.id, ...response });
     port.close();

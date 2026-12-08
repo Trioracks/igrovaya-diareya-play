@@ -1,6 +1,7 @@
 import { replayChapter1, replayChapter2, replayChapter3, replayChapter4 } from "./campaign-replay.mjs";
 import { recordBridge } from "./record-bridge.mjs";
 import { recordsPage } from "./records-page.mjs";
+import { readPublicScoreRows } from "./public-score-cache.mjs";
 
 const { version, duration } = globalThis.RankedRun;
 const campaignScore = globalThis.CampaignScore;
@@ -146,9 +147,12 @@ async function route(request, env, reply) {
     const paged = !scores || searchParams.has("offset");
     const offset = Number(searchParams.get("offset") ?? 0);
     if (!integer(offset, 0, 2_147_483_647)) return reply(400, { error: "Invalid offset" });
-    const { results } = await env.DB.prepare(
-      `SELECT name, score, ${detailColumns} FROM scores ORDER BY ${ranking} LIMIT ? OFFSET ?`,
-    ).bind(paged ? boardSize + 1 : boardSize, offset).all();
+    const results = await readPublicScoreRows(new URL(request.url).origin, offset, boardSize, async () => {
+      const { results } = await env.DB.prepare(
+        `SELECT name, score, ${detailColumns} FROM scores ORDER BY ${ranking} LIMIT ? OFFSET ?`,
+      ).bind(boardSize + 1, offset).all();
+      return results;
+    });
     const page = { scores: results.slice(0, boardSize).map(scoreEntry), more: results.length > boardSize };
     if (!scores) return recordsPage(page, offset, recoveryLocation(env).href);
     return reply(200, paged ? page : { scores: page.scores });
@@ -248,6 +252,17 @@ async function route(request, env, reply) {
   return reply(201, { saved: true });
 }
 
+function storageUnavailable(error, reply) {
+  const response = reply(503, { error: "Storage unavailable" });
+  if (/daily row (?:read|write) limit/i.test(error?.message ?? "")) {
+    const day = 86_400_000;
+    const seconds = Math.ceil((day - Date.now() % day) / 1000) + 5;
+    response.headers.set("Retry-After", String(seconds));
+    response.headers.set("Access-Control-Expose-Headers", "Retry-After");
+  }
+  return response;
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("origin");
@@ -264,7 +279,7 @@ export default {
     try { return await route(request, env, reply); }
     catch (error) {
       console.error("Leaderboard request failed", error.message);
-      return reply(503, { error: "Storage unavailable" });
+      return storageUnavailable(error, reply);
     }
   },
 };

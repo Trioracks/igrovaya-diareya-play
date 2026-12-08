@@ -73,3 +73,20 @@ test("the amount of rendering frames does not change run score or lives", async 
   const recomputed = replay([{ end: 1037, taps }]);
   assert.deepEqual(recomputed, { score: 50, end: 1037 });
 });
+
+test("D1 quota errors advertise the next retry across origins without changing ordinary errors", async () => {
+  const { default: worker } = await import("./worker.mjs");
+  const origin = "https://trioracks.github.io";
+  const request = () => new Request("https://example.com/api/scores?offset=0", { headers: { Origin: origin } });
+  const failure = message => ({ ALLOWED_ORIGIN: origin, DB: { prepare() { throw new Error(message); } } });
+  const limited = await worker.fetch(request(), failure("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."));
+  assert.equal(limited.status, 503);
+  assert.equal(limited.headers.get("access-control-allow-origin"), origin);
+  assert.match(limited.headers.get("access-control-expose-headers") ?? "", /retry-after/i);
+  const retry = Number(limited.headers.get("retry-after"));
+  const untilMidnight = Math.ceil((86_400_000 - (Date.now() % 86_400_000)) / 1000);
+  assert.ok(retry >= untilMidnight - 1 && retry <= untilMidnight + 60);
+  const generic = await worker.fetch(request(), failure("connection lost"));
+  assert.equal(generic.status, 503);
+  assert.equal(generic.headers.get("retry-after"), null);
+});

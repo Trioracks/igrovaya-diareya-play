@@ -108,6 +108,7 @@ test("the records relay reads rules from the verified game origin", async () => 
     window: { parent, addEventListener(name, listener) { handleMessage = listener; } },
     fetch: async path => {
       calls.push(path);
+      if (path === "/api/events") return Response.json({ error: "Storage unavailable" }, { status: 503, headers: { "Retry-After": "3600" } });
       return Response.json({ healthTelemetry: true });
     },
   });
@@ -121,4 +122,6 @@ test("the records relay reads rules from the verified game origin", async () => 
   await handleMessage(request);
   assert.deepEqual(calls, ["/api/scores?rules=1"]);
   assert.deepEqual({ ...sent[0] }, { id: 1, status: 200, body: { healthTelemetry: true } });
+  await handleMessage({ ...request, data: { ...request.data, id: 2, path: "events", payload: {} } });
+  assert.deepEqual({ ...sent[1] }, { id: 2, status: 503, retryAfter: "3600", body: { error: "Storage unavailable" } });
 });

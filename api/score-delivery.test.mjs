@@ -21,8 +21,9 @@ async function setup(fetch, localStorage = {}, search = "") {
         addEventListener(name, callback) { this.listeners[name] = callback; },
         insertRow() {
           const cells = [];
+          cells.dataset = {};
           rows.push(cells);
-          return { dataset: {}, insertCell() { const cell = {}; cells.push(cell); return cell; } };
+          return { dataset: cells.dataset, insertCell() { const cell = {}; cells.push(cell); return cell; } };
         },
       });
     }
@@ -523,4 +524,71 @@ test("records with a village Continue wait for the worker to support it", async 
   assert.equal(submissions.length, 1);
   assert.equal(submissions[0].attempts[1].checkpoint, "village");
   assert.equal(storage[key], undefined);
+});
+
+test("a D1 quota pause retains the queues and defers automatic score and event retries", async () => {
+  const scoreKey = "igrovaya.leaderboard.score.pending";
+  const score = { runId: "pending", name: "КОБА" };
+  const storage = { [scoreKey]: JSON.stringify(score) };
+  let submissions = 0;
+  let eventRequests = 0;
+  let publicReads = 0;
+  const { element, leaderboard, scheduled, settle } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") return Response.json({ versions: [globalThis.CampaignScore.version], healthTelemetry: true });
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions++;
+      if (submissions === 1) return Response.json({ error: "Storage unavailable" }, {
+        status: 503, headers: { "Retry-After": "7200" },
+      });
+      return Response.json({ saved: true, score: 50, place: 2 });
+    }
+    if (path === "/api/events") {
+      eventRequests++;
+      return Response.json({ saved: true });
+    }
+    if (path === "/api/scores?offset=0") publicReads++;
+    return Response.json({ scores: [], more: false });
+  }, storage);
+  assert.equal(submissions, 1);
+  assert.equal(publicReads, 0, "opening the board uses the snapshot during a known quota pause");
+  assert.ok(storage[scoreKey]);
+  const retry = scheduled.find(timer => timer.delay > 7_190_000);
+  assert.ok(retry, "automatic retries use the server pause");
+  retry.callback();
+  await settle();
+  assert.equal(submissions, 1, "an early wake-up cannot hit the API again");
+  const priorEventRequests = eventRequests;
+  const scheduledBeforeStart = scheduled.length;
+  leaderboard.start();
+  leaderboard.record("quit", 0);
+  const eventTimer = scheduled.slice(scheduledBeforeStart).find(timer => timer.delay > 7_190_000);
+  assert.ok(eventTimer);
+  eventTimer.callback();
+  await settle();
+  assert.equal(eventRequests, priorEventRequests);
+  assert.ok(Object.keys(storage).some(key => key.includes(".health-event.")));
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(submissions, 2);
+  assert.ok(publicReads > 0, "the manual retry still checks the live table");
+  assert.equal(storage[scoreKey], undefined);
+  assert.equal(eventRequests, priorEventRequests + 1);
+  assert.ok(!Object.keys(storage).some(key => key.includes(".health-event.")));
+});
+
+test("a cached leaderboard never highlights someone else's result at the player's new rank", async () => {
+  const storage = { "igrovaya.leaderboard.personal": JSON.stringify({
+    runId: "pending", name: "ГУК", score: 20, place: 2,
+  }) };
+  let board = [{ name: "КОБА", score: 30 }, { name: "ДРУГОЙ", score: 10 }];
+  const { element, rows, settle } = await setup(async path => {
+    if (path === "/api/scores?run=pending") return Response.json({ name: "ГУК", score: 20, place: 2 });
+    return Response.json({ scores: board, more: false });
+  }, storage);
+  assert.equal(rows[1][1].textContent, "ДРУГОЙ");
+  assert.equal(rows[1].dataset.player, undefined);
+  board = [{ name: "КОБА", score: 30 }, { name: "ГУК", score: 20 }];
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(rows[1].dataset.player, "");
 });
