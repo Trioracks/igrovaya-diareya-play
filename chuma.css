@@ -56,19 +56,6 @@ a { color: #c9c7a6; text-underline-offset: .21em; }
 button:focus-visible, a:focus-visible { outline: 2px solid #eed487; outline-offset: 3px; }
 button:hover { color: #fff0b0; background: #38442a; }
 .error { color: #ffd1b8; font-size: clamp(9px, 1.65cqw, 16px); }
-.pause {
-  position: absolute;
-  right: 2.4%;
-  bottom: 4%;
-  display: grid;
-  place-items: center;
-  width: clamp(27px, 4.5cqw, 44px);
-  aspect-ratio: 1;
-  padding: 3px;
-  background: #0e140ecb;
-}
-.pause svg { width: 62%; height: auto; }
-.stage[data-opening="true"] .pause { bottom: 17%; }
 .tap-hint {
   position: absolute;
   transform: translate(-50%, -50%);

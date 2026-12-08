@@ -206,14 +206,17 @@
   comicVoice.preservesPitch = false;
   const effectVolumes = effects.map(effect => effect.volume);
   let rampDim = 0;
-  const stageUi = window.Level4Stage.create(stage, nextVolume => {
+  const stageTitle = stage.querySelector("#stage-title");
+  const pauseControls = window.GamePause.create(stage, setGameVolume);
+
+  function setGameVolume(nextVolume) {
     track.volume = volume ? track.volume / volume * nextVolume : nextVolume;
     volume = nextVolume;
     track.muted = volume === 0;
     for (const effect of effects) effect.muted = track.muted;
     updateEffectVolumes();
     if (track.muted) hushEngine();
-  });
+  }
 
   function remainingContinues() {
     return campaignFlow?.remaining?.() ?? continues;
@@ -223,12 +226,12 @@
     state = next;
     stage.dataset.state = next;
     const titleVisible = next === 'title' || (next === 'loading' && !openingAt && !review.has('frame'));
-    stageUi.showTitle(titleVisible);
+    stageTitle.hidden = !titleVisible;
     if (titleVisible) {
       scoreValue.textContent = String(campaignFlow?.score?.(4, 0) ?? 0).padStart(4, '0');
       scoreValue.parentElement.hidden = false;
     }
-    stageUi.showPause(['running', 'comic', 'paused'].includes(next), next === 'paused' || next === 'resuming');
+    pauseControls.show(['running', 'comic', 'paused'].includes(next), next === 'paused' || next === 'resuming', true);
     activation.hidden = true;
     replayButton.hidden = next !== 'complete';
     comicMenu.hidden = next !== 'complete' || stage.dataset.gateView !== 'comic';
@@ -960,11 +963,11 @@
         }
       }
       track.playbackRate = 1;
-      track.muted = volume === 0;
+      setGameVolume(pauseControls.volume);
       track.currentTime = opening;
       if (showTitle && opening === 0) {
         setState('title');
-        await new Promise(resolve => setTimeout(resolve, window.Level4Stage.titleDuration));
+        await new Promise(resolve => setTimeout(resolve, 2500));
         if (state !== 'title') return;
       }
       await track.play();
@@ -1031,7 +1034,9 @@
     lastFrame = now;
     clock.reset(track.currentTime, now / 1000);
     setState(pausedState);
-    frameHandle = requestAnimationFrame(frame);
+    canvas.focus({preventScroll:true});
+    if (document.hidden) pauseRide();
+    else frameHandle = requestAnimationFrame(frame);
   }
 
   function togglePause() {
@@ -1057,7 +1062,7 @@
     }
   });
   activation.addEventListener('click', () => void start({ showTitle: false }));
-  stageUi.pause.addEventListener('click', togglePause);
+  pauseControls.pause.addEventListener('click', togglePause);
   replayButton.addEventListener('click', start);
   comicSkip.addEventListener('click', () => {
     if (!comicSkip.hidden) finishComic();
@@ -1096,10 +1101,11 @@
   window.addEventListener('keydown', event => {
     if (event.defaultPrevented) return;
     const focus = document.activeElement;
-    if (event.code === 'Escape' && !event.repeat && !stageUi.isFullscreen()) {
+    if (event.code === 'Escape' && !event.repeat && !pauseControls.isFullscreen()) {
       togglePause();
       return;
     }
+    if (event.code === 'Tab' && focus?.closest('.game-pause-controls')) return;
     if (state === 'running' && (event.code === 'Tab' || event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       const { cue, barrierLocked, woodland, city: crossing, getaway, departure: ending } = ride.at(shownTime);
       if (getaway && event.code !== 'Tab') {

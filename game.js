@@ -3,11 +3,10 @@
 
   const ids = [
     "screen", "world", "song", "launch", "start", "loading", "error", "intro",
-    "boot-menu", "cutscene", "level-title", "game-options", "game-help", "hud",
+    "boot-menu", "cutscene", "level-title", "hud",
     "score", "lives", "tap-hint", "life-award", "life-award-label", "flight-heart",
-    "pause", "paused", "resume", "restart", "pause-exit",
     "victory-banner", "game-over", "game-over-menu", "game-over-record", "continue-count", "run-continue", "run-exit",
-    "finished", "total", "dodges", "hits", "best", "replay", "mute", "chuma-campaign",
+    "finished", "total", "dodges", "hits", "best", "replay", "chuma-campaign",
   ];
   const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   let song = ui.song;
@@ -41,7 +40,8 @@
   }
 
   let activeSiren;
-  const foundryAudio = window.FoundryAudio.create();
+  const pauseControls = window.GamePause.create(ui.screen, setGameVolume);
+  const foundryAudio = window.FoundryAudio.create(() => pauseControls.volume);
   const activeActionSounds = new Set();
 
   function stopSceneSounds() {
@@ -74,7 +74,7 @@
   let run = createRun(chart);
   let phase = "ready";
   let busy = false;
-  let effectsOn = true;
+  let gameVolume = 1;
   let frameId = 0;
   let lifeAward = null;
   const maxContinues = 3;
@@ -92,12 +92,12 @@
   };
 
   function effect(name, playbackRate = 1, gain = 1) {
-    if (!effectsOn) return;
+    if (!gameVolume) return;
     const ready = sounds[name];
     const source = ready.paused ? ready : ready.cloneNode();
     // Start the thunder at its sharp attack. The rest of the sample supplies the rumble.
     source.currentTime = name === "thunder" ? .10 : 0;
-    source.volume = gain * ({ crash: .19, hit: .22, "life-lost": .76, life: .29, thunder: .31, "jungle-burst": .31,
+    source.volume = gameVolume * gain * ({ crash: .19, hit: .22, "life-lost": .76, life: .29, thunder: .31, "jungle-burst": .31,
       "bridge-crack": .22, "bridge-debris": .48, "vampire-flyby": .43, "village-splat": .40, "village-wax": .44,
       "village-laser": .49, "village-flame": .23, "village-hoop-drop": .24, "hoop-bonus": .40,
       "road-break": .55, "police-blast": .74, "rocket-fire": .45, "rocket-hit": .37,
@@ -119,9 +119,7 @@
     ui["boot-menu"].inert = next !== "menu";
     ui.cutscene.hidden = next !== "cutscene";
     ui["level-title"].hidden = next !== "level-title";
-    ui["game-options"].hidden = next !== "running";
-    ui["game-help"].hidden = next !== "paused";
-    ui.paused.hidden = next !== "paused";
+    pauseControls.show(next === "running" || next === "paused", next === "paused");
     ui.finished.hidden = next !== "finished";
     ui["game-over"].hidden = next !== "loss-transition" && next !== "game-over";
     ui["game-over-menu"].hidden = next !== "game-over";
@@ -137,7 +135,6 @@
       renderLives(run.state);
       ui.score.parentElement.hidden = false;
     }
-    ui.pause.disabled = next !== "running";
     syncSiren(run.state.time);
   }
 
@@ -222,7 +219,7 @@
       if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
     }
     frame.addEventListener("load", frameLoaded);
-    frame.src = "chuma.html?v=short-tap";
+    frame.src = "chuma.html?v=shared-pause";
     chumaPreparation = { load, startChapter, releaseMedia, frameLoaded };
     return chumaPreparation;
   }
@@ -367,7 +364,7 @@
   }
 
   function syncSiren(time) {
-    const current = phase === "running" && effectsOn
+    const current = phase === "running" && gameVolume
       ? [...emergencyTraffic, chart.ending.police].find(({start, duration}) => time >= start && time < start + duration)
       : undefined;
     if (activeSiren !== current) {
@@ -380,18 +377,28 @@
       }
     }
 
-    let musicVolume = 1;
+    let musicVolume = gameVolume;
     if (current) {
       const sound = sirens.get(current.kind);
       if (!sound.paused && sound.readyState >= 2) {
         const elapsed = time - current.start;
         const tail = current.duration - elapsed;
         const envelope = Math.min(1, elapsed / .09, tail / .16);
-        musicVolume = 1 - .17 * envelope;
+        musicVolume *= 1 - .17 * envelope;
       }
     }
-    if (phase === "running" && effectsOn) musicVolume *= 1 - .38 * damageFeedback(run.state);
+    if (current) sirens.get(current.kind).volume = sirenGain[current.kind] * gameVolume;
+    if (phase === "running" && gameVolume) musicVolume *= 1 - .38 * damageFeedback(run.state);
     if (song.volume !== musicVolume) song.volume = musicVolume;
+  }
+
+  function setGameVolume(next) {
+    if (gameVolume) for (const voice of activeActionSounds) voice.volume = voice.volume / gameVolume * next;
+    gameVolume = next;
+    song.muted = next === 0;
+    if (tapeStop.reverse) tapeStop.reverse.muted = song.muted;
+    if (!next) stopSceneSounds();
+    syncSiren(run.state.time);
   }
 
   function resumeBridgeAudio() {
@@ -412,7 +419,7 @@
 
   function playBridgeSounds(previous, time) {
     const runner = chart.bridgeSprinter;
-    if (!runner || !effectsOn || waitingForAudio || time < runner.igniteAt || previous > runner.burnoutAt) return;
+    if (!runner || !gameVolume || waitingForAudio || time < runner.igniteAt || previous > runner.burnoutAt) return;
     const scream = sounds["bridge-scream"];
     const cue = bridgeRunnerScream(runner, time);
     if (!cue) scream.pause();
@@ -420,7 +427,7 @@
     if (!cue && !blast) return;
 
     const voice = cue ? scream : sounds["bridge-blast"];
-    const level = cue?.gain ?? .52;
+    const level = (cue?.gain ?? .52) * gameVolume;
     const pan = cue?.pan ?? .86;
     if (bridgeAudio) {
       const { context, panner, gain } = bridgeAudio;
@@ -445,7 +452,7 @@
 
   function playSoundCues(previous) {
     const time = run.state.time;
-    foundryAudio.advance(previous, time, chart, effectsOn && !waitingForAudio);
+    foundryAudio.advance(previous, time, chart, gameVolume > 0 && !waitingForAudio);
     playBridgeSounds(previous, time);
     const actionGrace = .25 * Math.max(1, song.playbackRate);
     for (const [cues, grace] of [[chart.ending.sounds, .16], [chart.actionSounds, actionGrace]]) {
@@ -546,6 +553,7 @@
       song.currentTime = run.state.time;
       lifeAward = null;
       levelPlay.hidden = true;
+      setGameVolume(pauseControls.volume);
       resumeBridgeAudio();
       await song.play();
       beginFrames();
@@ -582,7 +590,7 @@
     if (phase !== "running") return;
     song.pause();
     displayPhase("paused");
-    ui.resume.focus({ preventScroll: true });
+    pauseControls.pause.focus({ preventScroll: true });
   }
 
   async function resume() {
@@ -592,9 +600,9 @@
       resumeBridgeAudio();
       await song.play();
       beginFrames();
+      ui.world.focus({ preventScroll: true });
     } catch {
-      displayPhase("cover");
-      showError("Музыка остановилась. Попробуйте начать забег заново.");
+      showError("Музыка остановилась. Нажмите «Продолжить» ещё раз.");
     } finally {
       busy = false;
     }
@@ -649,12 +657,6 @@
     }
     opening.prepareInterlude(campaignAudio);
   });
-  ui.restart.addEventListener("click", () => {
-    if (phase !== "paused" || busy) return;
-    leaderboard.record("restart", run.state.time);
-    leaderboard.startAttempt();
-    startRun();
-  });
   ui.replay.addEventListener("click", startNewRun);
   continueButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy || continues === 0) return;
@@ -668,18 +670,9 @@
     if (continues > 0) leaderboard.record("quit", run.state.time);
     endRun(continues === 0 ? "Game Over" : "Итог забега");
   });
-  ui["pause-exit"].addEventListener("click", () => {
-    if (phase !== "paused" || busy) return;
-    leaderboard.finishAttempt(run.state, "quit", "exit");
-    endRun("Итог забега");
-  });
-  ui.pause.addEventListener("click", pause);
-  ui.resume.addEventListener("click", resume);
-  ui.mute.addEventListener("click", () => {
-    effectsOn = !effectsOn;
-    if (!effectsOn) stopSceneSounds();
-    ui.mute.setAttribute("aria-pressed", String(effectsOn));
-    syncSiren(run.state.time);
+  pauseControls.pause.addEventListener("click", () => {
+    if (phase === "paused") void resume();
+    else pause();
   });
   ui.world.addEventListener("pointerdown", event => {
     if (phase !== "running" || event.button !== 0 || !event.isPrimary) return;
@@ -716,7 +709,7 @@
     song.addEventListener("waiting", () => { waitingForAudio = true; stopSceneSounds(); }, options);
     song.addEventListener("playing", () => {
       waitingForAudio = false;
-      if (effectsOn && (phase === "running" || phase === "paused")) foundryAudio.resume(song.currentTime, chart);
+      if (gameVolume && (phase === "running" || phase === "paused")) foundryAudio.resume(song.currentTime, chart);
       clock.reset(song.currentTime, performance.now() / 1000);
     }, options);
     song.addEventListener("ended", () => {

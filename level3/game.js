@@ -36,7 +36,7 @@
   };
   const OPPONENTS = { bulldog: 'БУЛЬДОГ', doberman: 'ДОБЕРМАН', efim: 'ЕФИМ' };
   const TITLE_DURATION = 2500;
-  const panels = ['launch-panel', 'pause-panel', 'defeat-panel', 'result-panel', 'chapter-four-interlude'];
+  const panels = ['launch-panel', 'defeat-panel', 'result-panel', 'chapter-four-interlude'];
   const clamp = (number, low, high) => Math.min(high, Math.max(low, number));
   const points = score => `${campaignFlow?.score?.(3, score) ?? score}`.padStart(4, '0');
 
@@ -52,6 +52,7 @@
   const songClock = RunnerCore.createSongClock();
   const {boxingDamage,boxingDefeatFor}=Level3Core;
   const audio = Level3Audio.create(track, chart, campaign);
+  const pauseControls = window.GamePause.create(stage, audio.setVolume);
   void audio.prepareEffects();
   const tapeStop = GameTapeStop?.create(track, { reverseSource: null });
   if (tapeStop) window.addEventListener("pagehide", tapeStop.cancel);
@@ -109,14 +110,16 @@
   function panel(stateName) {
     state = stateName;
     stage.dataset.state = state;
-    const active = { ready: 'launch-panel', paused: 'pause-panel', defeated: 'defeat-panel', complete: 'result-panel',
+    const active = { ready: 'launch-panel', defeated: 'defeat-panel', complete: 'result-panel',
       interlude: 'chapter-four-interlude' }[state];
     for (const id of panels) elements[id].hidden = id !== active;
-    elements.pause.hidden = state !== 'running';
+    const paused = state === 'paused' || state === 'resuming';
+    pauseControls.show(state === 'running' || state === 'paused', paused, state === 'running' || paused);
+    audio.setPaused(paused);
     elements.tap.hidden = true;
     const frame = run.frame();
     const titleVisible = showStageTitle(frame);
-    const showHud = titleVisible || ['running', 'paused', 'loss-transition', 'defeated', 'review', 'complete'].includes(state);
+    const showHud = titleVisible || ['running', 'paused', 'resuming', 'loss-transition', 'defeated', 'review', 'complete'].includes(state);
     if (showHud) showScore(frame);
     scoreValue.parentElement.hidden = !showHud;
   }
@@ -434,7 +437,7 @@
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
         setTimeout(() => {
-          const next = campaign.preloadGetaway?.() ?? (() => location.replace('../level4/index.html?v=interlude-preload'));
+          const next = campaign.preloadGetaway?.() ?? (() => location.replace('../level4/index.html?v=shared-pause'));
           startChapterFourInterlude(frame, next);
         }, 1700);
         return;
@@ -493,6 +496,7 @@
       track.src = trackSource;
       track.volume = 1;
     }
+    audio.setVolume(pauseControls.volume);
     track.currentTime = run.frame().time;
     elements.error.hidden = true;
     audio.reset(run.frame().time);
@@ -539,26 +543,27 @@
     cancelAnimationFrame(frameHandle);
     track.pause();
     panel('paused');
-    elements.resume.focus();
+    pauseControls.pause.focus({preventScroll:true});
   }
 
   function playFrames() {
     songClock.reset(track.currentTime, performance.now() / 1000);
     lastWall = 0;
     panel('running');
+    canvas.focus({preventScroll:true});
     if (document.hidden) pause();
     else frameHandle = requestAnimationFrame(animate);
   }
 
   async function resume() {
     if (state !== 'paused') return;
-    panel('waiting');
+    panel('resuming');
     try {
       await track.play();
       playFrames();
     } catch (error) {
       panel('paused');
-      elements.resume.focus();
+      pauseControls.pause.focus({preventScroll:true});
       console.error(error);
     }
   }
@@ -658,14 +663,14 @@
     campaignFlow.end('Итог забега');
   }
   elements.exit.addEventListener('click', exit);
-  elements['pause-exit'].addEventListener('click', exit);
   if (campaignFlow) {
     elements.watch.hidden = true;
-    elements['pause-exit'].textContent = 'Exit';
     elements['launch-menu'].addEventListener('click', exit);
   }
-  elements.pause.addEventListener('click', pause);
-  elements.resume.addEventListener('click', resume);
+  pauseControls.pause.addEventListener('click', () => {
+    if (state === 'paused') void resume();
+    else pause();
+  });
   elements.continue.addEventListener('click', () => {
     if (state !== 'defeated' || (campaignFlow && mode === 'play' && !campaignFlow.consume())) return;
     campaignEvent('stage3_continue');
@@ -693,7 +698,7 @@
       if (state === 'running') pause();
       else if (state === 'paused') resume();
       else if (state === 'interlude') chapterFourInterlude.skip();
-    } else if (state === 'running' && (event.code === 'Space' || event.code === 'Enter' && event.target.tagName !== 'BUTTON')) {
+    } else if (state === 'running' && ['Space', 'Enter'].includes(event.code) && !event.target.closest('button, a')) {
       event.preventDefault();
       tap();
     }

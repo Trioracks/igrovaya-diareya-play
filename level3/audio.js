@@ -386,7 +386,7 @@
     let soundedWindow = '';
     let lastTime = 0;
     let active = 0, activeBlades = 0;
-    let bladeWindow = false;
+    let bladeWindow = false, volume = 1, paused = false;
     let fireBed, fireClip;
 
     function setFireBed(enabled) {
@@ -421,11 +421,27 @@
       if (!context || enabled===bladeWindow) return;
       bladeWindow=enabled;
       const target=enabled ? .85 : 1;
-      const headroom=enabled ? .78 : 1;
       const ramp=enabled ? .022 : .065;
-      output.gain.setTargetAtTime(headroom,context.currentTime,ramp);
-      if (root.location.protocol==='file:') track.volume=target*headroom;
-      else bladeMusic.gain.setTargetAtTime(target,context.currentTime,ramp);
+      syncVolume(ramp);
+      bladeMusic.gain.setTargetAtTime(target,context.currentTime,ramp);
+    }
+
+    function syncVolume(ramp = .015) {
+      const headroom = bladeWindow ? .78 : 1;
+      if (output) output.gain.setTargetAtTime(paused ? 0 : volume * headroom, context.currentTime, ramp);
+      if (!context || root.location.protocol === 'file:') track.volume = volume * (bladeWindow ? .85 * headroom : 1);
+    }
+
+    function setVolume(value) {
+      volume = value;
+      track.muted = value === 0;
+      syncVolume();
+    }
+
+    function setPaused(value) {
+      if (paused === value) return;
+      paused = value;
+      syncVolume();
     }
 
     async function unlock() {
@@ -448,6 +464,7 @@
         bladeBus.release.value = .074;
         bladeLevel.gain.value = .61;
         if (root.location.protocol !== 'file:') {
+          track.volume = 1;
           const source = campaign?.trackSource ?? context.createMediaElementSource(track);
           if (campaign?.trackSource) source.disconnect();
           source.connect(music).connect(bladeMusic).connect(output);
@@ -455,6 +472,7 @@
         effects.connect(output);
         bladeBus.connect(bladeLevel).connect(output);
         output.connect(context.destination);
+        syncVolume();
       }
       if (context.state !== 'running') await context.resume();
       void prepareEffects();
@@ -902,7 +920,7 @@
       return capture.stream.getAudioTracks()[0];
     }
 
-    return { unlock, prepareEffects, play, reset, step, getCaptureTrack };
+    return { unlock, prepareEffects, play, reset, step, getCaptureTrack, setVolume, setPaused };
   }
 
   function modePerformsTap(frame) {

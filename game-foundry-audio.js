@@ -26,7 +26,7 @@
     return cues;
   }
 
-  function create() {
+  function create(volume = () => 1) {
     const voices = new Map();
     let lastScene, cues, lastBlast;
     for (const name of ["clink", "stomp", "pop", "blast"]) {
@@ -55,7 +55,7 @@
         voice.preservesPitch = false;
         pool.push(voice);
       }
-      voice.volume = cue.volume;
+      voice.volume = cue.volume * volume();
       voice.playbackRate = cue.rate;
       // Keep the short transients intact. Align the longer blast with the song's ending beat.
       voice.currentTime = cue.name === "blast" ? elapsed * cue.rate : 0;

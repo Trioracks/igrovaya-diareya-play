@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Годы на бис · Игровая Диарея</title>
-  <link rel="stylesheet" href="game.css?v=level-loading">
+  <link rel="stylesheet" href="game.css?v=shared-pause">
+  <link rel="stylesheet" href="game-pause.css?v=shared-pause">
   <link rel="stylesheet" href="game-level-loading.css?v=level-loading">
   <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
   <link rel="stylesheet" href="game-continue.css?v=shared-defeat">
@@ -34,21 +35,22 @@
   <script defer src="game-football.js?v=football"></script>
   <script defer src="game-factory.js"></script>
   <script defer src="game-pumpkin-city.js"></script>
-  <script defer src="game-foundry-audio.js?v=ios-offline"></script>
+  <script defer src="game-foundry-audio.js?v=shared-pause"></script>
   <script defer src="game-view.js?v=render-palettes"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
   <script defer src="game-assets.js?v=ios-offline"></script>
   <script defer src="game-level-loading.js?v=level-loading"></script>
   <script defer src="game-opening.js?v=level-loading"></script>
   <script defer src="game-tape-stop.js"></script>
-  <script defer src="game-viewport.js?v=unlock-return"></script>
+  <script defer src="game-viewport.js?v=shared-pause"></script>
   <script defer src="game-continue.js?v=shared-defeat"></script>
-  <script defer src="game.js?v=short-tap"></script>
+  <script defer src="game-pause.js?v=shared-pause"></script>
+  <script defer src="game.js?v=shared-pause"></script>
 </head>
 <body>
   <main class="game-shell">
     <div class="screen game-viewport" id="screen" data-state="ready">
-      <canvas id="world" width="384" height="216" aria-label="Игровое поле. Клик, тап или пробел — прыжок. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет автоматически."></canvas>
+      <canvas id="world" width="384" height="216" tabindex="-1" aria-label="Игровое поле. Клик, тап или пробел — прыжок. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет автоматически."></canvas>
       <div class="hud" id="hud" hidden>
         <div class="life-counter" id="lives" role="group" aria-label="Жизни: 3"></div>
         <div class="campaign-score"><span>SCORE</span><strong id="score">0000</strong></div>
@@ -128,15 +130,6 @@
         <h2>Уровень пройден!</h2>
       </div>
 
-      <section class="overlay dark" id="paused" aria-label="Пауза" hidden>
-        <div class="panel">
-          <h2>Пауза</h2>
-          <button class="primary" id="resume" type="button">Продолжить</button>
-          <button class="secondary" id="restart" type="button">Сначала</button>
-          <button class="secondary" id="pause-exit" type="button">Exit</button>
-        </div>
-      </section>
-
       <section class="overlay continue-screen" id="game-over" aria-labelledby="game-over-title" hidden>
         <div class="continue-menu" id="game-over-menu" hidden>
           <h2 id="game-over-title">Жизни закончились</h2>
@@ -197,10 +190,6 @@
         </div>
       </section>
 
-      <div class="options" id="game-options" hidden>
-        <button id="mute" class="secondary" aria-label="Звуковые эффекты" title="Звуковые эффекты" aria-pressed="true" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3z"/><path class="sound-wave" d="M15 8q5 4 0 8m3-11q8 7 0 14"/><path class="sound-off" d="m15 9 6 6m0-6-6 6"/></svg></button>
-        <button id="pause" class="secondary" aria-label="Пауза" title="Пауза" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
-      </div>
     </div>
 
     <iframe class="campaign-level game-viewport" id="chuma-campaign" title="Уровень 2 — Чума во время пира" allow="autoplay; fullscreen" hidden></iframe>
@@ -215,16 +204,6 @@
       </div>
     </aside>
 
-    <div id="game-help" hidden>
-    <p class="controls"><strong>Клик, тап или пробел — прыжок.</strong> Перепрыгивай врагов и препятствия. Рядом с рабочим на конвейере, активистом с мегафоном или гопником в финале — удар. Во Вьетнаме пулемёт стреляет сам.</p>
-
-    <details>
-      <summary>Как набрать очки</summary>
-      <p>За каждые 0,1 секунды игры начисляется 1 очко, за монету — 100. Чистые прыжки и попадания дают очки, а точное действие на музыкальном акценте добавляет 10. За чистые серии можно получить дополнительную жизнь.</p>
-      <p>Столкновение или падение в пропасть отнимает жизнь. После обвала Гоблин попадёт на футбольное поле. Перепрыгивай подкаты, у ворот он сам пробьёт по мячу. Счёт переносится между уровнями. Если жизни закончились, Continue обнуляет счёт и запускает «Годы на бис» с начала карты. На игру даётся три продолжения.</p>
-      <p>На навес можно запрыгнуть у края. На конце навеса Гоблин сам спрыгивает на тротуар. Пробел дублирует клик, Esc ставит на паузу.</p>
-    </details>
-    </div>
     <header>
       <div>
         <div class="album">Игровая Диарея · Плата Гоблина</div>

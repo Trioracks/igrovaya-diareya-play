@@ -56,8 +56,7 @@
   let tapeStop;
   const launch = document.querySelector("#launch");
   const watch = document.querySelector("#watch");
-  const pauseButton = document.querySelector("#pause");
-  const resumeButton = document.querySelector("#resume");
+  const pauseControls = window.GamePause.create(stage, setGameVolume);
   const replay = document.querySelector("#replay");
   const tapHint = document.querySelector("#tap-hint");
   const tapLabel = document.querySelector("#tap-label");
@@ -68,7 +67,6 @@
   const loadingError = document.querySelector("#loading-error");
   const levelLoad = campaignFrame?.campaignLoad ?? window.GameLevelLoading.create();
   const stopProgress = window.GameLevelLoading.bind(loadingStatus, levelLoad);
-  const pausePanel = document.querySelector("#pause-panel");
   const resultPanel = document.querySelector("#result-panel");
   const defeatPanel = document.querySelector("#defeat-panel");
   const continueButton = document.querySelector("#continue-run");
@@ -133,10 +131,9 @@
     stage.dataset.state = status;
     launchPanel.hidden = status !== "ready";
     loadingPanel.hidden = status !== "loading";
-    pausePanel.hidden = status !== "paused";
     resultPanel.hidden = status !== "result";
     defeatPanel.hidden = status !== "defeat";
-    pauseButton.hidden = status !== "running";
+    pauseControls.show(status === "running" || status === "paused", status === "paused");
     const showHud=interactive && ["running", "paused", "dying"].includes(status);
     if (showHud) showScore(perfect?.snapshot() ?? run.state);
     scoreHud.parentElement.hidden = !showHud;
@@ -150,7 +147,7 @@
     art = window.ChumaArt.create();
     opening = window.ChumaOpening.create(view, level);
     street = window.ChumaStreet.create(level);
-    streetAudio = window.ChumaStreetAudio.create();
+    streetAudio = window.ChumaStreetAudio.create(() => pauseControls.volume);
     shotEffects = window.ChumaShotEffects.create(map,view);
     run = level.createRun(undefined, { autoEntrance:true });
   } catch (reason) {
@@ -231,7 +228,20 @@
     if (openingCueFiles.has(cue.file)) openingCues.add(sound);
     return sound;
   });
+  const cueVolumes = trackCues.map(cue => cue.volume);
   let mixer;
+  function setGameVolume(volume) {
+    track.muted = volume === 0;
+    if (tapeStop?.reverse) tapeStop.reverse.muted = track.muted;
+    const nativeVolume = mixer ? 1 : volume;
+    track.volume = masterVolume * nativeVolume;
+    trackCues.forEach((cue, index) => {
+      cue.muted = track.muted;
+      cue.volume = cueVolumes[index] * nativeVolume;
+    });
+    if (mixer) mixer.output.gain.value = .87 * volume;
+  }
+
   function resumeAudio() {
     if (!mixer && /^https?:$/.test(location.protocol)) {
       const AudioContext=window.AudioContext || window.webkitAudioContext;
@@ -251,7 +261,6 @@
         input.attack.value=.003;
         input.release.value=.13;
         const output=context.createGain();
-        output.gain.value=.87;
         input.connect(output).connect(context.destination);
         const trackSource = context.createMediaElementSource(track);
         const trackGain = context.createGain();
@@ -260,6 +269,7 @@
           context.createMediaElementSource(media).connect(input);
         }
         mixer={context,input,output,trackSource,trackGain};
+        setGameVolume(pauseControls.volume);
       }
     }
     if (mixer) interlude.prepare(mixer.context);
@@ -955,7 +965,7 @@
     const start = new Promise(resolve => { launch = resolve; });
     const { mode, context, trackSource, telemetry, flow } = dungeon.campaign;
     frame.campaign = { mode, context, trackSource, telemetry, flow, track, start };
-    frame.src = "level4/index.html?v=interlude-preload";
+    frame.src = "level4/index.html?v=shared-pause";
     dungeon.after(frame);
     return () => {
       frame.hidden = false;
@@ -981,7 +991,7 @@
       flow: campaignFlow,
       preloadGetaway,
     };
-    dungeon.src = "level3/index.html?v=chapter-preload";
+    dungeon.src = "level3/index.html?v=shared-pause";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {
@@ -1127,9 +1137,11 @@
     try {
       error.hidden = true;
       loadingError.hidden = true;
+      setGameVolume(pauseControls.volume);
       if (!restart && inputHold) {
         setStatus("running");
         startReloadClock();
+        overlay.focus({preventScroll:true});
         paint();
         return;
       }
@@ -1137,7 +1149,6 @@
         scoreActions = [];
         attemptRecorded = false;
         scoreStart = 0;
-        track.volume=masterVolume;
         inputHold = false;
         const checkpoint=continueRun && defeat?.hero==="koba" ? defeat.checkpoint : undefined;
         defeat=undefined;
@@ -1187,12 +1198,16 @@
       clock.reset(track.currentTime, performance.now() / 1000);
       if(performanceLog) performanceLog.last=0;
       setStatus("running");
+      if (document.hidden) {
+        pause();
+        return;
+      }
       overlay.focus({preventScroll:true});
       startReloadClock();
       animation = requestAnimationFrame(tick);
     } catch (reason) {
       streetAudio.pause();
-      setStatus(campaignFrame ? "loading" : "ready");
+      setStatus(restart ? (campaignFrame ? "loading" : "ready") : "paused");
       console.error(reason);
       displayError(campaignFrame ? "Не удалось запустить второй уровень. Обнови страницу."
         : "Не удалось запустить трек. Попробуй нажать «Играть» ещё раз.");
@@ -1210,7 +1225,7 @@
     streetAudio.pause();
     for (const channel of trackCues) channel.pause();
     setStatus("paused");
-    resumeButton.focus({ preventScroll: true });
+    pauseControls.pause.focus({ preventScroll: true });
   }
 
   function act(repeat = false, reloadRequested = false) {
@@ -1262,7 +1277,7 @@
         stopReloadClock();
         streetAudio.pause();
         setStatus("paused");
-        resumeButton.focus({ preventScroll: true });
+        pauseControls.pause.focus({ preventScroll: true });
       });
     }
     return Boolean(fired);
@@ -1351,8 +1366,10 @@
   });
   launch.addEventListener("click", () => { interactive=!openingPreview && !inspectPhase; begin(); });
   watch.addEventListener("click", () => { interactive=false; begin(); });
-  pauseButton.addEventListener("click", pause);
-  resumeButton.addEventListener("click", begin);
+  pauseControls.pause.addEventListener("click", () => {
+    if (stage.dataset.state === "paused") void begin();
+    else pause();
+  });
   replay.addEventListener("click", begin);
   tapHint.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -1412,12 +1429,14 @@
       return;
     }
     if (stage.dataset.state === "defeat") return;
-    if ((event.code==="Space" || event.code==="Enter") && startRotary(event.code)) {
+    const usingToolbar = event.target.closest?.(".game-pause-controls");
+    if (!usingToolbar && (event.code==="Space" || event.code==="Enter") && startRotary(event.code)) {
       event.preventDefault();
-    } else if (event.code === "Escape" && stage.dataset.state === "running") {
+    } else if (event.code === "Escape" && ["running", "paused"].includes(stage.dataset.state)) {
       event.preventDefault();
-      pause();
-    } else if (event.code === "Tab" && !event.shiftKey && stage.dataset.state === "running" &&
+      if (stage.dataset.state === "paused") void begin();
+      else pause();
+    } else if (event.code === "Tab" && !event.shiftKey && !usingToolbar && stage.dataset.state === "running" &&
         (perfect ? canTapStoryOrReload() : run.promptAt(inputHold ? routeTime() : track.currentTime))) {
       event.preventDefault();
       actionDown(event.code);

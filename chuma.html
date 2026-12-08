@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090c09">
   <title>Чума во время пира · Игровая Диарея</title>
-  <link rel="stylesheet" href="chuma.css?v=interlude-preload">
+  <link rel="stylesheet" href="chuma.css?v=shared-pause">
+  <link rel="stylesheet" href="game-pause.css?v=shared-pause">
   <link rel="stylesheet" href="game-level-loading.css?v=level-loading">
   <link rel="stylesheet" href="game-continue.css?v=shared-defeat">
   <link rel="stylesheet" href="campaign-score.css">
@@ -29,7 +30,7 @@
   <script defer src="chuma-art.js"></script>
   <script defer src="chuma-foyer.js"></script>
   <script defer src="chuma-street.js"></script>
-  <script defer src="chuma-street-audio.js?v=chapter-preload"></script>
+  <script defer src="chuma-street-audio.js?v=shared-pause"></script>
   <script defer src="chuma-flight-audio.js?v=chapter-preload"></script>
   <script defer src="chuma-shot-effects.js?v=short-tap"></script>
   <script defer src="chuma-koba-cues.js?v=rotor-crossing"></script>
@@ -52,11 +53,12 @@
   <script defer src="chuma-hud.js"></script>
   <script defer src="chuma-defeat.js"></script>
   <script defer src="chuma-opening.js?v=high-five"></script>
-  <script defer src="game-viewport.js?v=landscape"></script>
+  <script defer src="game-viewport.js?v=shared-pause"></script>
   <script defer src="game-interlude.js?v=chapter-three"></script>
   <script defer src="game-continue.js?v=shared-defeat"></script>
   <script defer src="game-level-loading.js?v=level-loading"></script>
-  <script defer src="chuma-game.js?v=short-tap"></script>
+  <script defer src="game-pause.js?v=shared-pause"></script>
+  <script defer src="chuma-game.js?v=shared-pause"></script>
 </head>
 <body>
   <main class="stage game-viewport" data-state="loading" data-opening="true" aria-label="Уровень 2 — Чума во время пира">
@@ -65,9 +67,6 @@
     <div class="campaign-score" hidden><span>SCORE</span><strong id="campaign-score-value">0000</strong></div>
     <button class="tap-hint" id="tap-hint" type="button" hidden>
       <span class="tap-hand" aria-hidden="true"></span><span id="tap-label">TAP</span>
-    </button>
-    <button class="pause" id="pause" type="button" aria-label="Пауза" title="Пауза" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
     </button>
     <section class="level-title" id="loading-panel" aria-label="Уровень 2. Чума во время пира">
       <div class="level-title-text"><p>Уровень 2</p><h2>Чума во время пира</h2></div>
@@ -85,13 +84,6 @@
         </div>
         <a href="index.html?v=koba-branches" target="_top">В главное меню</a>
         <p class="error" id="error" role="alert" hidden></p>
-      </div>
-    </section>
-    <section class="veil" id="pause-panel" hidden>
-      <div class="panel">
-        <h2>Пауза</h2>
-        <button id="resume" type="button">Продолжить</button>
-        <a href="index.html?v=koba-branches" target="_top">В главное меню</a>
       </div>
     </section>
     <section class="veil" id="result-panel" hidden>

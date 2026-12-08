@@ -1,58 +1,19 @@
 .ride-title { z-index: 4; pointer-events: none; }
 .stage .campaign-score { z-index: 5; }
-.ride-controls {
-  position: absolute;
-  z-index: 10;
-  top: 11%;
-  right: 3.125%;
-  display: flex;
-  gap: max(4px, .75cqw);
-}
-.ride-controls button {
-  display: grid;
-  place-items: center;
-  width: max(36px, 5cqw);
-  height: max(36px, 5cqw);
-  padding: 0;
-  font-size: max(10px, 1.6cqw);
-  touch-action: manipulation;
-}
-.ride-controls button:disabled { opacity: .5; cursor: default; }
-.pause-icon { width: .68em; height: .87em; border-inline: .20em solid currentColor; }
-#pause[aria-pressed="true"] .pause-icon {
-  width: 0;
-  height: 0;
-  border: .48em solid transparent;
-  border-left: .72em solid currentColor;
-  border-right: 0;
-}
-.fullscreen-icon {
-  width: 1em;
-  height: 1em;
-  border: .15em solid currentColor;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 69%, 31% 69%, 31% 100%, 69% 100%, 69% 69%, 100% 69%, 100% 31%, 69% 31%, 69% 0, 31% 0, 31% 31%, 0 31%);
-}
-.ride-controls :is(#pause, #fullscreen) { font-size: max(14px, 2.15cqw); }
 @media (pointer: coarse) {
-  .ride-controls button { min-width: 44px; min-height: 44px; }
   @container (max-width: 680px) {
     /* Keep touch prompts below the 44px toolbar, which starts at 11%. */
     #rhythm, .club-choice .rhythm, .drift-control { top: calc(11% + 50px); }
   }
 }
-.ride-paused, .audio-activation {
+.audio-activation {
   position: absolute;
   z-index: 9;
+  bottom: 13%;
   left: 50%;
   transform: translateX(-50%);
+  min-height: 36px;
   padding: 1cqw 2cqw;
+  font-size: max(12px, 2cqw);
 }
-.ride-paused {
-  bottom: 17%;
-  margin: 0;
-  background: #070a07ed;
-  color: #e1efc9;
-  font: normal max(12px, 3cqw)/1.4 "Press Start 2P", ui-monospace, monospace;
-}
-.audio-activation { bottom: 13%; min-height: 36px; font-size: max(12px, 2cqw); }
 .stage .error { z-index: 9; }

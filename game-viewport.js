@@ -5,6 +5,7 @@
   const root = document.documentElement;
   const request = root.requestFullscreen ?? root.webkitRequestFullscreen;
   const restore = document.querySelector("#restore-fullscreen");
+  const gameScreen = document.querySelector("#screen");
   const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   const transitionWindow = 1500;
   let active = isFullscreen();
@@ -20,7 +21,7 @@
     active = current;
     root.toggleAttribute("data-game-fullscreen", active);
     if (!restore || document.hidden) return;
-    if (active) {
+    if (active || (gameScreen && gameScreen.dataset.state !== "menu")) {
       restore.hidden = true;
     } else if (followedMenuLink || now <= returningUntil) {
       const enabled = document.fullscreenEnabled ?? document.webkitFullscreenEnabled;

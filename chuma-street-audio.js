@@ -73,7 +73,7 @@
     parameter.setTargetAtTime(target, time, damping);
   }
 
-  function create() {
+  function create(gameVolume = () => 1) {
     const voices = Object.entries(clips).map(([name, clip]) => ({ name, clip }));
     let context, output, shared, filePlayback, glassBuffer, glassSource, active = false;
 
@@ -180,7 +180,7 @@
       const volume = context.createGain();
       const pan = context.createStereoPanner?.();
       source.buffer = glassBuffer;
-      volume.gain.value = mix.gain;
+      volume.gain.value = mix.gain * (shared ? 1 : gameVolume());
       source.connect(volume);
       if (pan) {
         pan.pan.value = mix.pan;
@@ -204,6 +204,7 @@
       for (const voice of voices) {
         const point = street?.[voice.name];
         const mix = mixAt(voice.clip, camera, point, occlusion);
+        if (!shared) mix.gain *= gameVolume();
         const pitch = voice.name === "drone" && point ? .72 + .48 * point.flight : undefined;
         if (voice.media) {
           voice.media.volume += (mix.gain - voice.media.volume) * .32;

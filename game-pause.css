@@ -1,0 +1,58 @@
+.game-paused { filter: grayscale(1); }
+.game-pause-controls {
+  position: absolute;
+  z-index: 10;
+  top: 11%;
+  right: 3.125%;
+  display: flex;
+  gap: max(4px, .75cqw);
+}
+.game-pause-controls button {
+  display: grid;
+  place-items: center;
+  width: max(36px, 5cqw);
+  height: max(36px, 5cqw);
+  padding: 0;
+  border: 1px solid #786586;
+  border-radius: 0;
+  background: #211929eb;
+  color: #fff3da;
+  font: normal max(10px, 1.6cqw)/1 "Lucida Console", Consolas, monospace;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.game-pause-controls button:hover:not(:disabled) { background: #3a2b47; }
+.game-pause-controls button:disabled { opacity: .5; cursor: default; }
+.game-pause-controls :is(.game-pause-toggle, .game-pause-fullscreen) { font-size: max(14px, 2.15cqw); }
+.game-pause-controls button:focus-visible { outline: 2px solid #ffca80; outline-offset: 3px; }
+.game-pause-icon { width: .68em; height: .87em; border-inline: .20em solid currentColor; }
+.game-pause-toggle[aria-pressed="true"] .game-pause-icon {
+  width: 0;
+  height: 0;
+  border: .48em solid transparent;
+  border-left: .72em solid currentColor;
+  border-right: 0;
+}
+.game-fullscreen-icon {
+  width: 1em;
+  height: 1em;
+  border: .15em solid currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 69%, 31% 69%, 31% 100%, 69% 100%, 69% 69%, 100% 69%, 100% 31%, 69% 31%, 69% 0, 31% 0, 31% 31%, 0 31%);
+}
+.game-paused-label {
+  position: absolute;
+  z-index: 9;
+  bottom: 17%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 1cqw 2cqw;
+  background: #070a07ed;
+  color: #e1efc9;
+  font: normal max(12px, 3cqw)/1.4 "Press Start 2P", ui-monospace, monospace;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .game-pause-controls button { min-width: 44px; min-height: 44px; }
+}
