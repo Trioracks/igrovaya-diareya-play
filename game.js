@@ -82,7 +82,7 @@
   let lifeAward = null;
   const maxContinues = 3;
   let continues = maxContinues;
-  let campaignAudio, chumaPreparation;
+  let campaignAudio, chumaFrameLoaded;
   const continueButton = ui["run-continue"];
   const exitButton = ui["run-exit"];
   const defeatMenu = window.GameContinue.create(ui["game-over"]);
@@ -188,12 +188,11 @@
     }
   }
 
-  function prepareChuma() {
-    if (chumaPreparation) return chumaPreparation;
+  function startChuma() {
+    songEvents.abort();
     const frame = ui["chuma-campaign"];
-    let startChapter, releaseMedia;
+    let startChapter;
     frame.campaignStart = new Promise(resolve => { startChapter = resolve; });
-    frame.campaignMedia = new Promise(resolve => { releaseMedia = resolve; });
     const load = frame.campaignLoad = window.GameLevelLoading.create();
     frame.campaignAudio = campaignAudio;
     frame.campaignTelemetry = (kind, data) => leaderboard.chapterEvent(kind, data);
@@ -222,24 +221,15 @@
       frame.removeEventListener("load", frameLoaded);
       if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
     }
+    chumaFrameLoaded = frameLoaded;
     frame.addEventListener("load", frameLoaded);
-    frame.src = "chuma.html?v=pixel-controls";
-    chumaPreparation = { load, startChapter, releaseMedia, frameLoaded };
-    return chumaPreparation;
-  }
-
-  function startChuma() {
-    songEvents.abort();
-    if (chumaPreparation && !chumaPreparation.load.pending) discardChuma();
-    const frame = ui["chuma-campaign"];
-    const { load, startChapter, releaseMedia } = prepareChuma();
-    releaseMedia();
     opening.startInterlude(() => {
       displayPhase("chuma");
       ui.screen.hidden = true;
       frame.hidden = false;
       startChapter();
     }, load, restoreRunnerTrack);
+    frame.src = "chuma.html?v=after-level-one";
   }
 
   function returnToMenu(focus = ui.start) {
@@ -249,14 +239,13 @@
   }
 
   function discardChuma() {
-    if (!chumaPreparation) return;
+    if (!chumaFrameLoaded) return;
     const frame = ui["chuma-campaign"];
-    frame.removeEventListener("load", chumaPreparation.frameLoaded);
-    chumaPreparation = null;
+    frame.removeEventListener("load", chumaFrameLoaded);
+    chumaFrameLoaded = null;
     frame.hidden = true;
     frame.removeAttribute("src");
     delete frame.campaignLoad;
-    delete frame.campaignMedia;
     delete frame.campaignStart;
   }
 
@@ -300,7 +289,6 @@
       }
       const sound = eventSounds[event.kind];
       if (sound && age <= .65 && !(sound === "life-lost" && run.state.lives === 0)) effect(sound);
-      if (event.kind === "finish-contact") prepareChuma();
     }
   }
 

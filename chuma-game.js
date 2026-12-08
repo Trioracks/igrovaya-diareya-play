@@ -1543,7 +1543,7 @@
     ]);
   }
 
-  // The hidden frame can fetch graphics while level one still owns the song.
+  // An older campaign page may load this frame before releasing the first level's audio.
   const campaignMedia = campaignFrame?.campaignMedia;
   const graphics = {
     "chuma-art": art.ready,
