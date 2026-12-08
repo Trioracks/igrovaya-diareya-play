@@ -375,7 +375,7 @@
     record(kind, time, cause, value, zone, chapter.attempt, { healthAfter, detail });
   }
 
-  function startAttempt(checkpoint) {
+  function startAttempt(checkpoint, time = 0) {
     if (!session) return;
     resetScores();
     session.attempt++;
@@ -385,7 +385,7 @@
     session.zone = null;
     session.lastHit = null;
     session.finish = null;
-    record("start", 0);
+    record("start", time);
   }
 
   function continuation() {

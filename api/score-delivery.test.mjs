@@ -122,6 +122,17 @@ test("respawning across a gap does not turn its missed tap into a second success
     [["worksite-gap",0]]);
 });
 
+test("a continued first-level attempt reports the actual checkpoint start", async () => {
+  const storage = {};
+  const { leaderboard } = await setup(async () => Response.json({ scores: [], more: false }), storage);
+  leaderboard.closeBoard();
+  leaderboard.start();
+  leaderboard.startAttempt("village", 59.775);
+  const { events } = JSON.parse(storage["igrovaya.leaderboard.health-event.2"]);
+  const starts = events.filter(event => event.kind === "start");
+  assert.deepEqual(starts.map(event => [event.attempt, event.at]), [[1, 0], [2, 59775]]);
+});
+
 test("saving a score starts immediately while a game event request is stalled", async () => {
   let eventRequests = 0;
   const submissions = [];
