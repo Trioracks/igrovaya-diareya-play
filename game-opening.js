@@ -166,8 +166,11 @@
     }
 
     function prepareScene() {
-      sceneReady ??= loadAll([
-        ...[scene, confirmCue, talk, laugh].map(media => () => loadAudio(media, { optionalOffline: true })),
+      if (sceneReady) return sceneReady;
+      for (const media of [scene, confirmCue, talk, laugh]) {
+        void loadAudio(media, { optionalOffline: true }).catch(() => {});
+      }
+      sceneReady = loadAll([
         ...Array.from(villainFace.querySelectorAll("img"), image => () => {
           image.src = image.dataset.src;
           return image.decode();
@@ -210,6 +213,7 @@
     }
 
     function play(media) {
+      if (!media.readyState) return Promise.reject(new Error("Audio is not ready"));
       restoreVolume(media);
       media.currentTime = 0;
       return media.play();

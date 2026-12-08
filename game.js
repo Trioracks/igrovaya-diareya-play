@@ -62,14 +62,14 @@
     const load = levelLoad = window.GameLevelLoading.create();
     load.run([
       () => window.RunnerView.loadArt(),
-      prepareEffects,
-      () => foundryAudio.prepare(),
       () => loadAudio(song),
     ], ([art]) => {
       view = window.RunnerView.createView(ui.world, art);
       render();
       window.dispatchEvent(new Event("gameplay-ready"));
     }).catch(() => { if (levelLoad === load) levelLoad = null; });
+    void prepareEffects().catch(() => {});
+    void foundryAudio.prepare().catch(() => {});
     return load;
   }
 
@@ -95,8 +95,8 @@
   };
 
   function effect(name, playbackRate = 1, gain = 1) {
-    if (!gameVolume) return;
     const ready = sounds[name];
+    if (!gameVolume || !ready?.readyState) return;
     const source = ready.paused ? ready : ready.cloneNode();
     // Start the thunder at its sharp attack. The rest of the sample supplies the rumble.
     source.currentTime = name === "thunder" ? .10 : 0;
@@ -357,7 +357,7 @@
 
   function syncSiren(time) {
     const current = phase === "running" && gameVolume
-      ? [...emergencyTraffic, chart.ending.police].find(({start, duration}) => time >= start && time < start + duration)
+      ? [...emergencyTraffic, chart.ending.police].find(({start, duration, kind}) => time >= start && time < start + duration && sirens.get(kind)?.readyState)
       : undefined;
     if (activeSiren !== current) {
       if (activeSiren) sirens.get(activeSiren.kind).pause();

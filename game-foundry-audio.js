@@ -49,6 +49,7 @@
 
     function play(cue, elapsed) {
       const pool = voices.get(cue.name);
+      if (!pool[0].readyState) return;
       let voice = pool.find(candidate => candidate.paused);
       if (!voice) {
         voice = pool[0].cloneNode();
