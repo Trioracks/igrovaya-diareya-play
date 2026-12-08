@@ -438,7 +438,7 @@
         campaignEvent('stage3_clear',frame);
         elements['result-actions'].hidden = true;
         setTimeout(() => {
-          const next = campaign.preloadGetaway?.() ?? (() => location.replace('../level4/index.html?v=shared-volume'));
+          const next = campaign.preloadGetaway?.() ?? (() => location.replace('../level4/index.html?v=pixel-controls'));
           startChapterFourInterlude(frame, next);
         }, 1700);
         return;

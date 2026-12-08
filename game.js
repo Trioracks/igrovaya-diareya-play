@@ -223,7 +223,7 @@
       if (!load.started) load.fail(new Error("The Chuma frame did not start loading"));
     }
     frame.addEventListener("load", frameLoaded);
-    frame.src = "chuma.html?v=shared-volume";
+    frame.src = "chuma.html?v=pixel-controls";
     chumaPreparation = { load, startChapter, releaseMedia, frameLoaded };
     return chumaPreparation;
   }

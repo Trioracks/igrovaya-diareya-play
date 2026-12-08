@@ -26,10 +26,12 @@
     controls.setAttribute("role", "group");
     controls.setAttribute("aria-label", "Управление игрой");
     controls.hidden = true;
-    controls.innerHTML = '<button type="button" class="game-pause-toggle"><span class="game-pause-icon" aria-hidden="true"></span></button>'
-      + '<button type="button" class="game-pause-sound" title="Изменить громкость"><span aria-hidden="true"></span></button>'
-      + '<button type="button" class="game-pause-fullscreen"><span class="game-fullscreen-icon" aria-hidden="true"></span></button>';
+    controls.innerHTML = '<button type="button" class="game-pause-toggle"><span class="game-hud-icon game-pause-icon" aria-hidden="true"></span></button>'
+      + '<button type="button" class="game-pause-sound" title="Изменить громкость"><span class="game-hud-icon game-sound-icon" aria-hidden="true"></span>'
+      + '<span class="game-pause-level" aria-hidden="true"></span></button>'
+      + '<button type="button" class="game-pause-fullscreen"><span class="game-hud-icon game-fullscreen-icon" aria-hidden="true"></span></button>';
     const [pause, sound, fullscreen] = controls.children;
+    const volumeLabel = sound.querySelector(".game-pause-level");
     const label = document.createElement("p");
     label.className = "game-paused-label";
     label.textContent = "Пауза";
@@ -87,8 +89,10 @@
     syncFullscreen();
 
     function syncSound() {
-      const percent = Math.round(settings.volume * 100) + "%";
-      sound.firstElementChild.textContent = percent;
+      const volume = settings.volume;
+      const percent = Math.round(volume * 100) + "%";
+      volumeLabel.textContent = percent;
+      sound.dataset.muted = String(volume === 0);
       sound.setAttribute("aria-label", "Громкость " + percent);
     }
 

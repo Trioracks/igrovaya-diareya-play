@@ -967,7 +967,7 @@
     const start = new Promise(resolve => { launch = resolve; });
     const { mode, context, trackSource, telemetry, flow } = dungeon.campaign;
     frame.campaign = { mode, context, trackSource, telemetry, flow, track, start };
-    frame.src = "level4/index.html?v=shared-volume";
+    frame.src = "level4/index.html?v=pixel-controls";
     dungeon.after(frame);
     return () => {
       frame.hidden = false;
@@ -993,7 +993,7 @@
       flow: campaignFlow,
       preloadGetaway,
     };
-    dungeon.src = "level3/index.html?v=shared-volume";
+    dungeon.src = "level3/index.html?v=pixel-controls";
     cutscene.hidden = false;
     skipInterlude.focus({ preventScroll: true });
     interlude.start(() => {

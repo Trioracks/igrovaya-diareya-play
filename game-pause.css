@@ -1,44 +1,134 @@
 .game-paused { filter: grayscale(1); }
 .game-pause-controls {
+  --key-size: clamp(38px, 3.8cqw, 60px);
+  --pixel: clamp(2px, .21cqw, 4px);
+  --icon-size: clamp(16px, 1.7cqw, 27px);
   position: absolute;
   z-index: 10;
   top: 11%;
   right: 3.125%;
   display: flex;
-  gap: max(4px, .75cqw);
+  gap: clamp(2px, .42cqw, 8px);
 }
 .game-pause-controls button {
+  --key-rim: #79956e;
+  --key-face: #233225;
+  --bevel: #52664c;
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
-  width: max(36px, 5cqw);
-  height: max(36px, 5cqw);
+  width: var(--key-size);
+  height: var(--key-size);
   padding: 0;
-  border: 1px solid #786586;
+  border: 0;
   border-radius: 0;
-  background: #211929eb;
-  color: #fff3da;
-  font: normal max(10px, 1.6cqw)/1 "Lucida Console", Consolas, monospace;
+  box-shadow: none;
+  background: none;
+  color: #e1efc9;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.game-pause-controls button:hover:not(:disabled) { background: #3a2b47; }
+.game-pause-controls button::before,
+.game-pause-controls button::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 3px;
+  pointer-events: none;
+  clip-path: polygon(
+    0 var(--pixel), var(--pixel) var(--pixel), var(--pixel) 0, calc(100% - var(--pixel)) 0,
+    calc(100% - var(--pixel)) var(--pixel), 100% var(--pixel),
+    100% calc(100% - var(--pixel)), calc(100% - var(--pixel)) calc(100% - var(--pixel)),
+    calc(100% - var(--pixel)) 100%, var(--pixel) 100%, var(--pixel) calc(100% - var(--pixel)),
+    0 calc(100% - var(--pixel))
+  );
+}
+.game-pause-controls button::before {
+  background: #101a0f;
+  transform: translate(var(--pixel), var(--pixel));
+}
+.game-pause-controls button::after {
+  background: var(--key-face);
+  box-shadow: inset 0 var(--pixel) var(--key-rim),
+    inset var(--pixel) 0 var(--bevel),
+    inset 0 calc(-1 * var(--pixel)) #182119,
+    inset calc(-1 * var(--pixel)) 0 #182119;
+}
+.game-pause-controls button:is([aria-pressed="true"], :hover:not(:disabled)) {
+  --key-rim: #a7c695;
+  --key-face: #344a34;
+  color: #edf7de;
+  background: none;
+}
+.game-pause-controls button:active:not(:disabled)::after { transform: translateY(1px); }
 .game-pause-controls button:disabled { opacity: .5; cursor: default; }
-.game-pause-controls :is(.game-pause-toggle, .game-pause-fullscreen) { font-size: max(14px, 2.15cqw); }
-.game-pause-controls button:focus-visible { outline: 2px solid #ffca80; outline-offset: 3px; }
-.game-pause-icon { width: .68em; height: .87em; border-inline: .20em solid currentColor; }
+.game-pause-controls button:focus-visible { outline: 2px solid #a7c695; outline-offset: -1px; }
+.game-hud-icon {
+  display: block;
+  position: relative;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  filter: drop-shadow(1px 2px #101a0f);
+}
+.game-pause-icon {
+  background: linear-gradient(to right, transparent 16.666%, currentColor 16.666% 41.666%,
+    transparent 41.666% 58.333%, currentColor 58.333% 83.333%, transparent 83.333%);
+  clip-path: inset(8.333% 0);
+}
 .game-pause-toggle[aria-pressed="true"] .game-pause-icon {
-  width: 0;
-  height: 0;
-  border: .48em solid transparent;
-  border-left: .72em solid currentColor;
-  border-right: 0;
+  background: currentColor;
+  clip-path: polygon(25% 8.333%, 41.666% 8.333%, 41.666% 25%, 58.333% 25%, 58.333% 33.333%,
+    75% 33.333%, 75% 41.666%, 91.666% 41.666%, 91.666% 58.333%, 75% 58.333%, 75% 66.666%,
+    58.333% 66.666%, 58.333% 75%, 41.666% 75%, 41.666% 91.666%, 25% 91.666%);
+}
+.game-pause-controls .game-pause-sound {
+  --icon-size: clamp(13px, 1.4cqw, 22px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1px, .16cqw, 3px);
+}
+.game-pause-level {
+  font: normal clamp(7px, .67cqw, 11px)/1 "Press Start 2P", ui-monospace, monospace;
+  text-shadow: 1px 2px #101a0f;
+}
+.game-sound-icon::before,
+.game-sound-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+}
+.game-sound-icon::before {
+  clip-path: polygon(0 33.333%, 25% 33.333%, 25% 25%, 37.5% 25%, 37.5% 12.5%, 50% 12.5%,
+    50% 87.5%, 37.5% 87.5%, 37.5% 75%, 25% 75%, 25% 66.666%, 0 66.666%);
+}
+.game-sound-icon::after {
+  clip-path: polygon(62.5% 25%, 75% 25%, 75% 12.5%, 87.5% 12.5%, 87.5% 25%, 100% 25%,
+    100% 75%, 87.5% 75%, 87.5% 87.5%, 75% 87.5%, 75% 75%, 62.5% 75%,
+    62.5% 62.5%, 75% 62.5%, 75% 37.5%, 62.5% 37.5%);
+}
+.game-pause-sound[data-muted="true"] .game-sound-icon::after {
+  clip-path: polygon(62.5% 25%, 75% 25%, 75% 37.5%, 87.5% 37.5%, 87.5% 25%, 100% 25%,
+    100% 50%, 87.5% 50%, 87.5% 62.5%, 100% 62.5%, 100% 87.5%, 87.5% 87.5%,
+    87.5% 75%, 75% 75%, 75% 87.5%, 62.5% 87.5%, 62.5% 62.5%, 75% 62.5%, 75% 50%, 62.5% 50%);
 }
 .game-fullscreen-icon {
-  width: 1em;
-  height: 1em;
-  border: .15em solid currentColor;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 69%, 31% 69%, 31% 100%, 69% 100%, 69% 69%, 100% 69%, 100% 31%, 69% 31%, 69% 0, 31% 0, 31% 31%, 0 31%);
+  --ink: linear-gradient(currentColor 0 0);
+  background:
+    var(--ink) left top / 41.666% 16.666%, var(--ink) left top / 16.666% 41.666%,
+    var(--ink) right top / 41.666% 16.666%, var(--ink) right top / 16.666% 41.666%,
+    var(--ink) left bottom / 41.666% 16.666%, var(--ink) left bottom / 16.666% 41.666%,
+    var(--ink) right bottom / 41.666% 16.666%, var(--ink) right bottom / 16.666% 41.666%;
+  background-repeat: no-repeat;
+}
+.game-pause-fullscreen[aria-pressed="true"] .game-fullscreen-icon {
+  background-position:
+    left 0 top 30%, left 30% top 0, right 0 top 30%, right 30% top 0,
+    left 0 bottom 30%, left 30% bottom 0, right 0 bottom 30%, right 30% bottom 0;
 }
 .game-paused-label {
   position: absolute;
