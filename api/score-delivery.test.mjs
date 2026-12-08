@@ -475,3 +475,41 @@ test("health telemetry waits for the migrated Worker and retries automatically",
   assert.deepEqual(deliveries, [batch]);
   assert.equal(storage[key], undefined);
 });
+
+test("records with a village Continue wait for the worker to support it", async () => {
+  const storage = {};
+  let bridgeContinue = false;
+  const submissions = [];
+  const { element, settle, leaderboard } = await setup(async (path, options) => {
+    if (path === "/api/scores?rules=1") {
+      return Response.json({ bridgeContinue, versions: [globalThis.CampaignScore.version] });
+    }
+    if (path === "/api/scores" && options.method === "POST") {
+      submissions.push(JSON.parse(options.body));
+      return Response.json({ saved: true, score: 20, place: 2 });
+    }
+    return Response.json({ scores: [], saved: true, more: false });
+  }, storage);
+
+  leaderboard.closeBoard();
+  leaderboard.start();
+  leaderboard.finishAttempt({ time: 70, score: 100 }, "death");
+  leaderboard.startAttempt("village");
+  leaderboard.finishAttempt({ time: 60, score: 20 }, "exit", "exit");
+  leaderboard.offer("Итог забега", () => {});
+  element("#score-name").value = "Гоблин";
+  element("#score-form").listeners.submit({ preventDefault() {} });
+  await settle();
+
+  assert.equal(submissions.length, 0);
+  const key = "igrovaya.leaderboard.bridge-score.2";
+  assert.ok(storage[key]);
+  assert.equal(storage["igrovaya.leaderboard.score.2"], undefined);
+
+  bridgeContinue = true;
+  element("#retry-leaderboard").listeners.click();
+  await settle();
+  assert.equal(submissions.length, 1);
+  assert.equal(submissions[0].attempts[1].checkpoint, "village");
+  assert.equal(storage[key], undefined);
+});

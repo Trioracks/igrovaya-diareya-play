@@ -50,9 +50,11 @@ function progressAt(time, marks, cleared) {
   return Math.min(99, Math.floor(100 * segments / (marks.length - 1) + 1e-8));
 }
 
-export function replayChapter1(attempts, campaignScoring = false, newBridge = false, legacyCheckpoints = true) {
+export function replayChapter1(attempts, campaignScoring = false, newBridge = false, legacyCheckpoints = true, bridgeContinue = false) {
   const previousChart = globalThis.FirstLevel.makeLevel(undefined, { legacyBridge: !newBridge, legacyCheckpoints: true });
-  const chart = legacyCheckpoints ? previousChart : { ...previousChart, checkpoints: [] };
+  const checkpoints = legacyCheckpoints ? previousChart.checkpoints
+    : previousChart.checkpoints.filter(mark => bridgeContinue && mark.id === "village");
+  const chart = { ...previousChart, checkpoints };
   const { collapse, football, ending } = chart;
   const cutscenes = [[collapse.start, collapse.landing], [football.tackle + .12, football.end], [ending.portal, ending.protest]];
   const marks = [0, ...previousChart.checkpoints.map(mark => mark.time), chart.duration];

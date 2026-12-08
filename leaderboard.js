@@ -49,6 +49,7 @@
   let healthTelemetryVerified = false;
   let streetTapRulesVerified = false;
   let shortTapRulesVerified = false;
+  let bridgeContinueVerified = false;
   let verifiedVersions = [];
   let verificationPending = false;
   let versionCheck;
@@ -145,12 +146,17 @@
     return proof.chapter3?.some(attempt => attempt.model === 'fire-jumps');
   }
 
+  function usesBridgeContinue(proof) {
+    return proof.version === version && proof.attempts?.some(attempt => attempt.checkpoint === "village");
+  }
+
   function scoreQueueKey(proof) {
+    if (usesBridgeContinue(proof)) return 'bridge-score.' + proof.runId;
     return (usesFireJumps(proof) ? 'fire-score.' : 'score.') + proof.runId;
   }
 
   function scoreQueueKeys() {
-    return [...entries('score'), ...entries('fire-score')];
+    return [...entries('score'), ...entries('fire-score'), ...entries('bridge-score')];
   }
 
   async function canVerify(proof) {
@@ -160,13 +166,15 @@
     const needsBreachStop = proof.chapter3?.some(attempt => attempt.breachStop);
     const needsStreetTapRules = proof.chapter2?.some(attempt => attempt.streetTapRules);
     const needsShortTapRules = proof.chapter2?.some(attempt => attempt.shortTapRules);
+    const needsBridgeContinue = usesBridgeContinue(proof);
     const needsVersion = proof.version &&
       ![legacyVersion, "runner-campaign-2", "runner-campaign-3"].includes(proof.version);
     const compatible = () => (!needsGetaway || getawayVerified) &&
       (!proof.previousRunId || roundsVerified) && (!needsCheckerJumps || checkerJumpsVerified) &&
       (!needsFireJumps || fireJumpsVerified) && (!needsBreachStop || breachStopVerified) &&
       (!needsStreetTapRules || streetTapRulesVerified) && (!needsShortTapRules || shortTapRulesVerified) &&
-      (!proof.healthTelemetry || healthTelemetryVerified) && (!needsVersion || verifiedVersions.includes(proof.version));
+      (!needsBridgeContinue || bridgeContinueVerified) && (!proof.healthTelemetry || healthTelemetryVerified) &&
+      (!needsVersion || verifiedVersions.includes(proof.version));
     if (compatible()) return true;
     versionCheck ??= send("scores?rules=1").then(response => response.json()).then(result => {
       getawayVerified = result.getaway === true;
@@ -177,6 +185,7 @@
       healthTelemetryVerified = result.healthTelemetry === true;
       streetTapRulesVerified = result.streetTapRules === true;
       shortTapRulesVerified = result.shortTapRules === true;
+      bridgeContinueVerified = result.bridgeContinue === true;
       verifiedVersions = Array.isArray(result.versions) ? result.versions : [];
     }).finally(() => { versionCheck = undefined; });
     await versionCheck;

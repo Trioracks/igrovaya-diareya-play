@@ -446,6 +446,43 @@ test("former first-level checkpoint attempts still replay for the published camp
   assert.equal((await call({ ...current, dungeon: 6, attempts: [first, fromStart] }, "?preview=1")).status, 400);
 });
 
+test("current first-level Continue uses only the checkpoint at the village entrance", async () => {
+  const { call } = setup();
+  const { FirstLevel, RankedRun, CampaignScore } = globalThis;
+  const chart = FirstLevel.makeLevel();
+  assert.deepEqual(chart.checkpoints, [{ id: "village", time: chart.bridge.exit + .16 }]);
+  const taps = runnerTaps.filter(tick => tick < chart.bridge.start * 120)
+    .concat([6146, 6371, 6491, 6596, 6746, 7106]).map(tick => tick - 4)
+    .concat([1048, 1166, 2179], runnerTaps.filter(tick => tick >= 7251 && tick < 13000))
+    .sort((a, b) => a - b);
+
+  const lost = RankedRun.create(chart, undefined, true);
+  for (const tick of taps) lost.tap(tick);
+  lost.advance(RankedRun.duration);
+  assert.equal(lost.state.lives, 0);
+  assert.ok(lost.state.time > 110, "the route passes the former checkpoint at Gogol");
+  assert.equal(lost.state.checkpoint, "village");
+
+  const retry = RankedRun.create(chart, lost.state.checkpoint, true);
+  assert.equal(retry.startTick, Math.ceil(chart.checkpoints[0].time * 120));
+  assert.equal(retry.state.lives, 3);
+  assert.equal(retry.state.score, 0);
+  retry.advance(retry.startTick + 24);
+
+  const proof = { ...submission, version: CampaignScore.version, dungeon: CampaignScore.dungeonVersion, bridge: "kamikaze",
+    attempts: [
+      { end: Math.round(lost.state.time * 120), taps },
+      { end: retry.startTick + 24, outcome: "exit", taps: [], checkpoint: "village" },
+    ] };
+  const supported = await (await call(undefined, "?rules=1")).json();
+  assert.equal(supported.bridgeContinue, true);
+  const response = await call(proof);
+  assert.equal(response.status, 201);
+  const saved = await response.json();
+  assert.equal(saved.score, retry.state.score);
+  assert.equal(saved.level, 1);
+});
+
 test("current Dungeon Rap proofs replay Continue at the entrance to Guk’s part", async () => {
   const { replayChapter3 } = await import("./campaign-replay.mjs");
   const { Level3Core, Level3Chart } = globalThis;

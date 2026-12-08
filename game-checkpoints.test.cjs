@@ -6,18 +6,21 @@ require('./ranked-run.js');
 const { FirstLevel, RankedRun, RunnerCore } = globalThis;
 const chart = FirstLevel.makeLevel(undefined, { legacyCheckpoints: true });
 
-test('the current first level starts over after a Continue from either former checkpoint', () => {
+test('the current first level unlocks only the village checkpoint on safe passage', () => {
   const current = FirstLevel.makeLevel();
-  assert.deepEqual(current.checkpoints, []);
-  for (const { id, time } of chart.checkpoints) {
-    const run = RankedRun.create(current, id, true);
-    assert.equal(run.startTick, 0);
-    assert.equal(run.state.lives, 3);
-    assert.equal(run.state.checkpoint, undefined);
-    const crossing = RunnerCore.createRun(current, { startTime: time - .015 });
-    crossing.advance(time + .05);
-    assert.equal(crossing.takeEvents().some(event => event.kind === 'checkpoint'), false);
-  }
+  const [village, gogol] = chart.checkpoints;
+  assert.deepEqual(current.checkpoints, [village]);
+
+  const crossing = RunnerCore.createRun(current, { startTime: village.time - .015 });
+  crossing.advance(village.time + .05);
+  assert.equal(crossing.state.checkpoint, village.id);
+  assert.deepEqual(crossing.takeEvents().filter(event => event.kind === 'checkpoint').map(event => event.checkpoint), [village.id]);
+
+  const afterGogol = RunnerCore.createRun(current, { startTime: gogol.time - .015 });
+  afterGogol.advance(gogol.time + .05);
+  assert.equal(afterGogol.state.checkpoint, village.id);
+  assert.equal(afterGogol.takeEvents().some(event => event.kind === 'checkpoint'), false);
+  assert.equal(RankedRun.create(current, gogol.id, true).startTick, 0);
 });
 const [village, gogol] = ['village', 'gogol'];
 const point = id => chart.checkpoints.find(mark => mark.id === id);

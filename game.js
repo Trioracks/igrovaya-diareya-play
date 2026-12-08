@@ -529,7 +529,7 @@
     frameId = requestAnimationFrame(tick);
   }
 
-  async function startRun() {
+  async function startRun(checkpoint) {
     if (busy || !view) return;
     busy = true;
     discardChuma();
@@ -542,7 +542,7 @@
       song.pause();
       ui.error.hidden = true;
       chart = makeLevel();
-      run = window.RankedRun.create(chart, undefined, true);
+      run = window.RankedRun.create(chart, checkpoint, true);
       song.currentTime = run.state.time;
       lifeAward = null;
       levelPlay.hidden = true;
@@ -649,10 +649,11 @@
   ui.replay.addEventListener("click", startNewRun);
   continueButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy || continues === 0) return;
+    const checkpoint = run.state.checkpoint;
     continues--;
     leaderboard.record("continue", run.state.time);
-    leaderboard.startAttempt();
-    startRun();
+    leaderboard.startAttempt(checkpoint);
+    startRun(checkpoint);
   });
   exitButton.addEventListener("click", () => {
     if (phase !== "game-over" || busy) return;

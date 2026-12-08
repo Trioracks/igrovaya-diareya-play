@@ -199,8 +199,9 @@
   const transitionAt = time => storyTransitions.find(cue => time >= cue.start && time < cue.end);
   const castleStairs = { start: 42.27, end: 43.52, bottom: 166, top: 106, steps: 12 };
   const outskirtsStart = bridge.exit + .16;
+  const villageCheckpoint = { id: "village", time: outskirtsStart };
   const previousCheckpoints = [
-    { id: "village", time: outskirtsStart },
+    villageCheckpoint,
     { id: "gogol", time: ending.start },
   ];
   const cuts = [
@@ -415,7 +416,8 @@
     return {
       duration: length, terrain, objects: objects.sort((a,b) => a.time - b.time),
       bridge, bridgeSprinter, collapse, southStart, southExit, football, foundry, ending, gaps, blastAt, pigRide, villageAttack, jungleCombat,
-      actionSounds, checkpoints: legacyCheckpoints ? previousCheckpoints : [], jumpBeat: .625, platforms: [...detourPlatforms, ...olympusClouds],
+      actionSounds, checkpoints: legacyCheckpoints ? previousCheckpoints : [villageCheckpoint],
+      jumpBeat: .625, platforms: [...detourPlatforms, ...olympusClouds],
     };
   }
 
