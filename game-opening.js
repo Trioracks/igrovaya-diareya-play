@@ -212,8 +212,8 @@
       restoreVolume(media);
     }
 
-    function play(media) {
-      if (!media.readyState) return Promise.reject(new Error("Audio is not ready"));
+    async function play(media) {
+      if (!media.readyState) throw new Error("Audio is not ready");
       restoreVolume(media);
       media.currentTime = 0;
       return media.play();
@@ -428,12 +428,18 @@
       const fadeAt = performance.now();
       const elapsed = (fadeAt - startTime) / 1000;
       const volume = gains.get(confirmCue);
+      const skipTimeout = setTimeout(complete, 400);
+      function complete() {
+        clearTimeout(skipTimeout);
+        cancelAnimationFrame(frame);
+        finishScene();
+      }
       function tick(now) {
         const fade = clamp((now - fadeAt) / 320);
         fadeScene(elapsed + (now - fadeAt) / 1000, Math.max(activeShot.beat(elapsed).fade, fade));
         setGain(confirmCue, volume * (1 - fade));
         if (fade < 1) frame = requestAnimationFrame(tick);
-        else finishScene();
+        else complete();
       }
       frame = requestAnimationFrame(tick);
     }

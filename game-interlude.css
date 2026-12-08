@@ -30,6 +30,8 @@
   color: #a3bf93;
   font-size: clamp(7px, 1.12cqw, 11px);
 }
+#cutscene > .skip-scene { z-index: 2; }
+#cutscene > .skip-scene:disabled { visibility: hidden; }
 .cutscene::after {
   content: "";
   position: absolute;

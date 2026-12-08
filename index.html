@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="game.css?v=shared-pause">
   <link rel="stylesheet" href="game-pause.css?v=pixel-controls">
   <link rel="stylesheet" href="game-level-loading.css?v=level-loading">
-  <link rel="stylesheet" href="game-interlude.css?v=chapter-three">
+  <link rel="stylesheet" href="game-interlude.css?v=cutscene-skip-visible">
   <link rel="stylesheet" href="game-continue.css?v=shared-defeat">
   <link rel="stylesheet" href="campaign-score.css">
   <link rel="stylesheet" href="game-viewport.css?v=mobile-fit">
@@ -40,7 +40,7 @@
   <script defer src="game-interlude.js?v=shared-volume"></script>
   <script defer src="game-assets.js?v=ios-offline"></script>
   <script defer src="game-level-loading.js?v=level-loading"></script>
-  <script defer src="game-opening.js?v=scene-audio-optional"></script>
+  <script defer src="game-opening.js?v=cutscene-skip-recovery"></script>
   <script defer src="game-tape-stop.js"></script>
   <script defer src="game-viewport.js?v=shared-pause"></script>
   <script defer src="game-continue.js?v=shared-defeat"></script>
@@ -113,8 +113,8 @@
           <div id="villain-speech" class="villain-speech" role="group">
             <div id="villain-text" aria-hidden="true"></div>
           </div>
-          <button class="opening-button skip-scene" id="skip-scene" type="button">Пропустить</button>
         </div>
+        <button class="opening-button skip-scene" id="skip-scene" type="button">Пропустить</button>
       </section>
 
       <section class="overlay level-title" id="level-title" aria-label="Уровень 1. Годы на бис" hidden>
