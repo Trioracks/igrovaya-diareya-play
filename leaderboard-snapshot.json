@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09T02:35:18.839Z",
+  "updatedAt": "2026-12-09T15:31:02.216Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -50,6 +50,13 @@
       "score": 22455
     },
     {
+      "name": "ЕФИМ",
+      "score": 21685,
+      "durationMs": 344826,
+      "level": 3,
+      "progress": 90
+    },
+    {
       "name": "Kadeem",
       "score": 20840,
       "durationMs": 344824,
@@ -76,6 +83,13 @@
       "durationMs": 328102,
       "level": 3,
       "progress": 75
+    },
+    {
+      "name": "Сукаааа",
+      "score": 19590,
+      "durationMs": 317828,
+      "level": 3,
+      "progress": 66
     },
     {
       "name": "Блинский",
@@ -244,6 +258,13 @@
       "progress": 36
     },
     {
+      "name": "vinosh",
+      "score": 7551,
+      "durationMs": 184260,
+      "level": 2,
+      "progress": 36
+    },
+    {
       "name": "AndreQ",
       "score": 7448,
       "durationMs": 550224,
@@ -263,6 +284,13 @@
       "durationMs": 170420,
       "level": 2,
       "progress": 26
+    },
+    {
+      "name": "Нуёпта",
+      "score": 6857,
+      "durationMs": 164340,
+      "level": 2,
+      "progress": 21
     },
     {
       "name": "Игракал",
@@ -344,6 +372,13 @@
       "durationMs": 204067,
       "level": 1,
       "progress": 32
+    },
+    {
+      "name": "сложно",
+      "score": 2015,
+      "durationMs": 196035,
+      "level": 1,
+      "progress": 67
     },
     {
       "name": "Бляяяя",
@@ -437,6 +472,13 @@
       "progress": 25
     },
     {
+      "name": "pizdez",
+      "score": 1415,
+      "durationMs": 99875,
+      "level": 1,
+      "progress": 25
+    },
+    {
       "name": "В",
       "score": 1395,
       "durationMs": 61358,
@@ -454,6 +496,13 @@
       "name": "AndyDick",
       "score": 1266,
       "durationMs": 91558,
+      "level": 1,
+      "progress": 22
+    },
+    {
+      "name": "Йо",
+      "score": 1205,
+      "durationMs": 40558,
       "level": 1,
       "progress": 22
     },
@@ -521,6 +570,13 @@
       "name": "Матюша",
       "score": 136,
       "durationMs": 83225,
+      "level": 1,
+      "progress": 4
+    },
+    {
+      "name": "кайф",
+      "score": 111,
+      "durationMs": 8642,
       "level": 1,
       "progress": 4
     },
