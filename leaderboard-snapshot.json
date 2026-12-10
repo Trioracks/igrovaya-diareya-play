@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09T15:31:02.216Z",
+  "updatedAt": "2026-12-10T05:56:58.410Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -10,12 +10,27 @@
       "round": 2
     },
     {
+      "name": "Брежнев",
+      "score": 52190,
+      "durationMs": 846581,
+      "level": 3,
+      "progress": 75,
+      "round": 2
+    },
+    {
       "name": "Якоря",
       "score": 34496,
       "durationMs": 576578,
       "level": 1,
       "progress": 33,
       "round": 2
+    },
+    {
+      "name": "горбачёв",
+      "score": 32755,
+      "durationMs": 518478,
+      "level": 4,
+      "progress": 100
     },
     {
       "name": "Кирилл",
@@ -360,6 +375,13 @@
       "progress": 45
     },
     {
+      "name": "мэд",
+      "score": 2070,
+      "durationMs": 59592,
+      "level": 1,
+      "progress": 33
+    },
+    {
       "name": "РепМент",
       "score": 2065,
       "durationMs": 65033,
@@ -517,6 +539,13 @@
       "name": "РепМент",
       "score": 999,
       "durationMs": 95192,
+      "level": 1,
+      "progress": 19
+    },
+    {
+      "name": "Гандон",
+      "score": 939,
+      "durationMs": 123117,
       "level": 1,
       "progress": 19
     },
