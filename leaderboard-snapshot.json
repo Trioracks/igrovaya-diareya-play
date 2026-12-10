@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10T05:56:58.410Z",
+  "updatedAt": "2026-12-10T22:35:04.478Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -65,6 +65,13 @@
       "score": 22455
     },
     {
+      "name": "СЛАВАКПС",
+      "score": 21710,
+      "durationMs": 344823,
+      "level": 3,
+      "progress": 90
+    },
+    {
       "name": "ЕФИМ",
       "score": 21685,
       "durationMs": 344826,
@@ -86,11 +93,25 @@
       "progress": 90
     },
     {
+      "name": "Пнх",
+      "score": 20835,
+      "durationMs": 344823,
+      "level": 3,
+      "progress": 90
+    },
+    {
       "name": "Чертяка",
       "score": 20705,
       "durationMs": 344823,
       "level": 3,
       "progress": 90
+    },
+    {
+      "name": "ЕБУКА",
+      "score": 20625,
+      "durationMs": 328104,
+      "level": 3,
+      "progress": 75
     },
     {
       "name": "Вертушка",
@@ -128,6 +149,13 @@
       "progress": 48
     },
     {
+      "name": "НЕПЛАКИН",
+      "score": 18495,
+      "durationMs": 305880,
+      "level": 3,
+      "progress": 48
+    },
+    {
       "name": "какиграт",
       "score": 18335,
       "durationMs": 305880,
@@ -140,6 +168,13 @@
       "durationMs": 305210,
       "level": 3,
       "progress": 47
+    },
+    {
+      "name": "НЕПЛАКИН",
+      "score": 16570,
+      "durationMs": 271747,
+      "level": 3,
+      "progress": 20
     },
     {
       "name": "Ooops",
@@ -185,6 +220,13 @@
       "progress": 48
     },
     {
+      "name": "Ого",
+      "score": 12881,
+      "durationMs": 200757,
+      "level": 2,
+      "progress": 48
+    },
+    {
       "name": "IDDQD",
       "score": 12784,
       "durationMs": 196555,
@@ -218,6 +260,13 @@
       "durationMs": 192443,
       "level": 2,
       "progress": 42
+    },
+    {
+      "name": "VJLink",
+      "score": 9667,
+      "durationMs": 418879,
+      "level": 3,
+      "progress": 17
     },
     {
       "name": "Red",
@@ -301,6 +350,13 @@
       "progress": 26
     },
     {
+      "name": "Жесть",
+      "score": 6969,
+      "durationMs": 171030,
+      "level": 2,
+      "progress": 26
+    },
+    {
       "name": "Нуёпта",
       "score": 6857,
       "durationMs": 164340,
@@ -368,11 +424,53 @@
       "progress": 58
     },
     {
+      "name": "Платина",
+      "score": 3557,
+      "durationMs": 175045,
+      "level": 1,
+      "progress": 58
+    },
+    {
+      "name": "Платина",
+      "score": 2672,
+      "durationMs": 254628,
+      "level": 1,
+      "progress": 79
+    },
+    {
       "name": "Гавно",
       "score": 2617,
       "durationMs": 78775,
       "level": 1,
       "progress": 45
+    },
+    {
+      "name": "37new",
+      "score": 2515,
+      "durationMs": 219162,
+      "level": 1,
+      "progress": 78
+    },
+    {
+      "name": "НЕПЛАКИН",
+      "score": 2394,
+      "durationMs": 210008,
+      "level": 1,
+      "progress": 41
+    },
+    {
+      "name": "тамтам",
+      "score": 2377,
+      "durationMs": 268993,
+      "level": 1,
+      "progress": 75
+    },
+    {
+      "name": "дикчленс",
+      "score": 2357,
+      "durationMs": 202242,
+      "level": 1,
+      "progress": 75
     },
     {
       "name": "мэд",
@@ -396,6 +494,13 @@
       "progress": 32
     },
     {
+      "name": "Авторлох",
+      "score": 2031,
+      "durationMs": 59642,
+      "level": 1,
+      "progress": 33
+    },
+    {
       "name": "сложно",
       "score": 2015,
       "durationMs": 196035,
@@ -408,6 +513,13 @@
       "durationMs": 59725,
       "level": 1,
       "progress": 33
+    },
+    {
+      "name": "dff",
+      "score": 1981,
+      "durationMs": 57683,
+      "level": 1,
+      "progress": 32
     },
     {
       "name": "Мудила",
@@ -438,6 +550,13 @@
       "progress": 33
     },
     {
+      "name": "кобик",
+      "score": 1896,
+      "durationMs": 96392,
+      "level": 1,
+      "progress": 32
+    },
+    {
       "name": "pupalupa",
       "score": 1811,
       "durationMs": 171283,
@@ -459,6 +578,13 @@
       "progress": 30
     },
     {
+      "name": "екур",
+      "score": 1785,
+      "durationMs": 207043,
+      "level": 1,
+      "progress": 63
+    },
+    {
       "name": "Ебать",
       "score": 1756,
       "durationMs": 57683,
@@ -471,6 +597,20 @@
       "durationMs": 121450,
       "level": 1,
       "progress": 34
+    },
+    {
+      "name": "ozon671",
+      "score": 1549,
+      "durationMs": 155237,
+      "level": 1,
+      "progress": 58
+    },
+    {
+      "name": "Ded",
+      "score": 1539,
+      "durationMs": 219498,
+      "level": 1,
+      "progress": 58
     },
     {
       "name": "KAL",
@@ -529,100 +669,32 @@
       "progress": 22
     },
     {
+      "name": "ПЛАКИН",
+      "score": 1127,
+      "durationMs": 209692,
+      "level": 1,
+      "progress": 52
+    },
+    {
+      "name": "ozon",
+      "score": 1125,
+      "durationMs": 253120,
+      "level": 2,
+      "progress": 26
+    },
+    {
+      "name": "Срусидя",
+      "score": 1125,
+      "durationMs": 273420,
+      "level": 2,
+      "progress": 26
+    },
+    {
       "name": "vinosh",
       "score": 1100,
       "durationMs": 258250,
       "level": 2,
       "progress": 26
-    },
-    {
-      "name": "РепМент",
-      "score": 999,
-      "durationMs": 95192,
-      "level": 1,
-      "progress": 19
-    },
-    {
-      "name": "Гандон",
-      "score": 939,
-      "durationMs": 123117,
-      "level": 1,
-      "progress": 19
-    },
-    {
-      "name": "спайс",
-      "score": 854,
-      "durationMs": 76733,
-      "level": 1,
-      "progress": 19
-    },
-    {
-      "name": "Лох",
-      "score": 789,
-      "durationMs": 34475,
-      "level": 1,
-      "progress": 19
-    },
-    {
-      "name": "Рыба",
-      "score": 626,
-      "durationMs": 24658,
-      "level": 1,
-      "progress": 13
-    },
-    {
-      "name": "Loh",
-      "score": 580,
-      "durationMs": 398240,
-      "level": 3,
-      "progress": 66
-    },
-    {
-      "name": "Ого",
-      "score": 489,
-      "durationMs": 21458,
-      "level": 1,
-      "progress": 11
-    },
-    {
-      "name": "Чертила",
-      "score": 205
-    },
-    {
-      "name": "Уродство",
-      "score": 203,
-      "durationMs": 145663,
-      "level": 1,
-      "progress": 40
-    },
-    {
-      "name": "Матюша",
-      "score": 136,
-      "durationMs": 83225,
-      "level": 1,
-      "progress": 4
-    },
-    {
-      "name": "кайф",
-      "score": 111,
-      "durationMs": 8642,
-      "level": 1,
-      "progress": 4
-    },
-    {
-      "name": "Пенис",
-      "score": 35
-    },
-    {
-      "name": "кобик",
-      "score": 11,
-      "durationMs": 83392,
-      "level": 1,
-      "progress": 0
-    },
-    {
-      "name": "Лох",
-      "score": 0
     }
   ]
 }
