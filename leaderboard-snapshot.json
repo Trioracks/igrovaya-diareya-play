@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10T22:35:04.478Z",
+  "updatedAt": "2026-12-11T11:48:02.928Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -52,6 +52,27 @@
       "durationMs": 518893,
       "level": 4,
       "progress": 100
+    },
+    {
+      "name": "ЛЯМБДА33",
+      "score": 28221,
+      "durationMs": 511553,
+      "level": 4,
+      "progress": 79
+    },
+    {
+      "name": "НЕПЛАКИН",
+      "score": 25669,
+      "durationMs": 452379,
+      "level": 4,
+      "progress": 60
+    },
+    {
+      "name": "SПАРТА",
+      "score": 24241,
+      "durationMs": 435338,
+      "level": 4,
+      "progress": 28
     },
     {
       "name": "anxe",
@@ -114,6 +135,13 @@
       "progress": 75
     },
     {
+      "name": "БУГУЛЬМА",
+      "score": 19925,
+      "durationMs": 317826,
+      "level": 3,
+      "progress": 66
+    },
+    {
       "name": "Вертушка",
       "score": 19795,
       "durationMs": 328102,
@@ -142,6 +170,13 @@
       "progress": 47
     },
     {
+      "name": "Sпарта",
+      "score": 19090,
+      "durationMs": 305880,
+      "level": 3,
+      "progress": 48
+    },
+    {
       "name": "Ебанизм",
       "score": 18620,
       "durationMs": 305880,
@@ -158,6 +193,13 @@
     {
       "name": "какиграт",
       "score": 18335,
+      "durationMs": 305880,
+      "level": 3,
+      "progress": 48
+    },
+    {
+      "name": "Очпочмак",
+      "score": 18295,
       "durationMs": 305880,
       "level": 3,
       "progress": 48
@@ -257,6 +299,13 @@
     {
       "name": "Санялох",
       "score": 11163,
+      "durationMs": 192443,
+      "level": 2,
+      "progress": 42
+    },
+    {
+      "name": "Колагов",
+      "score": 11098,
       "durationMs": 192443,
       "level": 2,
       "progress": 42
@@ -646,55 +695,6 @@
       "durationMs": 61358,
       "level": 1,
       "progress": 24
-    },
-    {
-      "name": "trtr",
-      "score": 1290,
-      "durationMs": 182000,
-      "level": 1,
-      "progress": 25
-    },
-    {
-      "name": "AndyDick",
-      "score": 1266,
-      "durationMs": 91558,
-      "level": 1,
-      "progress": 22
-    },
-    {
-      "name": "Йо",
-      "score": 1205,
-      "durationMs": 40558,
-      "level": 1,
-      "progress": 22
-    },
-    {
-      "name": "ПЛАКИН",
-      "score": 1127,
-      "durationMs": 209692,
-      "level": 1,
-      "progress": 52
-    },
-    {
-      "name": "ozon",
-      "score": 1125,
-      "durationMs": 253120,
-      "level": 2,
-      "progress": 26
-    },
-    {
-      "name": "Срусидя",
-      "score": 1125,
-      "durationMs": 273420,
-      "level": 2,
-      "progress": 26
-    },
-    {
-      "name": "vinosh",
-      "score": 1100,
-      "durationMs": 258250,
-      "level": 2,
-      "progress": 26
     }
   ]
 }
