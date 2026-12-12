@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-12T05:52:04.258Z",
+  "updatedAt": "2026-12-12T22:05:10.553Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -26,6 +26,14 @@
       "round": 2
     },
     {
+      "name": "Сашаскул",
+      "score": 47693,
+      "durationMs": 765069,
+      "level": 2,
+      "progress": 94,
+      "round": 2
+    },
+    {
       "name": "Якоря",
       "score": 34496,
       "durationMs": 576578,
@@ -39,6 +47,13 @@
       "durationMs": 522423,
       "level": 4,
       "progress": 99
+    },
+    {
+      "name": "ФОЛОМКИН",
+      "score": 33551,
+      "durationMs": 518489,
+      "level": 4,
+      "progress": 100
     },
     {
       "name": "ЛЯМБДА33",
@@ -260,6 +275,13 @@
       "durationMs": 271747,
       "level": 3,
       "progress": 20
+    },
+    {
+      "name": "Underarm",
+      "score": 16235,
+      "durationMs": 278454,
+      "level": 3,
+      "progress": 26
     },
     {
       "name": "Ooops",
@@ -512,6 +534,13 @@
       "progress": 58
     },
     {
+      "name": "Proka",
+      "score": 3929,
+      "durationMs": 104312,
+      "level": 1,
+      "progress": 65
+    },
+    {
       "name": "Pizda",
       "score": 3893,
       "durationMs": 596654,
@@ -666,34 +695,6 @@
       "name": "pupalupa",
       "score": 1811,
       "durationMs": 171283,
-      "level": 1,
-      "progress": 32
-    },
-    {
-      "name": "vinosh",
-      "score": 1791,
-      "durationMs": 135275,
-      "level": 1,
-      "progress": 32
-    },
-    {
-      "name": "кобик",
-      "score": 1788,
-      "durationMs": 112000,
-      "level": 1,
-      "progress": 30
-    },
-    {
-      "name": "екур",
-      "score": 1785,
-      "durationMs": 207043,
-      "level": 1,
-      "progress": 63
-    },
-    {
-      "name": "Ебать",
-      "score": 1756,
-      "durationMs": 57683,
       "level": 1,
       "progress": 32
     }
