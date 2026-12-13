@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-12T22:05:10.553Z",
+  "updatedAt": "2026-12-13T09:39:57.931Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -45,6 +45,13 @@
       "name": "НЕПЛАКИН",
       "score": 33885,
       "durationMs": 522423,
+      "level": 4,
+      "progress": 99
+    },
+    {
+      "name": "Sпарта",
+      "score": 33717,
+      "durationMs": 522131,
       "level": 4,
       "progress": 99
     },
@@ -210,6 +217,13 @@
       "name": "Сукаааа",
       "score": 19590,
       "durationMs": 317828,
+      "level": 3,
+      "progress": 66
+    },
+    {
+      "name": "Габела",
+      "score": 19385,
+      "durationMs": 317820,
       "level": 3,
       "progress": 66
     },
@@ -683,20 +697,6 @@
       "durationMs": 119333,
       "level": 1,
       "progress": 33
-    },
-    {
-      "name": "кобик",
-      "score": 1896,
-      "durationMs": 96392,
-      "level": 1,
-      "progress": 32
-    },
-    {
-      "name": "pupalupa",
-      "score": 1811,
-      "durationMs": 171283,
-      "level": 1,
-      "progress": 32
     }
   ]
 }
