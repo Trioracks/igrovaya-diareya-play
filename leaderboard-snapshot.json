@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-13T09:39:57.931Z",
+  "updatedAt": "2026-12-20T01:54:30.362Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -82,6 +82,13 @@
       "durationMs": 518478,
       "level": 4,
       "progress": 100
+    },
+    {
+      "name": "бплакин",
+      "score": 32644,
+      "durationMs": 510349,
+      "level": 4,
+      "progress": 94
     },
     {
       "name": "Кирилл",
@@ -622,6 +629,13 @@
       "progress": 75
     },
     {
+      "name": "бплакин",
+      "score": 2234,
+      "durationMs": 201408,
+      "level": 1,
+      "progress": 36
+    },
+    {
       "name": "мэд",
       "score": 2070,
       "durationMs": 59592,
@@ -683,20 +697,6 @@
       "durationMs": 61867,
       "level": 1,
       "progress": 34
-    },
-    {
-      "name": "ЕгорВещи",
-      "score": 1921,
-      "durationMs": 92158,
-      "level": 1,
-      "progress": 32
-    },
-    {
-      "name": "Уебок",
-      "score": 1915,
-      "durationMs": 119333,
-      "level": 1,
-      "progress": 33
     }
   ]
 }
