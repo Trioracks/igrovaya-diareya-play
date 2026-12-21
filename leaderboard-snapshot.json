@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T01:54:30.362Z",
+  "updatedAt": "2026-12-21T17:53:19.913Z",
   "scores": [
     {
       "name": "МФПУК",
@@ -348,6 +348,13 @@
       "progress": 71
     },
     {
+      "name": "Spider",
+      "score": 13421,
+      "durationMs": 232450,
+      "level": 2,
+      "progress": 80
+    },
+    {
       "name": "САНЯХУЙ",
       "score": 13121,
       "durationMs": 200757,
@@ -497,6 +504,13 @@
       "durationMs": 170420,
       "level": 2,
       "progress": 26
+    },
+    {
+      "name": "Мучитель",
+      "score": 7008,
+      "durationMs": 173930,
+      "level": 2,
+      "progress": 28
     },
     {
       "name": "Жесть",
@@ -683,20 +697,6 @@
       "durationMs": 57683,
       "level": 1,
       "progress": 32
-    },
-    {
-      "name": "Мудила",
-      "score": 1971,
-      "durationMs": 57683,
-      "level": 1,
-      "progress": 32
-    },
-    {
-      "name": "РепМент",
-      "score": 1943,
-      "durationMs": 61867,
-      "level": 1,
-      "progress": 34
     }
   ]
 }
